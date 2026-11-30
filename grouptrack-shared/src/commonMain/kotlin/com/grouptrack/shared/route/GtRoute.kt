@@ -1862,6 +1862,15 @@ object GtRoute {
         // 15 and 17 before enrichment. Ten would have lost both.
         val enrichN = 20
         val maxPoi = 24
+        // GROUPARRAY-2026-11-30: a candidate group must be RIDE-SIZED. 8 is not a new
+        // constant -- it is orderTour's own exact-tour limit, where the 08-26 record
+        // says "permutations of 9+ are not affordable and the answer only has to be
+        // good enough to FILTER on". Above it the feasibility gate is an estimate and
+        // the ceiling it induces explodes the enumeration: measured at Panguitch,
+        // groupMax 12 left the enumeration unable to complete, 8 completed at both
+        // grounds. Sweep: Beryl 66.480(4) 74.858(5) 74.243(6,7) 79.416(8+);
+        // Panguitch 112.367(4) 128.922(5) 119.944(6) 140.023(7) 136.103(8).
+        val groupMax = 8
         // 75% sits in a clean measured gap: 80/77/72 above, then 65,
         // then nothing over 44%.
         val maxOverlap = 0.75
@@ -1974,6 +1983,26 @@ object GtRoute {
         for ((n, ci) in compOf) if (ci in originComps) usable.add(n)
         val poiAt = loadPoisGrid(spatialDb, box, g, usable)
 
+        /* ROUTESTAGE-2026-11-26: DIAGNOSTIC ONLY -- a member list per stage, written beside the
+         * AIDUMP so a Droid run and a sim run diff BY NAME, not by count. Nothing here is read
+         * back, reordered or branched on; [stage] is append-only and is emitted at the end.
+         * [stated] Fred 22:40: "is th[e] original list the same. eliminated how[,] w[as] the list
+         * eliminated in the same [p]rocesses[,] and what are those process[es]."
+         * The raw list is captured HERE, before the cap at :1993 mutates poiAt in place.
+         * ⛔ REMOVE WITH AIDUMP-2026-11-24 BEFORE 2.8b CLOSES. */
+        val stage = ArrayList<String>()
+        fun stNm(k: Long): String =
+            (poiAt[k] ?: emptyList()).minByOrNull { it.name }?.name ?: ("node:" + k)
+        stage.add("recipe|lat=" + req.anchorLat + "|lon=" + req.anchorLon +
+            "|miles=" + req.milesLow + "-" + req.milesHigh +
+            "|mph=" + req.mphLow + "-" + req.mphHigh +
+            "|pins=" + req.includePoints.size + "|name=" + req.name)
+        stage.add("stage5_raw_count|" + poiAt.size)
+        for (sk in poiAt.keys.sorted())
+            for (sp in (poiAt[sk] ?: emptyList()).sortedBy { it.name })
+                stage.add("stage5_raw|" + sp.name + "|" + sp.fclass +
+                    "|lat=" + sp.lat + "|lon=" + sp.lon + "|snap_mi=" + sp.offMi + "|node=" + sk)
+
         /* MAXPOI-2026-08-26: CAP THE FEATURE COUNT BEFORE ANYTHING EXPENSIVE.
          *
          * ⛔ Measured on device without this: 55 of 81 features usable, and the
@@ -1990,16 +2019,134 @@ object GtRoute {
          * same ground gave rides of 7. Beyond that they are lower-scoring and
          * further out -- a longer tail, the same rides.
          */
+        /* GROUPARRAY-2026-11-30: THE ARRAY IS AN OUTPUT OF COMBO ANALYSIS, NOT AN INPUT TO IT.
+         *
+         * ⛔ WHAT WAS WRONG: the old block ranked each feature ALONE and kept the
+         * best 24. A lone feature scores its bare class weight -- 3.0 peak, 2.0
+         * spring -- so at Panguitch 63 of 93 features tied at exactly 3.0 for the
+         * 23 slots left after the single 5.0. C(63,23) is 9.4e16 arrays that all
+         * satisfy "the 24 highest-scoring features" equally well. Kotlin's sort is
+         * stable, so over equal keys it passed HashMap iteration order straight
+         * through -- unspecified in Kotlin, different between the JVM and
+         * Kotlin/Native. MEASURED ON DEVICE: both platforms discovered the
+         * IDENTICAL 92 features and kept 24 that shared only TEN. Peak 8530 was
+         * the only shared feature that reached a ride on both. A specification
+         * gap, not a platform bug.
+         *
+         * ⭐ ENRICH's own commit message, 2026-08-26, the same day the cap was
+         * written: "a 3.0 peak that pairs with nothing is worthless while a 2.0
+         * spring in five good sets is essential." A feature earns its slot by
+         * appearing in a group that works. That is what this does.
+         *
+         * ⚠ WHY COORDINATES AND NOT THE GRAPH: any rule that ranks FEATURES by a
+         * graph property must build the matrix over every discovered feature
+         * before it can choose the 24 -- ~90 dijkstra tables at Panguitch. That is
+         * the shape that killed Droid 1 on 11-30 at 02:05, OutOfMemoryError at
+         * java.lang.Long.valueOf, against corridorBox's recorded limit of "26
+         * fine, 112 fatal". Group scoring ranks on coordinates, so the array is
+         * chosen BEFORE a single feature table exists and the budget stays at
+         * origins + 24 = 26, exactly as before.
+         *
+         * ⚠ Straight-line distance is a LOWER bound, so it can only over-admit,
+         * never wrongly exclude -- verified at both grounds: zero features the
+         * true dijkstra screen reaches were dropped by it. G1 is what removes the
+         * unroutable; without it 6 of 24 slots were dead at Panguitch.
+         */
         if (poiAt.size > maxPoi) {
-            val top = poiAt.entries
-                .sortedByDescending { scoreSet(listOf(it.key), poiAt) }
-                .take(maxPoi)
-                .map { it.key }
-                .toHashSet()
-            val dropped = poiAt.size - top.size
-            poiAt.keys.retainAll(top)
-            log.i { "capped to the $maxPoi highest-scoring features " +
-                "($dropped dropped)" }
+            val poiBefore = poiAt.size
+
+            /* G1 -- reachability. ONE dijkstra per origin screens every feature,
+             * because the graph is undirected (every feature's out and back agree
+             * to sixteen digits). Each result is reduced to one distance and the
+             * Dij is DISCARDED -- retaining them is the OOM. */
+            val outOf = HashMap<Long, Double>()
+            for ((ok, _, _) in origins) {
+                val od = dijkstra(ok, g, emptyMap())
+                for (pk in poiAt.keys) {
+                    val x = od.dist[pk] ?: continue
+                    val cur = outOf[pk]
+                    if (cur == null || x < cur) outOf[pk] = x
+                }
+            }
+            val reach = poiAt.keys.filter { (outOf[it] ?: Double.MAX_VALUE) * 2.0 <= req.milesHigh }
+                .sorted()
+
+            /* G2 -- coordinates only from here. No graph, no dijkstra. */
+            fun fLat(x: Long): Double = poiAt[x]?.firstOrNull()?.lat ?: req.anchorLat
+            fun fLon(x: Long): Double = poiAt[x]?.firstOrNull()?.lon ?: req.anchorLon
+            fun d0(x: Long): Double = hav(req.anchorLat, req.anchorLon, fLat(x), fLon(x))
+            fun sld(a: Long, b: Long): Double = hav(fLat(a), fLon(a), fLat(b), fLon(b))
+            /* nearest-neighbour closed tour. It is a FEASIBILITY BOUND, not a
+             * ranking, so exact permutations buy nothing here. */
+            fun slTour(cc: List<Long>): Double {
+                if (cc.isEmpty()) return 0.0
+                val left = ArrayList(cc)
+                var cur = left.minWith(compareBy<Long>({ d0(it) }, { it }))!!
+                left.remove(cur)
+                var t = d0(cur)
+                while (left.isNotEmpty()) {
+                    val c0 = cur
+                    val nx = left.minWith(compareBy<Long>({ sld(c0, it) }, { it }))!!
+                    t += sld(cur, nx); left.remove(nx); cur = nx
+                }
+                return t + d0(cur)
+            }
+
+            /* G3 -- ride-sized groups, seeded furthest-from-trailhead first (the
+             * furthest point is what uses the budget). Mileage is a GATE: in range
+             * the prefix is recorded, out of range the branch stops. Never a sort
+             * key -- 08-26, "DISTANCE IS A FILTER, NEVER A SORT KEY during the
+             * search". */
+            val groups = HashMap<List<Long>, Double>()
+            for (seed in reach.sortedWith(compareByDescending<Long> { d0(it) }.thenBy { it })) {
+                val grp = arrayListOf(seed)
+                if (slTour(grp) <= req.milesHigh) groups[grp.sorted()] = scoreSet(grp, poiAt)
+                while (grp.size < groupMax) {
+                    val rest = reach.filter { it !in grp }
+                    if (rest.isEmpty()) break
+                    val near = rest.sortedWith(
+                        compareBy<Long>({ n -> grp.minOf { q -> sld(n, q) } }, { it })).take(3)
+                    var adv: Long? = null
+                    for (n in near) {
+                        val trial = grp + n
+                        if (slTour(trial) > req.milesHigh) continue
+                        groups[trial.sorted()] = scoreSet(trial, poiAt)
+                        if (adv == null) adv = n
+                    }
+                    val pick = adv ?: break
+                    grp.add(pick)
+                }
+            }
+
+            /* G4 -- rank by POINTS. Group points discriminate where solo points
+             * cannot: measured at Beryl, solo score has TWO distinct values over 42
+             * features while group score has 45 over 204 groups, and the fill read
+             * six groups with none of them tied. The id tie-break only makes the
+             * order TOTAL; it is never reached on measured ground. */
+            val ranked = groups.entries.sortedWith(
+                compareByDescending<Map.Entry<List<Long>, Double>> { it.value }
+                    .thenBy { e -> e.key.joinToString(",") })
+
+            /* G5 -- fill. A ride-sized group contributes at most groupMax features
+             * to maxPoi slots, so the array is necessarily assembled from several
+             * validated groups ([stated] Fred 09:35). */
+            val arr = ArrayList<Long>()
+            var groupsRead = 0
+            for (e in ranked) {
+                groupsRead++
+                for (pk in e.key.sortedWith(
+                    compareByDescending<Long> { scoreSet(listOf(it), poiAt) }.thenBy { it })) {
+                    if (pk !in arr && arr.size < maxPoi) arr.add(pk)
+                }
+                if (arr.size >= maxPoi) break
+            }
+            /* nothing reachable is lost if the groups did not fill it */
+            if (arr.size < maxPoi) for (pk in reach) if (pk !in arr && arr.size < maxPoi) arr.add(pk)
+            if (arr.isNotEmpty()) poiAt.keys.retainAll(arr.toHashSet())
+            val droppedN = poiBefore - poiAt.size
+            log.i { "GROUPARRAY-2026-11-30: $poiBefore features -> ${reach.size} reachable -> " +
+                "${groups.size} candidate groups -> array ${poiAt.size} from $groupsRead group(s)" }
+            log.i { "capped to the $maxPoi highest-scoring features ($droppedN dropped)" }
         }
 
         if (req.includePoints.isNotEmpty()) {
@@ -2026,7 +2173,26 @@ object GtRoute {
                 }
             }
         }
-        var poiNodes = poiAt.keys.toList()
+        /* ROUTEPAR-2026-11-30: DETERMINISTIC POOL ORDER -- THE PARITY CURE.
+         *
+         * keys.toList() is HASH order, and it is the single source of the
+         * Droid/iPad divergence. It feeds poiNodes, and therefore perOrigin,
+         * the clique seeds, [grp] and [ranked]. HashMap iteration order is
+         * unspecified in Kotlin and differs between the JVM and Kotlin/Native.
+         *
+         * Node ids are identical across platforms -- measured 11-26, 29
+         * features, 0 field mismatches including the graph node id -- so
+         * (score DESC, node id ASC) is a TOTAL order that both platforms
+         * agree on, which hash order never was. sortedWith is stable, so a
+         * deterministic poiNodes also makes [ranked] deterministic: this one
+         * line pins links 3, 4 and 5 of the 11-26 blueprint chain.
+         *
+         * This changes Android's output, and that is unavoidable -- two
+         * platforms cannot be made to agree on an order while one of them
+         * uses an order that is not reproducible. DROID 2 GATES THIS.
+         */
+        var poiNodes = poiAt.keys.sortedWith(
+            compareByDescending<Long> { scoreSet(listOf(it), poiAt) }.thenBy { it })
         log.i { "poiNodes=${poiNodes.size} usableNodes=${usable.size}" }
         st.junctions = usable.size; st.features = poiNodes.size   // AIFAIL-2026-11-03
         run {   // AIFAILNOTICE-2026-11-11: connected trail miles, from the network already built (no extra build; each section once)
@@ -2055,6 +2221,14 @@ object GtRoute {
                 a != null && b != null && a + b <= req.milesHigh
             }
             perOrigin[ok] = keep
+            stage.add("stage9_usable_count|" + onm + "|" + keep.size + " of " + poiNodes.size)
+            for (sp in keep.sortedBy { stNm(it) })
+                stage.add("stage9_usable|" + onm + "|" + stNm(sp) +
+                    "|out=" + dist(ok, sp) + "|back=" + dist(sp, ok))
+            for (sp in poiNodes.filter { it !in keep }.sortedBy { stNm(it) })
+                stage.add("stage9_dropped|" + onm + "|" + stNm(sp) +
+                    "|out=" + dist(ok, sp) + "|back=" + dist(sp, ok) +
+                    "|ceiling=" + req.milesHigh)
             log.i { "origin $onm: ${keep.size} of ${poiNodes.size} features usable" }
         }
         val liveOrigins = origins.filter { (perOrigin[it.first] ?: emptyList()).isNotEmpty() }
@@ -2083,6 +2257,8 @@ object GtRoute {
                 val d1 = dist(ok, a); val d2 = dist(a, b); val d3 = dist(b, ok)
                 if (d1 == null || d2 == null || d3 == null || d1 + d2 + d3 > req.milesHigh) {
                     bad.add(a xor b)
+                    stage.add("stage10_bad_pair|" + stNm(a) + " + " + stNm(b) +
+                        "|o_a=" + d1 + "|a_b=" + d2 + "|b_o=" + d3 + "|ceiling=" + req.milesHigh)
                 }
             }
             badPair[ok] = bad
@@ -2132,12 +2308,66 @@ object GtRoute {
                     if (g2.size > grp.size) grp = g2
                 }
                 val cliqueWas = grp.size
+                stage.add("stage11_clique_built|" + onm + "|size=" + grp.size + "|" +
+                    grp.map { stNm(it) }.joinToString(", "))
                 while (grp.isNotEmpty()) {
                     tested++
                     val t = orderTour(grp, ok) { a, b -> dist(a, b) }
                     if (t != null && t.second <= req.milesHigh) break
-                    grp.sortBy { n -> scoreSet(listOf(n), poiAt) }
-                    grp.removeAt(0)
+                    /* ROUTEPAR-2026-11-30: TEST EVERY REMOVAL, KEEP THE BEST ONE.
+                     *
+                     * The sort this replaces was a NO-OP: every member of this
+                     * clique scores 3.0, and the capture proves it, with
+                     * order_after_sort identical to the order before it on
+                     * every removal line. The ceiling was therefore decided by
+                     * whichever member happened to be first in a list that
+                     * inherited HashMap iteration order -- which is also how
+                     * the Droid and the iPad came to disagree, 2 versus 4,
+                     * from the same database.
+                     *
+                     * Measured at Broken Ridge: the clique of 7 busts at 85.27
+                     * mi, and of its seven single removals TWO fit -- drop
+                     * Blawn (79.57) or drop Iron Mountain (78.51). The engine
+                     * dropped Pink Knolls (81.83), then Mountain Spring Peak,
+                     * then Broze Knoll: three wrong removals, ceiling 4, when
+                     * 6 was one removal away. Across 500 random orders the old
+                     * shrink gave {2:19, 3:71, 4:124, 5:156, 6:130} -- correct
+                     * 26% of the time. Repaired: {6:500}.
+                     *
+                     * Ceiling 4 yields ZERO candidates scoring >= 10.945;
+                     * ceiling 6 yields FOURTEEN, including both six-feature
+                     * rides at 12.37389, found by ENUMERATION rather than
+                     * reached by greedy enrichment growth. That is where the
+                     * repeatability comes from.
+                     *
+                     * The guard is repaired, not removed: the 08-26 note
+                     * records 55 features giving a clique of 22 where
+                     * C(55,22) never finished.
+                     *
+                     * COST: grp.size solves per step instead of 1. Measured
+                     * 4 -> 8 at a clique of 7. orderTour is EXACT (full
+                     * permutations) below 9 members and heuristic above, so
+                     * TIME THIS at the AI juges anchor, where the clique is 27
+                     * and busts at 214.68 mi. Do not carry the +750 ms
+                     * Broken Ridge estimate there.
+                     */
+                    var bestDrop = -1
+                    var bestTour = Double.MAX_VALUE
+                    for (i in grp.indices) {
+                        val sub = ArrayList(grp); sub.removeAt(i)
+                        if (sub.isEmpty()) continue
+                        tested++
+                        val tt = orderTour(sub, ok) { a, b -> dist(a, b) } ?: continue
+                        if (tt.second < bestTour) { bestTour = tt.second; bestDrop = i }
+                    }
+                    if (bestDrop < 0) bestDrop = 0   // size 1, or no sub-tour solvable
+                    stage.add("stage12_ceil_remove|" + onm + "|drop=" + stNm(grp[bestDrop]) +
+                        "|solo=" + scoreSet(listOf(grp[bestDrop]), poiAt) +
+                        "|size_before=" + grp.size +
+                        "|best_tour_after=" + bestTour +
+                        "|removals_tested=" + grp.size +
+                        "|ceiling=" + req.milesHigh)
+                    grp.removeAt(bestDrop)
                 }
                 if (grp.size < ceilingSize) ceilingSize = grp.size
                 testedCeil[ok] = grp.size   // AIFEATFLOOR-2026-11-10
@@ -2154,16 +2384,72 @@ object GtRoute {
          * ⭐ Measured: 23 rides found at 15 features, 41 never needed.
          */
         val ranked = poiNodes.sortedByDescending { scoreSet(listOf(it), poiAt) }
+        stage.add("stage13_ranked|" + ranked.size + "|" +
+            ranked.map { stNm(it) + "(" + scoreSet(listOf(it), poiAt) + ")" }.joinToString(", "))
         val working = ArrayList<Long>()
         val found = ArrayList<Cand>()
         var gen = 0L
         var killed = 0L
         var solved = 0L
+        var wouldStop = false   // ROUTEPAR-2026-11-30
         for (feat in ranked) {
-            if (working.size >= workingMax) break
-            if (survivorsOf(found.map { Triple(it.combo.size, it.miles, it.eids) },
-                    maxOverlap) >= enrichN) break
+            if (working.size >= workingMax) {
+                stage.add("stage13_stop|workingMax|admitted=" + working.size +
+                    "|limit=" + workingMax + "|not_evaluated=" + (ranked.size - working.size)); break
+            }
+            /* ROUTEPAR-2026-11-30: THE ADMISSION BREAK IS NOW LOG-ONLY.
+             *
+             * It asked "do the candidates so far already hold enrichN distinct
+             * rides?" and concluded the SEARCH was finished. Three things were
+             * wrong with that:
+             *   - it counted RAW pre-enrichment candidates. The 20 it stopped
+             *     on became 6 distinct rides after enrichment and 5 after the
+             *     dedupe -- four times fewer than the number it trusted.
+             *   - quantity is not coverage. Measured: admission stopped at 8
+             *     of 16 features, and ALL TEN rides the Droid produced that
+             *     the iPad did not required one of features 9-16 (The Tetons,
+             *     Burns Knoll, Blue Knoll, Upper Point, Bumblebee).
+             *   - enrichN is the enrichment BATCH SIZE. Nothing about "20
+             *     candidates to enrich" implies "20 candidates is enough
+             *     searching". One constant was wired into two unrelated
+             *     decisions -- the OVERLAP3/ENRICH join of 08-26.
+             * It fired EARLIER the better the pool got: the Droid admitted 16
+             * on hash ordering, the iPad only 8 once the pool was ordered
+             * well, because a better order accumulates candidates faster. A
+             * constant calibrated against a weak search misfires when the
+             * search improves.
+             *
+             * workingMax (40, Fred 11-27 07:58) remains the real stop. The
+             * line below records where the old break WOULD have fired, so the
+             * counterfactual stays measurable.
+             */
+            if (!wouldStop && survivorsOf(found.map { Triple(it.combo.size, it.miles, it.eids) },
+                    maxOverlap) >= enrichN) {
+                wouldStop = true
+                stage.add("stage13_would_have_stopped|admitted=" + working.size +
+                    "|limit=" + enrichN + "|found=" + found.size +
+                    "|not_evaluated=" + (ranked.size - working.size) +
+                    "|next_would_have_been=" + stNm(feat))
+                /* ADMITBREAK-2026-11-30: AND ACTUALLY STOP.
+                 * ROUTEPAR made this log-only so every reachable feature would be
+                 * evaluated, which was affordable while the pair table killed 98% of
+                 * combinations. GROUPARRAY's array leaves ~47 impossible pairs of 276,
+                 * so ~83% now survive to the tour test and `found` -- whose every Cand
+                 * carries its full eids set, 836 to 1,171 edges per ride -- grows into
+                 * hundreds of MB. Measured on Droid 1 at 10:24, 10:39 and 10:48: a
+                 * 122 MB failed allocation, then unbroken blocking-GC waits.
+                 * ⚠ The counterfactual line above is kept, so the stage dump still
+                 *   records where this fired and which feature was next.
+                 * ⚠ This gives up the complete evaluated universe (11-24): admission
+                 *   still stops on candidates FOUND, never on features CONSIDERED.
+                 *   R9 -- solve in points order, stop at six, reading the ranked groups
+                 *   GROUPARRAY already builds -- is what retires this.
+                 */
+                break
+            }
             working.add(feat)
+            stage.add("stage13_admit|" + working.size + "|" + stNm(feat) +
+                "|solo=" + scoreSet(listOf(feat), poiAt))
             if (working.isEmpty()) continue   // AIFEATFLOOR-2026-11-10: one feature is enough for a ride (was: 2)
             for ((ok, _, onm) in liveOrigins) {
                 val pool = working.filter { it in (perOrigin[ok] ?: emptyList()) }
@@ -2200,6 +2486,12 @@ object GtRoute {
         }
         log.i { "working array ${working.size} feature(s) of ${ranked.size}; " +
             "$gen combos, $killed killed by the pair table, $solved solved" }
+        // ROUTESTAGE2-2026-11-26: the PRE-FILL candidate sets, by name. Diagnostic only.
+        stage.add("stage13_found_count|" + found.size)
+        for ((sfi, sfc) in found.withIndex())
+            stage.add("stage13_found|" + sfi + "|" + sfc.combo.size + "f|score=" + sfc.score +
+                "|mi=" + sfc.miles + "|legs=" + sfc.eids.size + "|origin=" + sfc.origin +
+                "|" + sfc.combo.map { stNm(it) }.sorted().joinToString(", "))
 
         if (found.isEmpty()) {
             st.stop = "${poiNodes.size} features here, but no ride of ${req.milesLow.toInt()}-${req.milesHigh.toInt()} miles fits them"   // AIFAIL-2026-11-03
@@ -2218,13 +2510,56 @@ object GtRoute {
          * 17. Enrichment rewards headroom, so short rides overtake long ones.
          */
         onProgress?.invoke(Progress("Adding what fits"))
+        /* ROUTEPAR-2026-11-30: DEDUPE BEFORE THE TOP enrichN ARE SELECTED.
+         *
+         * [stated] Fred 11-27 07:32: "the dedupe has to be processed befor et
+         * tope 20 anre selcted".
+         *
+         * Measured: the 20 rows this loop used to take held only SIX distinct
+         * feature sets, with mileage identical to six decimals inside each
+         * group -- 6 copies at 79.574882, 6 at 78.514506, 3 at 79.791159, 2 at
+         * 78.667311, 2 at 77.767363, 1 at 78.267053. PASS 3 then killed 13 of
+         * 20 at max_overlap EXACTLY 1.000 -- carbon copies, not diverse rides
+         * -- and five rides survived where six were asked for. The fill is
+         * 1,860 ms of a 2,740 ms run and roughly 70% of it ran on work already
+         * done. Taking enrichN DISTINCT sets instead of enrichN rows is what
+         * puts a sixth ride back on the screen.
+         *
+         * THE COMPARATOR STAYS combo.size THEN miles. The design note at PASS
+         * 3 below states the rule outright -- "Better is unambiguous: more
+         * features, then more miles" -- and sorting by [score] instead floats
+         * a bare one-feature pin ride (USERPIN_BASE 60.0, against a maximum
+         * six-peak ride of 12.374) above every full ride. If pin ordering is
+         * ever wanted it is count first, score as the tie-break, miles last.
+         *
+         * enrichScanMax bounds the scan, not the result: it caps how far down
+         * [pre] we look for enrichN distinct sets. If stage14_scan_bound ever
+         * appears, [pre] is far more duplicated than measured and that is the
+         * thing to investigate, not the bound to raise.
+         */
         val pre = found.sortedWith(compareByDescending<Cand> { it.combo.size }
             .thenByDescending { it.miles })
         val enriched = ArrayList<Cand>()
         var added = 0
         var screened = 0L
         var tried = 0L
-        for (c in pre.take(enrichN)) {
+        val seenCombo = HashSet<Set<Long>>()
+        var dupSkipped = 0
+        var scanned = 0
+        val enrichScanMax = 400
+        for (c in pre) {
+            if (seenCombo.size >= enrichN) break
+            scanned++
+            if (scanned > enrichScanMax) {
+                stage.add("stage14_scan_bound|scanned=" + scanned +
+                    "|distinct=" + seenCombo.size + "|dup_skipped=" + dupSkipped)
+                break
+            }
+            if (!seenCombo.add(c.combo.toSet())) {
+                dupSkipped++
+                stage.add("stage14_dup_skipped|" + c.combo.size + "f|mi=" + c.miles)
+                continue
+            }
             var combo = ArrayList(c.combo)
             var miles = c.miles
             var eids = c.eids
@@ -2415,6 +2750,20 @@ object GtRoute {
                     dup = true; break
                 }
             }
+            // ROUTESTAGE2-2026-11-26: the dedupe verdict for THIS ride. Reads only; kept/dup unchanged.
+            var stMax = 0.0
+            var stKill = -1
+            for ((sdi, sdk) in kept.withIndex()) {
+                val sdu = (es + sdk).size
+                val sdv = if (sdu > 0) (es intersect sdk).size.toDouble() / sdu else 0.0
+                if (sdv > stMax) stMax = sdv
+                if (stKill < 0 && sdv >= maxOverlap) stKill = sdi
+            }
+            stage.add("stage17_pass3|" + (if (dup) "KILLED" else "KEPT") + "|" +
+                c.combo.size + "f|score=" + c.score + "|mi=" + c.miles + "|legs=" + es.size +
+                "|max_overlap=" + stMax + "|threshold=" + maxOverlap +
+                "|killed_by_kept_index=" + stKill + "|kept_so_far=" + kept.size +
+                "|" + c.combo.map { stNm(it) }.sorted().joinToString(", "))
             if (!dup) { finalC.add(c); kept.add(es) }
         }
         log.i { "dedupe: ${found.size} raw -> ${afterP2.size} -> ${finalC.size} distinct" }
@@ -2422,6 +2771,96 @@ object GtRoute {
             log.i { "only ${finalC.size} genuinely different ride(s) here — " +
                 "padding would mean offering rides sharing most of their trails " +
                 "with one already shown" }
+        }
+
+        /* AIDUMP-2026-11-24: the WHOLE ranked candidate array plus the POI universe, written
+         * beside the drafts as a .txt so a Droid run and an iPad run can be diffed file to
+         * file. The iPad cannot emit log.i (Kermit's platformLogWriter is dark there), so this
+         * is the only way these numbers leave that device. .txt, not .json, because both
+         * listDrafts() implementations would otherwise show it as a draft.
+         * Nothing here computes anything new -- every value is already in scope.
+         * ⛔ REMOVE WITH ROUTETRACE-2026-11-24 BEFORE 2.8b CLOSES. */
+        run {
+            fun bits(d: Double) = JsonPrimitive(d.toRawBits().toString())
+            val uni = ArrayList<JsonElement>()
+            for (k in poiAt.keys.sorted())
+                for (p in (poiAt[k] ?: emptyList()).sortedBy { it.name })
+                    uni.add(buildJsonObject {
+                        put("node", JsonPrimitive(k.toString()))
+                        put("name", JsonPrimitive(p.name))
+                        put("fclass", JsonPrimitive(p.fclass))
+                        put("lat", JsonPrimitive(p.lat)); put("lon", JsonPrimitive(p.lon))
+                        put("off_mi", JsonPrimitive(p.offMi))
+                        put("off_mi_bits", bits(p.offMi))
+                        put("score_alone", JsonPrimitive(scoreSet(listOf(k), poiAt)))
+                        put("score_alone_bits", bits(scoreSet(listOf(k), poiAt)))
+                    })
+            val orig = ArrayList<JsonElement>()
+            for ((ok, _, onm) in origins)
+                orig.add(buildJsonObject {
+                    put("origin", JsonPrimitive(onm))
+                    put("usable_features", JsonPrimitive((perOrigin[ok] ?: emptyList()).size))
+                    put("tested_ceiling", JsonPrimitive(testedCeil[ok] ?: ceilingSize))
+                    put("bad_pairs", JsonPrimitive((badPair[ok] ?: HashSet()).size))
+                })
+            val cands = ArrayList<JsonElement>()
+            finalC.forEachIndexed { i, c ->
+                val nms = c.combo.flatMap { n -> (poiAt[n] ?: emptyList()).map { it.name } }
+                    .distinct().sorted()
+                cands.add(buildJsonObject {
+                    put("rank", JsonPrimitive(i + 1))
+                    put("shown_to_rider", JsonPrimitive(i < wantRides))
+                    put("score", JsonPrimitive(c.score))
+                    put("score_bits", bits(c.score))
+                    put("miles", JsonPrimitive(c.miles))
+                    put("miles_bits", bits(c.miles))
+                    put("feature_count", JsonPrimitive(c.combo.size))
+                    put("feature_names", JsonArray(nms.map { JsonPrimitive(it) }))
+                    put("nodes", JsonArray(c.combo.sorted().map { JsonPrimitive(it.toString()) }))
+                    put("origin", JsonPrimitive(c.origin))
+                    put("leg_count", JsonPrimitive(c.eids.size))
+                    put("leg_ids", JsonArray(c.eids.sorted().map { JsonPrimitive(it) }))
+                })
+            }
+            val dump = buildJsonObject {
+                put("aidump", JsonPrimitive("AIDUMP-2026-11-24"))
+                put("generated", JsonPrimitive(env.nowIso()))
+                put("request", buildJsonObject {
+                    put("anchor", JsonPrimitive(req.name))
+                    put("lat", JsonPrimitive(req.anchorLat))
+                    put("lon", JsonPrimitive(req.anchorLon))
+                    put("miles_low", JsonPrimitive(req.milesLow))
+                    put("miles_high", JsonPrimitive(req.milesHigh))
+                    put("mph_low", JsonPrimitive(req.mphLow))
+                    put("mph_high", JsonPrimitive(req.mphHigh))
+                })
+                put("funnel", buildJsonObject {
+                    put("poi_nodes", JsonPrimitive(poiNodes.size))
+                    put("usable_nodes", JsonPrimitive(usable.size))
+                    put("max_poi", JsonPrimitive(maxPoi))
+                    put("ranked", JsonPrimitive(ranked.size))
+                    put("ceiling_size", JsonPrimitive(ceilingSize))
+                    put("working", JsonPrimitive(working.size))
+                    put("working_max", JsonPrimitive(workingMax))
+                    put("enrich_n", JsonPrimitive(enrichN))
+                    put("combos_generated", JsonPrimitive(gen))
+                    put("killed_by_pair_table", JsonPrimitive(killed))
+                    put("solved", JsonPrimitive(solved))
+                    put("raw_candidates", JsonPrimitive(found.size))
+                    put("distinct_candidates", JsonPrimitive(finalC.size))
+                    put("want_rides", JsonPrimitive(wantRides))
+                })
+                put("origins", JsonArray(orig))
+                put("poi_universe", JsonArray(uni))
+                put("candidates", JsonArray(cands))
+            }
+            val stOk = env.jsonWrite("aistage_2026-11-26.txt",
+                stage.joinToString("\n") + "\n")
+            log.i { "ROUTESTAGE-2026-11-26: wrote=" + stOk + " aistage_2026-11-26.txt -- " +
+                stage.size + " stage line(s)" }
+            val ok = env.jsonWrite("aidump_2026-11-24.txt", dump.toString())
+            log.i { "AIDUMP-2026-11-24: wrote=" + ok + " aidump_2026-11-24.txt -- " +
+                uni.size + " poi row(s), " + cands.size + " candidate(s)" }
         }
 
         val picks = ArrayList<Triple<List<Int>, Double, List<Long>>>()
