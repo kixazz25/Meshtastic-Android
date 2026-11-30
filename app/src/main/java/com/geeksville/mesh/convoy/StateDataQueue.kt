@@ -25,13 +25,9 @@ object StateDataQueue {
     private const val PREFS = "state_data_queue"
 
     /** The shared queue. abort = HomeStateImportController.abortDownload: closes the connection of a stopped file (2.7e STOPNOW). */
-    private val core = GtStateDataQueue(Dispatchers.IO) { r ->
-        // STEP17G2E2F-2026-11-12: ON ITS OWN THREAD, as 2.7e did (STOPNOW-2026-11-02:
-        // Thread { HomeStateImportController.abortDownload(row) }.start()). The G2e-2 switch called it
-        // directly, so a read waiting on a slow network would close on whatever thread pressed Stop.
-        // A port changes nothing: the thread goes back.
-        Thread { HomeStateImportController.abortDownload((r as JsonRow).json) }.start()
-    }
+    // CTRLSEAMS-2026-11-30: THE ONE QUEUE now lives in HomeStateImportController (queueCore): its stop handler knows the controller's
+    // rows. This front door points at it, so the screens' maxAtOnce / retry / setMax / cancelAll reach the same queue.
+    private val core: GtStateDataQueue get() = HomeStateImportController.queueCore
 
     /** Files downloaded at the same time, 1-4. */
     val maxAtOnce: MutableStateFlow<Int> = core.maxAtOnce

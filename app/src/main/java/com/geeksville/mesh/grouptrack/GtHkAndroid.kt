@@ -13,6 +13,7 @@ import com.grouptrack.shared.startup.GtHkDb
 import com.grouptrack.shared.startup.GtHkEnv
 import com.grouptrack.shared.startup.GtHkFile
 import java.io.File
+import okio.Path.Companion.toOkioPath   // SWEEPSHARE-2026-11-30
 import com.grouptrack.shared.log.gtLogger
 
 /**
@@ -89,7 +90,18 @@ class GtHkAndroid(private val ctx: Context, private val tag: String = "Housekeep
 
     override fun useOf(cartoCode: String): String = TrailClassifier.useOf(cartoCode)
 
-    override fun sweepManifests() { HomeStateImportController.sweepManifests(ctx) }
+    // SWEEPSHARE-2026-11-30: the shared, certified sweep -- the same call GtIosHkEnv.sweepManifests makes (GtIosHkEnv:280).
+    override fun sweepManifests() {
+        if (GtCertGuard.skip("sweepManifests")) return   // STEP15A-2026-11-08 cert mode (TEST-ONLY), as the controller's copy had
+        val dir = com.geeksville.mesh.convoy.GroupTrackStorage.dir("imports", ctx)
+        if (!dir.exists()) dir.mkdirs()
+        val r = com.grouptrack.shared.startup.GtManifestSweep.run(
+            fs = okio.FileSystem.SYSTEM,
+            importsDir = dir.toOkioPath(),
+            nowIso = com.grouptrack.shared.text.GtTime.local(GtImportAndroid(ctx).clock.localNow(), "yyyy-MM-dd'T'HH:mm:ss"),
+        )
+        if (r.killedArea != null) HomeStateImportController.killedImportArea = r.killedArea
+    }
 
     override fun markerExists(name: String): Boolean = File(SpatialDbManager.dbDir(), name).exists()
     override fun markerWrite(name: String, body: String) {

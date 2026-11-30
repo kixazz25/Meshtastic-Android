@@ -201,3 +201,32 @@ object GtHttpAndroid : GtHttp {
         }
     }
 }
+
+/**
+ * CTRLSEAMS-2026-11-30: Android's half of HomeStateImportController's seams -- what the import used to reach through the app's front
+ * doors (StateData, StateDataQueue, OsmImportStage, OsmImportLedger, the OSM workers, TrailImporter, SpatialDbManager, GtCertGuard),
+ * each the SAME object or call they used. Installed once, from MainActivity.onCreate.
+ */
+fun installStateImportSeams(ctx: Context) {
+    val app = ctx.applicationContext
+    val c = com.geeksville.mesh.convoy.HomeStateImportController
+    c.env = { GtImportAndroid(app) }
+    c.osm = { GtOsmAndroid(app) }
+    c.io = { kotlinx.coroutines.Dispatchers.IO }
+    c.queuePrefs = { GtSettingsAndroid(app).store("state_data_queue") }
+    c.stateRun = { com.geeksville.mesh.convoy.StateData.Run }
+    c.spatialConn = { com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()?.let { GtAppDb.wrap(it) } }
+    c.extConn = { com.geeksville.mesh.convoy.SpatialDbManager.getExtensionDb()?.let { GtAppDb.wrap(it) } }
+    c.trailImport = {   // TrailImporter.shared(context): open, then the shared importer with the rider's update mode
+        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
+        com.geeksville.mesh.convoy.SpatialDbManager.sharedTrailImport { }?.also {
+            it.updateMode = if (com.geeksville.mesh.convoy.TrailImporter.updateMode == com.geeksville.mesh.convoy.TrailImporter.UpdateMode.ALL)
+                com.grouptrack.shared.imports.GtTrailImport.UpdateMode.ALL else com.grouptrack.shared.imports.GtTrailImport.UpdateMode.CARTO_ONLY
+        }
+    }
+    c.osmImport = { slug, onProgress -> com.geeksville.mesh.convoy.SpatialDbManager.sharedOsmImport(app, slug, onProgress) }
+    c.httpFile = { GtHttpFileAndroid }
+    c.dbDir = { com.geeksville.mesh.convoy.SpatialDbManager.dbDir().path }
+    c.sleepMs = { ms -> Thread.sleep(ms) }
+    c.certSkip = { what -> GtCertGuard.skip(what) }   // TEST-ONLY (CODE RULE 3)
+}

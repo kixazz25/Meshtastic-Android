@@ -1,18 +1,41 @@
 package com.geeksville.mesh.convoy
 
-import android.content.Context
-import kotlinx.coroutines.Dispatchers
+import androidx.sqlite.SQLiteConnection
+import com.grouptrack.shared.concurrent.GtLock
+import com.grouptrack.shared.db.gtOpenDatabase
+import com.grouptrack.shared.imports.GtAbort
+import com.grouptrack.shared.imports.GtHttpFile
+import com.grouptrack.shared.imports.GtImportEnv
+import com.grouptrack.shared.imports.GtTrailImport
+import com.grouptrack.shared.json.GtOrgJson
+import com.grouptrack.shared.log.gtLogger
+import com.grouptrack.shared.osm.GtOsmExtract
+import com.grouptrack.shared.osm.GtOsmImport
+import com.grouptrack.shared.osm.GtOsmLedger
+import com.grouptrack.shared.osm.GtOsmPlatform
+import com.grouptrack.shared.osm.GtOsmStage
+import com.grouptrack.shared.osm.GtPbfTags
+import com.grouptrack.shared.settings.GtSettingsStore
+import com.grouptrack.shared.state.GtQueueRow
+import com.grouptrack.shared.state.GtStateData
+import com.grouptrack.shared.state.GtStateDataQueue
+import com.grouptrack.shared.state.GtStateDataRun
+import com.grouptrack.shared.text.GtFmt
+import com.grouptrack.shared.text.GtTime
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async   // OVERLAP-2026-11-02
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import com.grouptrack.shared.log.gtLogger
-import okio.Path.Companion.toOkioPath   // FILEHTTPROUTE-2026-11-30
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
 
 /**
  * HomeStateImportController — orchestrates the full home state import.
@@ -71,6 +94,35 @@ data class ImportProgress(
 
 object HomeStateImportController {
 
+    // CTRLSEAMS-2026-11-30: WHAT EACH PLATFORM SUPPLIES -- installed once at startup (Android: GtImportAndroid.kt installStateImportSeams,
+    // called from MainActivity.onCreate; the iPad: GtIosPanels, beside IosRouteSeams.install). Each THROWS until installed
+    // (TrailFilterState.pathProvider's rule): a missing install is loud, never a silent default.
+    // Context parameters below are typed Any: the host's context, UNUSED in this file (the seams carry the platform) -- kept so
+    // every caller reads unchanged until the screens move (step 4).
+    private fun unset(n: String): Nothing = throw IllegalStateException("HomeStateImportController." + n + " not set by the platform")
+    var env: () -> GtImportEnv = { unset("env") }
+    var osm: () -> GtOsmPlatform = { unset("osm") }
+    var io: () -> CoroutineDispatcher = { unset("io") }
+    var queuePrefs: () -> GtSettingsStore = { unset("queuePrefs") }   // the queue's max-at-once (Android: the "state_data_queue" prefs)
+    var stateRun: () -> GtStateDataRun = { unset("stateRun") }       // the rider's refresh answers (Android: StateData.Run)
+    var spatialConn: () -> SQLiteConnection? = { unset("spatialConn") }
+    var extConn: () -> SQLiteConnection? = { unset("extConn") }
+    var trailImport: () -> GtTrailImport? = { unset("trailImport") }   // null = no database open (TrailImporter's dbFail)
+    var osmImport: (String, (String) -> Unit) -> GtOsmImport? = { _, _ -> unset("osmImport") }
+    var httpFile: () -> GtHttpFile = { unset("httpFile") }
+    var dbDir: () -> String = { unset("dbDir") }
+    var sleepMs: (Long) -> Unit = { unset("sleepMs") }               // the download retry's wait (Android: Thread.sleep)
+    var certSkip: (String) -> Boolean = { unset("certSkip") }         // TEST-ONLY (CODE RULE 3): Android GtCertGuard.skip
+    private fun stage() = GtOsmStage(env(), osm())
+    private fun stateData() = GtStateData(env(), stage(), stateRun())
+    private fun ledger() = GtOsmLedger(env(), stage())
+    private fun envFs(): FileSystem = env().files.fs
+    /** The ONE state-data queue (Android's StateDataQueue front door points here). Stop closes the row's transfer on the io
+     *  dispatcher, not the pressing thread -- 2.7e's Thread { abortDownload(row) } (STEP17G2E2F-2026-11-12). */
+    val queueCore: GtStateDataQueue by lazy {
+        GtStateDataQueue(io()) { r -> kotlinx.coroutines.CoroutineScope(io()).launch { abortDownload((r as ObjRow).o) } }
+    }
+
     /**
      * CLASSIFYSTAGE-2026-09-03: step 8's manifest id.
      * ⚠ A source id can never collide with this because catalogue ids come from
@@ -102,9 +154,10 @@ object HomeStateImportController {
     //
     // ⭐ THE SCOPE LIVES HERE, on the singleton, so it outlives every
     // composable. SupervisorJob so one failed stage cannot cancel the rest.
-    private val importScope =
+    private val importScope by lazy {   // CTRLSEAMS-2026-11-30: lazy -- io() is installed at startup
         kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+            kotlinx.coroutines.SupervisorJob() + io())
+    }
 
     private var importJob: kotlinx.coroutines.Job? = null
 
@@ -122,16 +175,16 @@ object HomeStateImportController {
      *  In memory only: set by this launch's sweep, cleared when a new import starts. */
     @Volatile var killedImportArea: String? = null
 
-    @Synchronized
+    @kotlin.jvm.Synchronized
     fun beginImport(): Boolean {
-        if (com.geeksville.mesh.grouptrack.GtCertGuard.skip("home-state import (beginImport)")) return false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
+        if (certSkip("home-state import (beginImport)")) return false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
         if (isImporting) return false
         killedImportArea = null   // KILLEDIMPORT-2026-10-02: a new import answers the banner
         return true
     }
 
     /** Run [block] as THE import. Replaces the screen's scope.launch. */
-    @Synchronized
+    @kotlin.jvm.Synchronized
     fun launchImport(block: suspend () -> Unit) {
         importJob?.cancel()
         importJob = importScope.launch { block() }
@@ -147,9 +200,9 @@ object HomeStateImportController {
     fun cancelImport() {
         // CANCELFIX-2026-11-02 (Fred 18:51): while files are downloading, cancel through the data queue -- the run ends cleanly
         //  (record stamped failed, saved data moved back, the panel ends). A job cancel left the run with no ending at all.
-        if (StateDataQueue.active.value) {
+        if (queueCore.active.value) {
             log.i { "CANCELFIX: import cancelled by request while files download -- through the data queue" }
-            StateDataQueue.cancelAll()
+            queueCore.cancelAll()
             return
         }
         val j = importJob
@@ -180,25 +233,24 @@ object HomeStateImportController {
     // LASTPATHS-2026-09-12: \u2b50 ctx is passed through to the accessor, which
     // remembers the first Context it is given -- the switch to app-private
     // storage needs one and these are object singletons.
-    private fun importsDir(ctx: Context): File {
-        val d = GroupTrackStorage.dir("imports", ctx)
+    private fun importsDir(ctx: Any): File {
+        val d = env().paths.dir("imports")
         if (!d.exists()) d.mkdirs()
         return d
     }
 
-    private fun manifestFile(ctx: Context, stateName: String): File =
-        File(importsDir(ctx), "import_${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            .format(java.util.Date())}_${stateName.lowercase().replace(" ", "-")}_state.json")
+    private fun manifestFile(ctx: Any, stateName: String): File =
+        fileOf(importsDir(ctx), "import_${GtTime.local(env().clock.localNow(), "yyyy-MM-dd")}_${stateName.lowercase().replace(" ", "-")}_state.json")
 
     private fun writeManifest(file: File, manifest: JSONObject) {
         // OVERLAP-2026-11-02: download threads change their rows while this writes -- a write that meets a change is done again
         for (t in 1..5) {
             val text = try { manifest.toString(2) } catch (e: ConcurrentModificationException) { null }
-            if (text != null) { synchronized(MANIFEST_LOCK) { file.writeText(text) }; return }
+            if (text != null) { MANIFEST_LOCK.withLock { file.writeText(text) }; return }
         }
         log.w { "OVERLAP: record not saved this time (rows changing) -- saved at the next change" }
     }
-    private val MANIFEST_LOCK = Any()
+    private val MANIFEST_LOCK = GtLock()
     private const val MARK_OVERLAP = "OVERLAP-2026-11-02"
 
     // AREABUILD-2026-08-21B: takes the RUN's bbox and the state LIST. A state import
@@ -211,17 +263,16 @@ object HomeStateImportController {
         states: List<GeofabrikState>,
         geofabrikProcess: String,
         catalogSourceIds: List<String>,
-        catalogSourceNames: Map<String, String>
+        catalogSourceNames: Map<String, String>,
+        sources: JSONArray   // CTRLSEAMS-2026-11-30: the live rows -- held by the caller, written into the record's "sources" line
     ): JSONObject {
         val area = JSONObject().apply {
             put("type", areaType)
             put("state", areaLabel)
             // bbox order is W,S,E,N -- matches the existing file and the design spec.
-            put("bbox", JSONArray(listOf(bboxWest, bboxSouth, bboxEast, bboxNorth)))
-            put("states", JSONArray(states.map { it.parentState ?: it.name }.distinct()))
+            put("bbox", jarr(listOf(bboxWest, bboxSouth, bboxEast, bboxNorth)))
+            put("states", jarr(states.map { it.parentState ?: it.name }.distinct()))
         }
-
-        val sources = JSONArray()
 
         // Catalog sources first (rich data), Geofabrik last (sparse)
         for (sid in catalogSourceIds) {
@@ -273,7 +324,7 @@ object HomeStateImportController {
             put("manifest_id", "${areaLabel.lowercase().replace(' ', '-')}-${iso8601Now()}")
             put("process_state", "in_progress")
             put("started_at", iso8601Now())
-            put("completed_at", JSONObject.NULL)
+            put("completed_at", GtOrgJson.jsonNull)
             put("area", area)
             put("sources", sources)
         }
@@ -288,7 +339,7 @@ object HomeStateImportController {
      */
     // AREABUILD-2026-08-21B: STATE entry point -- unchanged for every existing caller.
     // A state import is an area import whose bbox happens to be a state's corners.
-    suspend fun execute(context: Context, state: GeofabrikState): Boolean =
+    suspend fun execute(context: Any, state: GeofabrikState): Boolean =
         executeRun(
             context,
             areaType = "state",
@@ -311,7 +362,7 @@ object HomeStateImportController {
      * drawn bbox.
      */
     suspend fun executeArea(
-        context: Context,
+        context: Any,
         bboxSouth: Double, bboxWest: Double, bboxNorth: Double, bboxEast: Double,
         states: List<GeofabrikState>,
         // AREAPICK-2026-10-24: the rider's list decides. [catalogIds] = the agency sources TICKED; [leftOut] = everything unticked,
@@ -336,7 +387,7 @@ object HomeStateImportController {
     }
 
     private suspend fun executeRun(
-        context: Context,
+        context: Any,
         areaType: String,
         areaLabel: String,
         bboxSouth: Double, bboxWest: Double, bboxNorth: Double, bboxEast: Double,
@@ -345,9 +396,9 @@ object HomeStateImportController {
         pickedCatalog: Set<String>,
         leftOut: List<String>
     ): Boolean =
-        withContext(Dispatchers.IO) {
-            if (com.geeksville.mesh.grouptrack.GtCertGuard.skip("home-state import (executeRun)")) return@withContext false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
-            val startMs = System.currentTimeMillis()
+        withContext(io()) {
+            if (certSkip("home-state import (executeRun)")) return@withContext false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
+            val startMs = env().clock.epochMs()
             log.i { ("Starting import: $areaLabel type=$areaType " +
                 "states=${states.size} bbox S=$bboxSouth W=$bboxWest N=$bboxNorth E=$bboxEast") }
             // 1. Catalog sources intersecting the RUN's bbox
@@ -367,18 +418,19 @@ object HomeStateImportController {
             val catalogIds = catalogSources.map { it.first }
             val catalogNames = catalogSources.associate { it.first to it.second }
             // 2. Build and write the manifest -- the whole plan, before any of it runs
+            val sourcesList = JSONArray()   // CTRLSEAMS-2026-11-30: the record's live rows
             val manifest = buildManifest(
                 areaType, areaLabel,
                 bboxSouth, bboxWest, bboxNorth, bboxEast,
-                runStates, geofabrikProcess, catalogIds, catalogNames
+                runStates, geofabrikProcess, catalogIds, catalogNames, sourcesList
             )
-            manifest.put("skipped", JSONArray(skipped))
+            manifest.put("skipped", jarr(skipped))
             // FETCHFIRST-2026-11-02: every file the run needs, one row each, FIRST -- fetched before anything is processed
             run {
                 val rows = fileRows(context, areaType, bboxSouth, bboxWest, bboxNorth, bboxEast, runStates, catalogIds)
-                val old = manifest.getJSONArray("sources")
+                val old = JSONArray(sourcesList)
                 for (i in 0 until old.length()) rows.put(old.getJSONObject(i))
-                manifest.put("sources", rows)
+                sourcesList.clear(); sourcesList.addAll(rows)   // CTRLSEAMS-2026-11-30: the record's "sources" line is a view of this list
             }
             val mFile = manifestFile(context, areaLabel)
             writeManifest(mFile, manifest)
@@ -396,7 +448,7 @@ object HomeStateImportController {
             // which it could never do for a stage the manifest did not know
             // about.
             // RIDEROUT-2026-10-24 (Fred 15:08): no "Trails from tracks" row -- an import does not read tracks (Map > Create trails from tracks).
-            manifest.getJSONArray("sources").put(JSONObject().apply {
+            sourcesList.put(JSONObject().apply {
                 put("id", CLASSIFY_STAGE_ID)
                 put("name", "Classify trails")
                 put("process", "classify_land_and_use")
@@ -408,7 +460,7 @@ object HomeStateImportController {
             })
             writeManifest(mFile, manifest)
 
-            val sources = manifest.getJSONArray("sources")
+            val sources = sourcesList
             val totalSources = sources.length()
 
             log.i { "Manifest: $totalSources sources, file=${mFile.name}" }
@@ -419,20 +471,20 @@ object HomeStateImportController {
             // DATAQUEUE-2026-11-02 (Fred 11-02, cut 3): every FILE row through the state-data queue first -- N at a time, Stop / Retry
             //  per row, Cancel -- and processing starts only when every file is here. The saved files go into place first (side by side
             //  downloads cannot each do it).
-            for (gs in runStates) StateData.restore(context, gs.slug)
+            for (gs in runStates) stateData().restore(gs.slug)
             val fileRowsNow = (0 until totalSources).map { sources.getJSONObject(it) }.filter { it.optString("process") == "fetch_file" }
             // OVERLAP-2026-11-02 (Fred 17:30): the queue downloads ALONGSIDE the processing below -- an agency source starts as soon as
             //  its file is here; the OSM rows and step 8 wait for every file (Fred 17:33 "pause step 7 until all downloads are completed").
             var queueGaveUp = false   // CANCELFIX-2026-11-02: the queue was cancelled -- processing stops at the next row
             val queue = if (fileRowsNow.isEmpty()) null else {
-                StateDataQueue.load(context)
+                queueCore.load(queuePrefs())
                 async {
-                    val haveAll = StateDataQueue.run(fileRowsNow, { row -> runFetch(context, row) }) {
+                    val haveAll = queueCore.run(fileRowsNow.map { ObjRow(it) }, { row -> runFetch(context, (row as ObjRow).o) }) {
                         // rows change on the download threads: a save or publish that meets a change is simply done again next second
                         try { writeManifest(mFile, manifest) } catch (_: Exception) { }
                         try { publishProgress(areaLabel, totalSources, sources, "running", startMs) } catch (_: Exception) { }
                     }
-                    try { StateData.writeRecords(context, fileRowsNow) } catch (e: Exception) { log.w { "DATAQUEUE record: ${e.message}" } }
+                    try { stateData().writeRecords(fileRowsNow.map { GtStateData.Row(it.optString("state_slug"), it.optString("fetch_kind"), it.optString("name"), it.optString("dest"), it.optString("status")) }) } catch (e: Exception) { log.w { "DATAQUEUE record: ${e.message}" } }
                     if (!haveAll) queueGaveUp = true   // CANCELFIX-2026-11-02
                     haveAll
                 }
@@ -529,15 +581,15 @@ object HomeStateImportController {
                 manifest.put("completed_at", iso8601Now())
                 writeManifest(mFile, manifest)
                 publishProgress(areaLabel, totalSources, sources, "failed", startMs)
-                for (gs in runStates) StateData.save(context, gs.slug)
-                StateData.endRun()
+                for (gs in runStates) stateData().save(gs.slug)
+                stateData().endRun()
                 downloadDetailFlow.value = null
                 return@withContext false
             }
             if (dataMissing.isNotEmpty()) {
                 log.e { "FETCHFIRST: stopped before processing -- could not get: $dataMissing" }
                 // FETCHFIX-2026-11-02: the OSM files the PBF row restored go back to states/<slug>/ -- not stranded in the working folder
-                for (gs in runStates) StateData.save(context, gs.slug)
+                for (gs in runStates) stateData().save(gs.slug)
                 manifest.put("process_state", "failed")
                 manifest.put("completed_at", iso8601Now())
                 writeManifest(mFile, manifest)
@@ -593,8 +645,8 @@ object HomeStateImportController {
                 // PRUNEUGRC-2026-11-02: step 8 no longer downloads the Utah UGRC ownership file, nor puts an empty one down for other
                 //  states -- PAD-US replaces it. With no file step 8 still writes category and use, and land PUBLIC (CATEGORYALWAYS).
                 // STEP8-2026-08-31: properties, not functions.
-                val sDb = SpatialDbManager.getSpatialDb()
-                val eDb = SpatialDbManager.getExtensionDb()
+                val sDb = spatialConn()
+                val eDb = extConn()
                 if (sDb != null && eDb != null) {
                     updateSourceStep(
                         findStage(sources, CLASSIFY_STAGE_ID),
@@ -602,9 +654,9 @@ object HomeStateImportController {
                     // PADUSLAND-2026-11-02: the run's states' public / restricted land areas from their saved PAD-US zips (built once per
                     //  zip). New land data -> step 8 classifies EVERY trail; otherwise only the trails this import added (STEP8EMPTY).
                     val landRebuilt = try {
-                        LandAreas.ensure(context, sDb, runStates) { msg -> downloadDetailFlow.value = msg }
+                        LandAreas.ensure(env(), sDb, runStates, { f, code -> stateData().landPages(f, code) }) { msg -> downloadDetailFlow.value = msg }
                     } catch (e: Exception) {
-                        log.e { "PADUSLAND: land areas not built -- ${e.javaClass.simpleName} ${e.message}" }; false
+                        log.e { "PADUSLAND: land areas not built -- ${e::class.simpleName} ${e.message}" }; false
                     }
                     if (landRebuilt) log.i { "PADUSLAND: new land data -- step 8 classifies every trail" }
                     // OOMGUARD-2026-09-15: BACKSTOP. The heap guard in
@@ -619,13 +671,13 @@ object HomeStateImportController {
                     // and the alternative is a crash on launch. It is a
                     // backstop, not the fix -- streaming the read is the fix.
                     val changed = try {
-                        withContext(Dispatchers.IO) {
+                        withContext(io()) {
                             OwnershipReclass.run(sDb, eDb, onlyUnassigned = !landRebuilt) { done, total ->   // STEP8EMPTY-2026-10-24 / PADUSLAND-2026-11-02: every trail when the land data is new
                                 downloadDetailFlow.value =
                                     "Classifying roads - $done of $total"
                             }
                         }
-                    } catch (e: OutOfMemoryError) {
+                    } catch (e: Error) {   /* CTRLSEAMS-2026-11-30: OutOfMemoryError on Android */
                         // STEP8PAGED-2026-10-23: a FAILURE, said as one (it was logged as "skipped (no ownership data)").
                         OwnershipReclass.lastError = "out of memory"
                         log.e(e) { "STEP8PAGED: step 8 FAILED -- out of memory. Trails keep no category/use/land from this run." }
@@ -695,9 +747,9 @@ object HomeStateImportController {
             publishProgress(areaLabel, totalSources, sources,
                 if (allOk) "completed" else "failed", startMs)
 
-            StateData.endRun()   // DATAQUEUE-2026-11-02: the refresh asked for this run is done
+            stateData().endRun()   // DATAQUEUE-2026-11-02: the refresh asked for this run is done
             log.i { ("Home state import ${if (allOk) "COMPLETED" else "COMPLETED WITH ERRORS"} " +
-                "for ${areaLabel} in ${(System.currentTimeMillis() - startMs) / 1000}s") }
+                "for ${areaLabel} in ${(env().clock.epochMs() - startMs) / 1000}s") }
             allOk
         }
 
@@ -707,7 +759,7 @@ object HomeStateImportController {
     // state -- each Geofabrik row IS its own state, and its slug/url/name already
     // live on the row. The bbox is a property of the RUN, so it is passed in.
     private suspend fun runGeofabrikSource(
-        context: Context, src: JSONObject,
+        context: Any, src: JSONObject,
         bboxSouth: Double, bboxWest: Double, bboxNorth: Double, bboxEast: Double
     ): Boolean {
         val slug = src.getString("slug")
@@ -731,7 +783,7 @@ object HomeStateImportController {
         // FETCHFIRST-2026-11-02: StateData.restore now runs in the PBF file row, before this; the files are here already and the
         //  exists() checks below skip the downloads. They stay as a backstop only.
         updateSourceStep(src, "Downloading tags", pbfUrl)
-        val pbfFile = OsmImportStage.pbfFor(context, slug)
+        val pbfFile = stage().pbfFor(slug)
         if (!pbfFile.exists()) {
             val okPbf = downloadFile(pbfUrl, pbfFile, src)
             if (!okPbf) {
@@ -744,7 +796,7 @@ object HomeStateImportController {
         // which would classify from a partial tag set and report success --
         // the failure class that marked three FAILED runs as imported on
         // 07-27. Delete it so the retry starts clean.
-        if (!OsmImportStage.verifyPbf(pbfFile)) {
+        if (!stage().verifyPbf(pbfFile)) {
             log.e { "PBF failed verification for $slug, removing: ${pbfFile.name}" }
             pbfFile.delete()
             return false
@@ -754,7 +806,7 @@ object HomeStateImportController {
 
         // Step 1b: Download the GeoPackage
         updateSourceStep(src, "Downloading", "$gpkgUrl")
-        val zipFile = OsmImportStage.zipFor(context, slug)
+        val zipFile = stage().zipFor(slug)
         if (!zipFile.exists()) {
             val ok = downloadFile(gpkgUrl, zipFile, src)
             if (!ok) {
@@ -777,11 +829,11 @@ object HomeStateImportController {
         // any way, so ROWS stays at 0 for most of the run -- measured on Utah:
         // 3,400 blocks with 0 ways, then 2.1M ways in the last ~80. The line
         // therefore reports WAYS WALKED too, which moves immediately.
-        val tagsFile = OsmImportStage.tagsFor(context, slug)
-        if (!OsmImportStage.verifyTags(tagsFile)) {
+        val tagsFile = stage().tagsFor(slug)
+        if (!stage().verifyTags(tagsFile)) {
             updateSourceStep(src, "Reading permissions", "starting")
-            val builtRows = withContext(Dispatchers.IO) {
-                OsmPbfTagReader.build(pbfFile, tagsFile) { waysWalked, rowsWritten ->
+            val builtRows = withContext(io()) {
+                GtPbfTags.build(envFs(), pbfFile, tagsFile, { env().clock.epochMs() }) { waysWalked, rowsWritten ->
                     downloadDetailFlow.value =
                         "Reading trail permissions - " +
                             "${waysWalked / 1000}k ways read, $rowsWritten kept"
@@ -800,11 +852,11 @@ object HomeStateImportController {
         }
 
         // Step 2: Create the ledger (required before setPendingImport)
-        OsmImportLedger.create(
-            context, slug,
-            OsmImportStage.displayName(slug),
+        ledger().create(
+            slug,
+            GtOsmStage.displayName(slug),
             "Geofabrik ${src.optString("name", slug)} (auto download)",
-            OsmImportLedger.priorImports(context, slug)
+            ledger().priorImports(slug)
         )
         log.i { "Ledger created for $slug" }
 
@@ -812,8 +864,8 @@ object HomeStateImportController {
         updateSourceStep(src, "Extracting", null)
         // INPROCESS-2026-10-02: run the extract directly -- no background job to strand.
         val extractOk = try {
-            OsmExtractWorker(context, slug) { raw -> progressDetail(raw)?.let { downloadDetailFlow.value = it } }
-                .doWork() is OsmExtractWorker.Result.Success
+            GtOsmExtract(env(), osm(), slug) { raw -> progressDetail(raw)?.let { downloadDetailFlow.value = it } }
+                .doWork() is GtOsmExtract.Result.Success
         } finally {
             downloadDetailFlow.value = null
         }
@@ -831,7 +883,7 @@ object HomeStateImportController {
         // AREABUILD-2026-08-21B: the scope must match the row. Telling the OSM worker
         // "state" on an area row would invite it to treat the run as whole-state.
         val scope = if (src.optString("process") == "geofabrik_area") "area" else "state"
-        OsmImportLedger.setPendingImport(context, slug, scope, bbox)
+        ledger().setPendingImport(slug, scope, bbox)
         log.i { ("setPendingImport for $slug: bbox " +
             "S=$bboxSouth W=$bboxWest N=$bboxNorth E=$bboxEast") }
 
@@ -839,8 +891,8 @@ object HomeStateImportController {
         updateSourceStep(src, "Importing", null)
         // INPROCESS-2026-10-02: run the import directly -- no background job to strand.
         val importOk = try {
-            OsmImportWorker(context, slug) { raw -> progressDetail(raw)?.let { downloadDetailFlow.value = it } }
-                .doWork() is OsmImportWorker.Result.Success
+            osmImport(slug) { raw -> progressDetail(raw)?.let { downloadDetailFlow.value = it } }
+                ?.doWork() is GtOsmImport.Result.Success   // null = no database: fails, as 2.7e's front door
         } finally {
             downloadDetailFlow.value = null
         }
@@ -850,7 +902,7 @@ object HomeStateImportController {
         }
 
         // Read imported count from the ledger
-        val ledger = OsmImportLedger.read(context, slug)
+        val ledger = ledger().read(slug)
         val imports = ledger?.optJSONArray("imports")
         if (imports != null && imports.length() > 0) {
             val last = imports.getJSONObject(imports.length() - 1)
@@ -880,8 +932,8 @@ object HomeStateImportController {
 
         // Step 5: Cleanup
         updateSourceStep(src, "Cleanup", null)
-        StateData.save(context, slug)   // STATEDATA-2026-11-02: keep the verified PBF + zip for the next pull, then clear as before
-        OsmImportStage.discardState(context, slug)
+        stateData().save(slug)   // STATEDATA-2026-11-02: keep the verified PBF + zip for the next pull, then clear as before
+        stage().discardState(slug)
 
         return true
     }
@@ -890,7 +942,7 @@ object HomeStateImportController {
 
     // AREAREFACTOR-2026-08-21A: `state` removed -- this path only ever wanted the bbox.
     private suspend fun runCatalogSource(
-        context: Context, src: JSONObject,
+        context: Any, src: JSONObject,
         bboxSouth: Double, bboxWest: Double, bboxNorth: Double, bboxEast: Double,
         saved: List<File>   // FETCHFIRST-2026-11-02: the source's saved pages per state; empty = none fetched -> the web, as before
     ): Boolean {
@@ -898,12 +950,12 @@ object HomeStateImportController {
         updateSourceStep(src, "Importing", null)
 
         return try {
-            val results = if (saved.isNotEmpty()) TrailImporter.importSavedByArea(context, sourceId, saved,   // FETCHFIRST-2026-11-02
-                bboxSouth, bboxWest, bboxNorth, bboxEast)
-            else TrailImporter.importByArea(
-                context, listOf(sourceId),
-                bboxSouth, bboxWest, bboxNorth, bboxEast
-            )
+            val results = withContext(io()) {   // CTRLSEAMS-2026-11-30: TrailImporter's front door inline -- the shared importer, or its dbFail
+                val ti = trailImport()
+                if (ti == null) listOf(GtTrailImport.ImportResult(sourceId, 0, 0, 1, "DB not available"))
+                else if (saved.isNotEmpty()) ti.importSavedByArea(sourceId, saved, bboxSouth, bboxWest, bboxNorth, bboxEast)   // FETCHFIRST-2026-11-02
+                else ti.importByArea(listOf(sourceId), bboxSouth, bboxWest, bboxNorth, bboxEast)
+            }
             val total = results.sumOf { it.inserted }
             src.put("imported", total)
             // MANIFESTCOUNTS-2026-08-21: the recap five, straight off ImportResult --
@@ -932,27 +984,27 @@ object HomeStateImportController {
     // ── Find catalog sources that intersect the state bbox ───────
 
     /** AREASKIP-2026-10-24: every import JSON on the tablet -- imports/ and imports/history/ -- that has a sources list. */
-    fun importRecords(ctx: Context): List<JSONObject> {
+    fun importRecords(ctx: Any): List<JsonObject> {   // CTRLSEAMS-2026-11-30: records read-only, as kotlinx JsonObject
         val dir = importsDir(ctx)
         val files = (dir.listFiles { f -> f.isFile && f.extension == "json" } ?: emptyArray()).toList() +
-            (File(dir, "history").listFiles { f -> f.isFile && f.extension == "json" } ?: emptyArray()).toList()
+            (fileOf(dir, "history").listFiles { f -> f.isFile && f.extension == "json" } ?: emptyArray()).toList()
         return files.mapNotNull { f ->
-            try { JSONObject(f.readText()).takeIf { it.optJSONArray("sources") != null } } catch (e: Exception) { null }
+            try { (GtOrgJson.parse(f.readText()) as JsonObject).takeIf { it.optJSONArray("sources") != null } } catch (e: Exception) { null }
         }
     }
 
     /** AREASKIP-2026-10-24: the date an import finished (or started), yyyy-mm-dd. */
-    fun manifestDate(m: JSONObject): String {
+    fun manifestDate(m: JsonObject): String {
         val c = m.optString("completed_at", "")
         return (if (c.isEmpty() || c == "null") m.optString("started_at", "") else c).take(10)
     }
 
     /** AREASKIP-2026-10-24: slug -> the newest WHOLE-STATE import whose Open Source Maps row for that slug completed. */
     /** AREAPICK-2026-10-24: slug -> the date its whole-state import finished -- the list opens with these unticked. */
-    fun wholeImportedDates(ctx: Context): Map<String, String> = wholeStateImports(ctx).mapValues { manifestDate(it.value) }
+    fun wholeImportedDates(ctx: Any): Map<String, String> = wholeStateImports(ctx).mapValues { manifestDate(it.value) }
 
-    private fun wholeStateImports(ctx: Context): Map<String, JSONObject> {
-        val out = HashMap<String, JSONObject>()
+    private fun wholeStateImports(ctx: Any): Map<String, JsonObject> {
+        val out = HashMap<String, JsonObject>()
         for (m in importRecords(ctx).sortedBy { it.optString("started_at", "") }) {
             if (m.optJSONObject("area")?.optString("type") != "state") continue
             val srcs = m.optJSONArray("sources") ?: continue
@@ -965,7 +1017,7 @@ object HomeStateImportController {
     }
 
     /** LANDSYNC-2026-11-02: every state slug this tablet imported, whole or by area (its OSM row completed), from the import records. */
-    fun importedSlugs(ctx: Context): Set<String> {
+    fun importedSlugs(ctx: Any): Set<String> {
         val out = HashSet<String>()
         for (m in importRecords(ctx)) {
             val srcs = m.optJSONArray("sources") ?: continue
@@ -978,21 +1030,21 @@ object HomeStateImportController {
     }
 
     /** AREAPICK-2026-10-24: the agency sources an area's list shows -- the same catalog and overlap test the run uses. */
-    fun areaCatalogSources(ctx: Context, s: Double, w: Double, n: Double, e: Double): List<CatalogSource> = try {
-        loadSourceCatalog(ctx).filter { src ->
+    fun areaCatalogSources(ctx: Any, s: Double, w: Double, n: Double, e: Double): List<CatalogSource> = try {
+        loadSourceCatalog { env().platform.readAsset("trail_sources.json") }.filter { src ->
             src.status != "display_only_not_queryable" &&
                 src.boundaryN >= s && src.boundaryS <= n && src.boundaryE >= w && src.boundaryW <= e
         }
     } catch (ex: Exception) { log.e(ex) { "area catalog failed" }; emptyList() }
 
     private fun findCatalogSourcesInBbox(
-        context: Context,
+        context: Any,
         south: Double, west: Double, north: Double, east: Double
     ): List<Pair<String, String>> {
         // Uses the same loadSourceCatalog + bbox overlap filter as
         // ConvoyTrailSourceScreen:369 — same catalog, same check.
         return try {
-            val all = loadSourceCatalog(context)
+            val all = loadSourceCatalog { env().platform.readAsset("trail_sources.json") }
             all.filter { src ->
                 src.status != "display_only_not_queryable" &&
                 src.boundaryN >= south && src.boundaryS <= north &&
@@ -1036,7 +1088,7 @@ object HomeStateImportController {
     }
 
     private fun fileRows(
-        context: Context, areaType: String,
+        context: Any, areaType: String,
         s: Double, w: Double, n: Double, e: Double,
         states: List<GeofabrikState>, catalogIds: List<String>
     ): JSONArray {
@@ -1044,14 +1096,14 @@ object HomeStateImportController {
         val landDone = HashSet<String>()
         for (gs in states) {
             rows.put(fileRow("${gs.slug}:pbf", "${gs.name} · OSM trails & tags (PBF)", "pbf", gs.slug, gs.pbfUrl,
-                OsmImportStage.pbfFor(context, gs.slug)))
+                stage().pbfFor(gs.slug)))
             rows.put(fileRow("${gs.slug}:gpkg", "${gs.name} · OSM map data (GeoPackage zip)", "gpkg", gs.slug, gs.gpkgUrl,
-                OsmImportStage.zipFor(context, gs.slug)))
+                stage().zipFor(gs.slug)))
             // PADUSSVC-2026-11-02: PAD-US from the USGS service -- one row per state, by its two-letter code (no per-state link)
             if (gs.landCode.isNotEmpty() && landDone.add(gs.landCode)) {
                 val folder = gs.parentState?.lowercase()?.replace(' ', '-') ?: gs.slug   // California's halves share states/california
                 rows.put(fileRow("${gs.landCode}:padus", "${gs.parentState ?: gs.name} · PAD-US public lands (USGS)", "land",
-                    folder, LandAreas.SERVICE, StateData.landPages(folder, gs.landCode)).apply { put("land_code", gs.landCode) })
+                    folder, LandAreas.SERVICE, stateData().landPages(folder, gs.landCode)).apply { put("land_code", gs.landCode) })
             }
         }
         // PRUNEUGRC-2026-11-02: the Utah UGRC land ownership row is gone -- PAD-US (the "land" row above) replaces it
@@ -1059,16 +1111,16 @@ object HomeStateImportController {
             // A whole-state run fetches each agency source for that state; an area run for every state the area touches.
             // Each (source, state) is fetched ONCE for the whole state and saved; the import then keeps only what is inside the run's area.
             val agencyStates = if (areaType == "state") states else
-                GeofabrikCatalog.load(context).filter { it.intersectsBbox(s, w, n, e) }
-            val cat = try { loadSourceCatalog(context).associateBy { it.id } } catch (ex: Exception) { emptyMap() }
+                GeofabrikCatalog.load { env().platform.readAsset("geofabrik_states.json") }.filter { it.intersectsBbox(s, w, n, e) }
+            val cat = try { loadSourceCatalog { env().platform.readAsset("trail_sources.json") }.associateBy { it.id } } catch (ex: Exception) { emptyMap() }
             for (sid in catalogIds) {
                 val c = cat[sid] ?: continue
                 for (gs in agencyStates) {
                     if (c.boundaryN < gs.bboxSouth || c.boundaryS > gs.bboxNorth || c.boundaryE < gs.bboxWest || c.boundaryW > gs.bboxEast) continue
                     rows.put(fileRow("${gs.slug}:agency:$sid", "${gs.name} · ${c.name} (agency)", "agency", gs.slug, "",
-                        StateData.agencyFile(gs.slug, sid)).apply {
+                        stateData().agencyFile(gs.slug, sid)).apply {
                         put("source_id", sid)
-                        put("bbox", JSONArray(listOf(gs.bboxWest, gs.bboxSouth, gs.bboxEast, gs.bboxNorth)))
+                        put("bbox", jarr(listOf(gs.bboxWest, gs.bboxSouth, gs.bboxEast, gs.bboxNorth)))   // CTRLSEAMSFIX-2026-11-30
                     })
                 }
             }
@@ -1081,7 +1133,7 @@ object HomeStateImportController {
     private fun savedAgencyFiles(sources: JSONArray, sourceId: String): List<File> =
         (0 until sources.length()).map { sources.getJSONObject(it) }
             .filter { it.optString("fetch_kind") == "agency" && it.optString("source_id") == sourceId && it.optString("status") == "completed" }
-            .map { File(it.getString("dest")) }
+            .map { fileOf(it.getString("dest")) }
             .filter { it.exists() }
 
     private fun savedRow(row: JSONObject, f: File): Boolean {
@@ -1091,45 +1143,46 @@ object HomeStateImportController {
     }
 
     /** STOPNOW-2026-11-02: each downloading row's open connection (rows are compared by identity -- JSONObject has no equals). */
-    private val liveConns = java.util.concurrent.ConcurrentHashMap<JSONObject, com.grouptrack.shared.imports.GtAbort>()   // FILEHTTPROUTE-2026-11-30: the transfer's abort
+    private val connLock = GtLock()   // CTRLSEAMS-2026-11-30: ConcurrentHashMap -> a HashMap under GtLock (rows compared by identity, as before)
+    private val liveConns = HashMap<JSONObject, GtAbort>()   // FILEHTTPROUTE-2026-11-30: the transfer's abort
 
     /** STOPNOW-2026-11-02: close [row]'s connection -- a read waiting on a slow or dead network ends at once. */
     fun abortDownload(row: JSONObject) {
-        val a = liveConns.remove(row) ?: return   // FILEHTTPROUTE-2026-11-30
+        val a = connLock.withLock { liveConns.remove(row) } ?: return   // FILEHTTPROUTE-2026-11-30
         try { a.abort() } catch (_: Exception) { }
     }
 
     /** DATAQUEUE-2026-11-02: the file passes the check its kind gets when it is downloaded. */
     private fun goodFile(kind: String, f: File): Boolean = when (kind) {
-        "pbf" -> OsmImportStage.verifyPbf(f)
-        "gpkg" -> OsmImportStage.verifyZip(f)
+        "pbf" -> stage().verifyPbf(f)
+        "gpkg" -> stage().verifyZip(f)
         "land" -> f.length() > 10_000L   // PADUSSVC-2026-11-02: the service pages
         else -> true
     }
 
     /** FETCHFIRST-2026-11-02: one file row -- saved on the tablet, or downloaded now. */
-    private fun runFetch(context: Context, row: JSONObject): Boolean {
+    private fun runFetch(context: Any, row: JSONObject): Boolean {
         val kind = row.getString("fetch_kind")
         val slug = row.optString("state_slug")
         val url = row.optString("url")
-        val dest = File(row.getString("dest"))
+        val dest = fileOf(row.getString("dest"))
         // DATAQUEUE-2026-11-02: "Download fresh data" (or REFRESH on the 6-month question) -- download over the saved copy, which is
         //  replaced only when the new file is complete (the downloader writes .tmp / .part and renames)
-        val force = StateData.isRefresh(slug)
+        val force = stateData().isRefresh(slug)
         val ok = try {
             when (kind) {
                 "pbf" -> {
                     // DATAQUEUE-2026-11-02: StateData.restore ran for every state before the queue started
-                    if (!force && dest.exists() && OsmImportStage.verifyPbf(dest)) savedRow(row, dest)
-                    else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && OsmImportStage.verifyPbf(dest) }
+                    if (!force && dest.exists() && stage().verifyPbf(dest)) savedRow(row, dest)
+                    else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && stage().verifyPbf(dest) }
                 }
-                "gpkg" -> if (!force && dest.exists() && OsmImportStage.verifyZip(dest)) savedRow(row, dest)
-                    else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && OsmImportStage.verifyZip(dest) }
+                "gpkg" -> if (!force && dest.exists() && stage().verifyZip(dest)) savedRow(row, dest)
+                    else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && stage().verifyZip(dest) }
                 "land" -> if (!force && dest.exists() && dest.length() > 10_000L) savedRow(row, dest)   // PADUSSVC-2026-11-02
                     else {
                         updateSourceStep(row, "Downloading", null)
-                        val okL = LandAreas.fetchState(row.optString("land_code"), dest, { row.optBoolean("_stop") }) { pages, got, expected ->
-                            row.put("step_detail", "page $pages \u00b7 %,d of %,d areas".format(got, expected))
+                        val okL = LandAreas.fetchState(env().http, envFs(), row.optString("land_code"), dest, { row.optBoolean("_stop") }) { pages, got, expected ->
+                            row.put("step_detail", "page $pages \u00b7 " + GtFmt.d(got) + " of " + GtFmt.d(expected) + " areas")
                         }
                         // the old ScienceBase zip is no longer used -- removed once the service file is complete
                         if (okL) dest.parentFile?.listFiles { f -> f.name.startsWith("padus_state_") && f.name.endsWith(".zip") }
@@ -1140,17 +1193,17 @@ object HomeStateImportController {
                     else {
                         updateSourceStep(row, "Downloading", null)
                         val b = row.getJSONArray("bbox")
-                        TrailImporter.fetchSourceToFile(context, row.getString("source_id"),
+                        trailImport()?.fetchSourceToFile(row.getString("source_id"),
                             b.getDouble(1), b.getDouble(0), b.getDouble(3), b.getDouble(2), dest) { pages, feats, expected ->
-                            if (row.optBoolean("_stop")) throw java.io.InterruptedIOException("stopped by the rider")   // DATAQUEUE-2026-11-02
-                            val d = "page $pages · " + (if (expected >= 0) "%,d of %,d trails".format(feats, expected) else "%,d trails".format(feats))   // FETCHFIX-2026-11-02
+                            if (row.optBoolean("_stop")) throw okio.IOException("stopped by the rider")   // DATAQUEUE-2026-11-02
+                            val d = "page $pages · " + (if (expected >= 0) GtFmt.d(feats) + " of " + GtFmt.d(expected) + " trails" else GtFmt.d(feats) + " trails")   // FETCHFIX-2026-11-02
                             row.put("step_detail", d); downloadDetailFlow.value = d
-                        }
+                        } ?: false   // no database: 2.7e's front door answered false
                     }
                 else -> { log.e { "FETCHFIRST: unknown file kind $kind" }; false }
             }
         } catch (e: Exception) {
-            log.e { "FETCHFIRST ${row.optString("name")}: ${e.javaClass.simpleName} ${e.message}" }; false
+            log.e { "FETCHFIRST ${row.optString("name")}: ${e::class.simpleName} ${e.message}" }; false
         }
         downloadDetailFlow.value = null
         if (ok && row.optString("current_step") != "Saved on tablet") updateSourceStep(row, "Downloaded", "${dest.length() / 1_048_576} MB")
@@ -1184,7 +1237,7 @@ object HomeStateImportController {
         }
         val wait = if (attempt == 1) 2000L else 8000L
         log.w { "Download: attempt $attempt failed, retrying in ${wait}ms" }
-        try { Thread.sleep(wait) } catch (_: InterruptedException) { return false }
+        try { sleepMs(wait) } catch (_: Exception) { return false }   // CTRLSEAMS-2026-11-30: the platform's wait
         return downloadFile(urlStr, dest, activeSrc, attempt + 1, depth)
     }
 
@@ -1196,13 +1249,13 @@ object HomeStateImportController {
     private fun downloadOnce(
         urlStr: String, dest: File, activeSrc: JSONObject?, depth: Int,
     ): Boolean {
-        val r = com.geeksville.mesh.grouptrack.GtHttpFileAndroid.getToFile(
+        val r = httpFile().getToFile(
             url = urlStr,
-            dest = dest.toOkioPath(),
+            dest = dest,
             userAgent = "GroupTrack/2.5",
             connectTimeoutMs = 30_000,
             readTimeoutMs = 60_000,
-            onOpen = { a -> if (activeSrc != null) liveConns[activeSrc] = a },   // STOPNOW-2026-11-02: so STOP can end it
+            onOpen = { a -> if (activeSrc != null) connLock.withLock { liveConns[activeSrc] = a } },   // STOPNOW-2026-11-02: so STOP can end it
             isStopped = { activeSrc != null && activeSrc.optBoolean("_stop") },   // DATAQUEUE-2026-11-02
             onProgress = { got, expected ->
                 if (activeSrc != null && expected > 0) {
@@ -1212,7 +1265,7 @@ object HomeStateImportController {
                 }
             },
         )
-        if (activeSrc != null) liveConns.remove(activeSrc)   // STOPNOW-2026-11-02
+        if (activeSrc != null) connLock.withLock { liveConns.remove(activeSrc) }   // STOPNOW-2026-11-02
         if (r.stopped) return false
         if (r.code == 301 || r.code == 302) {
             val loc = r.location
@@ -1232,7 +1285,7 @@ object HomeStateImportController {
     /** INPROCESS-2026-10-02: the running step's progress JSON (OsmExtractProgress) as one line, or null. Same reading
      *  as workerDetail, from the string the step now hands over directly. Defensive: never crashes an import. */
     private fun progressDetail(raw: String): String? = try {
-        val arr = org.json.JSONArray(raw)
+        val arr = GtOrgJson.parse(raw) as JsonArray
         var line: String? = null
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -1288,29 +1341,12 @@ object HomeStateImportController {
             currentSourceIndex = list.indexOfFirst { it.status == "in_progress" },
             sources = list,
             phase = phase,
-            elapsedMs = System.currentTimeMillis() - startMs,
+            elapsedMs = env().clock.epochMs() - startMs,
         )
     }
 
     // ── Recovery: find in-progress manifests ─────────────────────
 
-    /**
-     * Scan the imports directory for any manifest with process_state == "in_progress".
-     * Returns the file and parsed JSON, or null if none found.
-     */
-    fun findIncompleteImport(ctx: Context): Pair<File, JSONObject>? {
-        val dir = importsDir(ctx)
-        if (!dir.exists()) return null
-        return dir.listFiles()
-            ?.filter { it.extension == "json" }
-            ?.mapNotNull { f ->
-                try {
-                    val j = JSONObject(f.readText())
-                    if (j.optString("process_state") == "in_progress") f to j else null
-                } catch (_: Exception) { null }
-            }
-            ?.firstOrNull()
-    }
 
     /**
      * True if at least one completed import manifest exists.
@@ -1322,323 +1358,8 @@ object HomeStateImportController {
     // Convoy. That slot is what makes both of these safe: the all-files grant is
     // already proven by use, and nothing can have launched an import yet.
 
-    /**
-     * Resolve every manifest left in imports/. Runs EVERY launch.
-     *
-     *   every source has a count  -> completed -> move to history
-     *   any source has no count   -> stamp killed -> move to history
-     *
-     * Afterwards imports/ is empty. Fred, 08-21: "completed is swept,
-     * incomplete is killed on startup. Period."
-     *
-     * ⛔ ORDER IS LOAD-BEARING: STAMP FIRST, THEN MOVE. Same reason
-     * OsmImportLedger.archiveLedger() renames before discardState() sweeps. If
-     * the stamp fails nothing has moved and it retries next launch. If the move
-     * fails after a good stamp, a marked file sits in imports/ -- visible and
-     * recoverable. The state to avoid is a file in history that nobody stamped,
-     * because then "killed" has to be INFERRED rather than read.
-     *
-     * ⚠ Manifests written before 2026-08-21 have no manifest_id and none of the
-     * five recap counters -- only `imported`. ABSENT FIELDS MEAN OLD, NOT BROKEN.
-     * A pre-today completed manifest must sweep as completed; if this test
-     * demanded the new fields, a device holding 43,348 records would read as
-     * never-imported.
-     *
-     * ⚠ NEVER call this anywhere but the startup job. Run while an import is
-     * live, it would archive the controller's own manifest out from under it.
-     */
-    /**
-     * TRAILFILTER-2026-08-24K -- wipe the trails table exactly once per device.
-     *
-     * WHY A WIPE. The filter change above stops `path` and `bridleway` arriving
-     * in FUTURE imports. It does nothing about the ones already stored, and
-     * they cannot be picked out: `fclass` is extracted into the skinny DB and
-     * never carried into `trails`, so a foot path and a jeep track are the same
-     * twelve columns once they land. There is no WHERE clause that finds them.
-     *
-     * Fred, 08-24: "clear the trails period. They all import together in the
-     * install." Which is the honest move and costs nothing extra -- the gate
-     * already launches the home-state picker at trails.count == 0, so the wipe
-     * IS the trigger. No dialog: the picker explains itself.
-     *
-     * ⚠⚠ UNREADABLE IS NOT ABSENT. If the marker cannot be read we must NOT
-     * conclude "never ran" -- that is the create-if-missing shape that
-     * destroyed the spatial DB on 2026-08-01, and here it would wipe a rider's
-     * trails on every launch. exists() is the whole test, and a File.exists()
-     * that throws means we do nothing.
-     *
-     * ⚠ THE MARKER IS WRITTEN AFTER THE DELETE, never before. A run that dies
-     * half way leaves no marker and retries; a marker written first would turn
-     * one interruption into a permanent half-cleared database.
-     *
-     * Returns rows removed, or -1 when it did not run.
-     */
-    fun clearTrailsOnce(ctx: Context): Int {
-        if (com.geeksville.mesh.grouptrack.GtCertGuard.skip("clearTrailsOnce")) return -1   // STEP15A-2026-11-08 cert mode (TEST-ONLY): -1 = did not clear
-        // TRAILCLEAR-2026-08-24L: NEW NAME. K's marker already exists on any
-        // device that ran the broken clear, and reusing it would leave those
-        // devices with orphaned trail_properties forever. A corrected clear
-        // needs a marker the broken one cannot satisfy.
-        // MARKERFIX-2026-08-25M: THE MARKER LIVES BESIDE THE DATABASES IT
-        // PROTECTS, not in imports/. sweepManifests empties that directory
-        // every launch and could not tell a marker from a manifest, so the
-        // guard was swept to history/ and the clear ran again on the next
-        // launch. Every launch. Both K's and L's markers were found in
-        // history/ on Droid 2, which is the proof.
-        //
-        // ⭐ A GUARD AND THE THING IT GUARDS MUST SHARE A LIFETIME. Same
-        // defect as the 08-16 reinstall wipe -- there the guard was
-        // app-private and the data public; here the guard sits in a
-        // directory another routine is chartered to empty.
-        //
-        // No .json extension, deliberately: it is not a manifest and must
-        // never again be mistaken for one by a filter that only reads
-        // filenames.
-        val marker = File(SpatialDbManager.dbDir(), ".trails_cleared_2026-09-02B")
-
-        // ⭐ ADOPT A MARKER THE OLD CODE WROTE, wherever the sweep left it.
-        // It is proof the clear already ran, and honouring it costs a
-        // rider zero further wipes instead of exactly one more. Devices
-        // that never ran the old code have neither file and fall through.
-        if (!marker.exists()) {
-            val legacy = listOf(
-                File(importsDir(ctx), "trails_cleared_2026-09-02B.json"),
-                File(File(importsDir(ctx), "history"),
-                    "trails_cleared_2026-09-02B.json")
-            )
-            val found = try {
-                legacy.firstOrNull { it.exists() }
-            } catch (e: Exception) {
-                // Same standing-down rule as below: cannot tell, do nothing.
-                log.e { "clearTrailsOnce: legacy marker unreadable: " + e.message }
-                return -1
-            }
-            if (found != null) {
-                writeClearMarker(marker, -1, -1)
-                log.i { ("clearTrailsOnce: adopted the prior marker at " +
-                        found.absolutePath + " -- NOT clearing again") }
-                return -1
-            }
-        }
-
-        val alreadyRan = try {
-            marker.exists()
-        } catch (e: Exception) {
-            // Cannot tell. Do NOTHING -- see the note above. A wipe we are not
-            // certain is needed is worse than a wipe we skip.
-            log.e { "clearTrailsOnce: marker unreadable, standing down: " + e.message }
-            return -1
-        }
-        if (alreadyRan) return -1
-
-        val dbFile = File(SpatialDbManager.dbDir(), "grouptrack_spatial.db")
-        if (!dbFile.exists()) {
-            // Nothing to clear. Still mark it: a fresh install imports under the
-            // new filter anyway, and leaving the marker off would run this again
-            // after the rider's first import.
-            writeClearMarker(marker, 0)
-            log.i { "clearTrailsOnce: no spatial DB yet, marked and skipped" }
-            return 0
-        }
-
-        var removed = 0
-        var props = 0
-        try {
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                dbFile.absolutePath, null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
-            )
-            db.use { d ->
-                d.rawQuery("SELECT COUNT(*) FROM trails", null).use { c ->
-                    if (c.moveToFirst()) removed = c.getInt(0)
-                }
-                d.execSQL("DELETE FROM trails")
-            }
-
-            // TRAILCLEAR-2026-08-24L: AND THE EXTENSION DB, which K missed.
-            //
-            // Every UGRC identifier lives here -- carto_code, motorized_allowed,
-            // designated_uses, surface_type, owner_steward, county. Keyed on
-            // trail_id, which is a UUID minted at insert, NOT on geom_hash. So
-            // once the trails are gone these rows join to nothing and can never
-            // be reached again.
-            //
-            // ⚠ Worse than orphaned: TrailImporter inserts properties with
-            // INSERT OR IGNORE on (source_id, source_unique_id). A re-imported
-            // trail whose uid a stale row already holds is silently ignored, so
-            // the orphan KEEPS THE SLOT and the new trail gets no properties.
-            // Utah would come back uncategorised with nothing reporting an
-            // error.
-            //
-            // source_ingestions is deliberately NOT cleared -- it is the record
-            // of what each import brought in, and comparing the old counts to
-            // the next ones is how the filter change gets measured on real
-            // imports rather than inferred from the .gpkg.
-            val extFile = File(SpatialDbManager.dbDir(), "grouptrack_data.db")
-            if (extFile.exists()) {
-                val ext = android.database.sqlite.SQLiteDatabase.openDatabase(
-                    extFile.absolutePath, null,
-                    android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
-                )
-                ext.use { e ->
-                    try {
-                        e.rawQuery("SELECT COUNT(*) FROM trail_properties", null).use { c ->
-                            if (c.moveToFirst()) props = c.getInt(0)
-                        }
-                        e.execSQL("DELETE FROM trail_properties")
-                    } catch (inner: Exception) {
-                        // Absent on a device that never imported. Not an error,
-                        // and not a reason to fail the whole clear.
-                        log.i { ("clearTrailsOnce: no trail_properties (" +
-                            inner.message + ")") }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            // No marker written, so this retries next launch.
-            log.e { "clearTrailsOnce: FAILED, will retry: " + e.message }
-            return -1
-        }
-
-        writeClearMarker(marker, removed, props)
-        log.i { ("clearTrailsOnce: removed " + removed + " trail(s) and " +
-            props + " trail_properties row(s) -- home state picker will " +
-            "re-import under the new filter") }
-        return removed
-    }
-
-    /** Best effort. The delete has already happened by the time this is called,
-     *  so a failure here costs one repeated wipe, not a corrupt database. */
-    private fun writeClearMarker(marker: File, removed: Int, props: Int = 0) {
-        try {
-            marker.parentFile?.mkdirs()
-            val o = JSONObject()
-            o.put("reason", "TRAILCLEAR-2026-08-24L: path and bridleway dropped from the OSM filter; trails and trail_properties both cleared")
-            o.put("trails_removed", removed)
-            o.put("properties_removed", props)
-            o.put("cleared_at", java.time.Instant.now().toString())
-            marker.writeText(o.toString(2))
-        } catch (e: Exception) {
-            log.e { "clearTrailsOnce: marker write failed: " + e.message }
-        }
-    }
-
-    fun sweepManifests(ctx: Context): Int {
-        if (com.geeksville.mesh.grouptrack.GtCertGuard.skip("sweepManifests")) return 0   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
-        val dir = importsDir(ctx)
-        val history = File(dir, "history").apply { if (!exists()) mkdirs() }
-        // MARKERFIX-2026-08-25M: A MANIFEST HAS A `sources` ARRAY. Filtering
-        // on the extension alone is what swept clearTrailsOnce's own marker
-        // into history/ and stamped it "killed" -- a file this routine had
-        // no business touching.
-        //
-        // ⭐ THIS IS THE DURABLE HALF OF THE FIX. Moving the marker solves
-        // today's file; this stops the NEXT file parked here from being
-        // eaten the same way.
-        //
-        // ⚠ Unreadable is left in place, not swept. The same rule the rest
-        // of this routine already follows.
-        val files = (dir.listFiles { f -> f.isFile && f.extension == "json" } ?: return 0)
-            .filter { f ->
-                try {
-                    JSONObject(f.readText()).optJSONArray("sources") != null
-                } catch (e: Exception) {
-                    log.w { "sweep: " + f.name + " is not a manifest, left alone" }
-                    false
-                }
-            }
-        if (files.isEmpty()) {
-            log.i { "sweep: imports/ is empty, nothing to do" }
-            return 0
-        }
-
-        var swept = 0
-        for (f in files) {
-            try {
-                val json = JSONObject(f.readText())
-                val sources = json.optJSONArray("sources")
-
-                // "counted" = the source reported an outcome. Old manifests carry
-                // `imported` only; new ones carry the five. Either satisfies it.
-                var allCounted = sources != null && sources.length() > 0
-                if (sources != null) {
-                    for (i in 0 until sources.length()) {
-                        val s = sources.getJSONObject(i)
-                        val counted = s.has("imported") &&
-                            s.optString("status") == "completed"
-                        if (!counted) { allCounted = false; break }
-                    }
-                }
-
-                if (!allCounted) {
-                    // STAMP FIRST.
-                    json.put("process_state", "killed")
-                    json.put("killed_at", iso8601Now())
-                    // KILLEDIMPORT-2026-10-02: remember it -- the gate re-opens the picker, the picker says so.
-                    killedImportArea = json.optString("state", "").ifBlank { json.optString("area", "") }
-                        .ifBlank { "last" }
-                    f.writeText(json.toString(2))
-                }
-
-                // THEN MOVE. Name by manifest_id where present -- it carries a
-                // timestamp, so two runs on the same day stop colliding in
-                // history. No id means an old manifest: keep its filename.
-                val id = json.optString("manifest_id", "")
-                // SWEEPNAME-2026-08-21I: SANITIZE THE FILENAME. manifest_id carries an
-                // ISO timestamp (HH:mm:ss) and Android's external storage is
-                // FAT/exFAT-derived -- a ':' in a filename fails the create with
-                // EPERM. Measured on Droid 2 2026-08-21. The id INSIDE the file is
-                // untouched: it is what gets read back on a support call, and the
-                // contents were never the problem.
-                val safeId = id.replace(':', '-')
-                val target = if (safeId.isBlank()) File(history, f.name)
-                             else File(history, "$safeId.json")
-
-                // SWEEPMOVE-2026-08-21H: log the CLASSIFICATION before attempting the
-                // move. The previous log said only "could not move", which made a
-                // correct classification look like a broken one.
-                val verdict = if (allCounted) "completed" else "KILLED"
-                log.i { "sweep: ${f.name} classified $verdict -> history/${target.name}" }
-
-                // SWEEPMOVE-2026-08-21H: COPY-THEN-DELETE, not renameTo.
-                // renameTo() returns false on FUSE-mounted external storage when
-                // the move crosses into a subdirectory -- measured on Droid 2
-                // 2026-08-21 with a writable target directory and a valid file.
-                // It fails by RETURNING FALSE, so there is no exception to catch.
-                // Order matters: verify the copy landed before deleting the
-                // original, so a part-way failure leaves a DUPLICATE, never a loss.
-                var moved = false
-                try {
-                    target.writeText(f.readText())
-                    if (target.exists() && target.length() == f.length()) {
-                        if (f.delete()) {
-                            moved = true
-                        } else {
-                            // Copy is safe; the original would not delete. Say so
-                            // plainly -- next launch will see both.
-                            log.w { ("sweep: copied ${f.name} but could not delete " +
-                                "the original -- duplicate left in imports/") }
-                        }
-                    } else {
-                        log.w { ("sweep: copy of ${f.name} did not verify " +
-                            "(target ${target.length()}B vs source ${f.length()}B) -- " +
-                            "original left in place") }
-                        target.delete()
-                    }
-                } catch (e: Exception) {
-                    log.e { ("sweep: move of ${f.name} failed: ${e.message} -- " +
-                        "original left in place, will retry next launch") }
-                }
-
-                if (moved) swept++
-            } catch (e: Exception) {
-                // A manifest we cannot parse is still evidence. Never delete it.
-                log.e { "sweep: ${f.name} unreadable, left in place: ${e.message}" }
-            }
-        }
-        log.i { "sweep: $swept of ${files.size} manifest(s) moved to history" }
-        return swept
-    }
+    // SWEEPSHARE-2026-11-30: sweepManifests, clearTrailsOnce and writeClearMarker removed -- the sweep is GtManifestSweep (GtHkAndroid.
+    // sweepManifests), the one-time clear is superseded by GtStartupHousekeeping.jobSchemaConverge. Both run in the shared startup.
 
     /**
      * Does this rider need trail data? Two tests, both misses land on Home State.
@@ -1657,22 +1378,18 @@ object HomeStateImportController {
      * has to be successful to request home state add." Locked, mid-write or
      * unreadable is not evidence of emptiness, and the panel is always available.
      */
-    fun needsTrailData(ctx: Context): Boolean {
-        val dbFile = File(SpatialDbManager.dbDir(), "grouptrack_spatial.db")
+    fun needsTrailData(ctx: Any): Boolean {
+        val dbFile = fileOf(dbDir(), "grouptrack_spatial.db")
         if (!dbFile.exists()) {
             log.i { "needsTrailData: no spatial DB file -> HOME STATE" }
             return true
         }
         return try {
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                dbFile.absolutePath, null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
-            )
-            val count = db.use { d ->
-                d.rawQuery("SELECT COUNT(*) FROM trails", null).use { c ->
-                    if (c.moveToFirst()) c.getInt(0) else -1
-                }
-            }
+            val db = gtOpenDatabase(dbFile.absolutePath, true)   // CTRLSEAMS-2026-11-30: read-only, never SpatialDbManager.init (see above)
+            val count = try {
+                val st = db.prepare("SELECT COUNT(*) FROM trails")
+                try { if (st.step()) st.getLong(0).toInt() else -1 } finally { st.close() }
+            } finally { db.close() }
             when {
                 count < 0 -> {
                     log.w { "needsTrailData: count unreadable -> RIDE MAP (panel available)" }
@@ -1693,18 +1410,73 @@ object HomeStateImportController {
         }
     }
 
-    fun hasCompletedImport(ctx: Context): Boolean {
-        val dir = importsDir(ctx)
-        return dir.listFiles()?.any { f ->
-            try {
-                f.extension == "json" && JSONObject(f.readText()).optString("process_state") == "completed"
-            } catch (_: Exception) { false }
-        } ?: false
-    }
 
     // ── Utilities ────────────────────────────────────────────────
 
-    private fun iso8601Now(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-            .format(java.util.Date())
+    private fun iso8601Now(): String = GtTime.local(env().clock.localNow(), "yyyy-MM-dd'T'HH:mm:ss")   // CTRLSEAMS-2026-11-30
+}
+
+// CTRLSEAMS-2026-11-30: the file's own words over the shared primitives (the 11-30 work method 2a: provide the names once).
+//   JSONObject = GtOsmLedger.Obj (org.json's mutable object over GtOrgJson); JSONArray = the live rows, a plain list in code
+//   (Fred 17:34); File = okio Path. Records the file only READS come back as kotlinx JsonObject, read through the public
+//   org.json-named helpers in OrgJsonNames.kt.
+private typealias JSONObject = GtOsmLedger.Obj
+private typealias JSONArray = ArrayList<GtOsmLedger.Obj>
+private typealias File = Path
+private fun fs(): FileSystem = HomeStateImportController.env().files.fs
+
+// -- JSONObject (Obj): put / opt / get, org.json's semantics through GtOrgJson
+private fun JSONObject.put(k: String, v: Boolean): JSONObject = put(k, GtOrgJson.bool(v))
+private fun JSONObject.put(k: String, v: JSONObject): JSONObject = put(k, v.json())          // a live view of v's own map
+private fun JSONObject.put(k: String, v: JSONArray): JSONObject = put(k, liveArray(v))       // a live view of the list
+private fun JSONObject.optString(k: String, d: String = ""): String = GtOrgJson.optString(json(), k, d)
+@kotlin.jvm.JvmName("optStringOrNull")   // CTRLSEAMSFIX2-2026-11-30: String vs String? is one JVM signature
+private fun JSONObject.optString(k: String, d: String?): String? = GtOrgJson.valueText(m[k]) ?: d
+private fun JSONObject.optInt(k: String, d: Int = 0): Int = GtOrgJson.optInt(json(), k, d)
+private fun JSONObject.optBoolean(k: String, d: Boolean = false): Boolean = GtOrgJson.optBoolean(json(), k, d)
+private fun JSONObject.getString(k: String): String = GtOrgJson.valueText(m[k]) ?: throw IllegalStateException("JSONObject[\"" + k + "\"] not found.")
+private fun JSONObject.getJSONArray(k: String): JsonArray = m[k] as? JsonArray ?: throw IllegalStateException("JSONObject[\"" + k + "\"] is not a JSONArray.")
+private fun JSONObject.optJSONArray(k: String): JsonArray? = m[k] as? JsonArray
+private fun JSONObject.toString(indent: Int): String = GtOrgJson.pretty(json(), indent)
+
+// -- JSONArray (the live rows)
+private fun JSONArray.put(o: JSONObject): JSONArray { add(o); return this }
+private fun JSONArray.length(): Int = size
+private fun JSONArray.getJSONObject(i: Int): JSONObject = this[i]
+private fun JSONArray.optJSONObject(i: Int): JSONObject? = getOrNull(i)
+/** The rows as the record's "sources" line: a LIVE view -- each save writes the rows as they are now. */
+private fun liveArray(rows: JSONArray): JsonArray = JsonArray(object : AbstractList<JsonElement>() {
+    override val size: Int get() = rows.size
+    override fun get(index: Int): JsonElement = rows[index].json()
+})
+/** org.json's JSONArray(collection) of plain values (numbers as put(double) writes them, text as text). */
+private fun jarr(vals: List<Any>): JsonArray = JsonArray(vals.map { v ->
+    when (v) { is Double -> GtOrgJson.num(v); is Int -> GtOrgJson.num(v); is Long -> GtOrgJson.num(v); else -> GtOrgJson.str(v.toString()) }
+})
+
+// -- File (okio Path): java.io.File's names; list order is the platform's (GtFiles.list: Android = listFiles order)
+private fun fileOf(p: String): Path = p.toPath()
+private fun fileOf(parent: Path, child: String): Path = parent / child
+private fun fileOf(parent: String, child: String): Path = parent.toPath() / child
+private fun Path.exists(): Boolean = try { fs().exists(this) } catch (e: Exception) { false }
+private fun Path.length(): Long = try { fs().metadataOrNull(this)?.size ?: 0L } catch (e: Exception) { 0L }
+private fun Path.delete(): Boolean = try { if (fs().exists(this)) { fs().delete(this); true } else false } catch (e: Exception) { false }
+private fun Path.mkdirs(): Boolean = try { fs().createDirectories(this); true } catch (e: Exception) { false }
+private fun Path.readText(): String = fs().read(this) { readUtf8() }
+private fun Path.writeText(t: String) { fs().write(this) { writeUtf8(t) } }
+private fun Path.listFiles(filter: (Path) -> Boolean = { true }): Array<Path>? =
+    try { HomeStateImportController.env().files.list(this).filter(filter).toTypedArray() } catch (e: Exception) { null }
+private val Path.isFile: Boolean get() = try { fs().metadataOrNull(this)?.isRegularFile == true } catch (e: Exception) { false }
+private val Path.extension: String get() = name.substringAfterLast('.', "")
+private val Path.path: String get() = toString()
+private val Path.absolutePath: String get() = toString()
+private val Path.parentFile: Path? get() = parent
+
+/** The queue's view of one row -- Android's StateDataQueue.JsonRow, over the controller's Obj. */
+private class ObjRow(val o: GtOsmLedger.Obj) : GtQueueRow {
+    override fun optString(key: String): String = GtOrgJson.optString(o.json(), key, "")
+    override fun optBoolean(key: String): Boolean = GtOrgJson.optBoolean(o.json(), key, false)
+    override fun put(key: String, value: String) { o.put(key, value) }
+    override fun put(key: String, value: Boolean) { o.put(key, GtOrgJson.bool(value)) }
+    override fun remove(key: String) { o.remove(key) }
 }

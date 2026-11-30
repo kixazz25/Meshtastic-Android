@@ -50,17 +50,7 @@ private enum class ImportStep {
     B1_DRAW_AREA, B2_SUGGESTED, B3_VALIDATE, B4_PROCESSING
 }
 
-data class CatalogSource(
-    val id: String, val name: String, val agency: String,
-    val format: String, val scope: String,
-    val boundaryN: Double, val boundaryS: Double,
-    val boundaryE: Double, val boundaryW: Double,
-    val status: String, val trailCount: Int,
-    val fullyImported: Boolean = false,
-    val lastImportedAt: String? = null,
-    val importedTrailCount: Int = 0,
-    val trailheadAsset: String? = null
-)
+// CATSHARE-2026-11-30: data class CatalogSource moved to grouptrack-shared (convoy/CatalogSource.kt), same package.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -618,32 +608,6 @@ private fun ValidationRow(label: String, value: String) {
 
 // ── Catalog loader ──
 
-internal fun loadSourceCatalog(context: Context): List<CatalogSource> {
-    return try {
-        val json = GtAssetsAndroid.text(context, "trail_sources.json")
-        val root = JSONObject(json)
-        val arr = root.getJSONArray("sources")
-        (0 until arr.length()).map { i ->
-            val s = arr.getJSONObject(i)
-            val b = s.optJSONObject("boundary")
-            val scan = s.optJSONObject("scan")
-            CatalogSource(
-                id = s.getString("id"),
-                name = s.getString("name"),
-                agency = s.optString("agency", ""),
-                format = s.optString("format", "arcgis_geojson"),
-                scope = s.optString("scope", ""),
-                boundaryN = b?.optDouble("n", 0.0) ?: 0.0,
-                boundaryS = b?.optDouble("s", 0.0) ?: 0.0,
-                boundaryE = b?.optDouble("e", 0.0) ?: 0.0,
-                boundaryW = b?.optDouble("w", 0.0) ?: 0.0,
-                status = s.optString("status", "active"),
-                trailCount = scan?.optInt("total_count", 0) ?: 0,
-                trailheadAsset = s.optString("trailhead_asset", null)
-            )
-        }
-    } catch (e: Exception) {
-        gtLogger("TrailSource").e { "Failed to load catalog: ${e.message}" }
-        emptyList()
-    }
-}
+// CATSHARE-2026-11-30: the catalogue loader moved to grouptrack-shared (convoy/CatalogSource.kt); Android hands it the asset text.
+internal fun loadSourceCatalog(context: Context): List<CatalogSource> =
+    loadSourceCatalog { GtAssetsAndroid.text(context, "trail_sources.json") }

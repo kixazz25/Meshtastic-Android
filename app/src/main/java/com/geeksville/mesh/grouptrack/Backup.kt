@@ -68,11 +68,18 @@ object GtBackup {
                 // MediaStore writes per launch -- against Fred's actual rule: "we only need to save
                 // changed data. the full image ... minimally once per week." Found by his first test:
                 // "4 seperate exports all came in one election."
-                val b = build(ctx, false)
+                // FASTPRINT-2026-11-30 (Fred 18:31): ASK FIRST, BUILD ONLY ON A CHANGE. The print comes from the database (counts +
+                // stored hashes); the four exports are built only when it moved or the weekly floor fired. Before this, every start
+                // built all four (GroupTrack_TRACKS ~20 MB) just to find out nothing had changed -- the C28-26333 OutOfMemory.
+                val fp = fingerprint(ctx)
+                if (fp.isEmpty()) { log.i { "BACKUP start-up check: nothing to back up" }; return@Thread }
+                if (fp == prefs(ctx).getString("sent", "") && !weekOld(ctx)) {
+                    log.i { "BACKUP unchanged since the last backup sent ($fp) -- nothing built, nothing archived" }
+                    return@Thread
+                }
+                val b = build(ctx, false, fp)
                 when {
                     b.files.isEmpty() -> log.i { "BACKUP start-up check: nothing to back up" }
-                    b.print == prefs(ctx).getString("sent", "") && !weekOld(ctx) ->
-                        log.i { "BACKUP unchanged since the last backup sent -- nothing offered, nothing archived" }
                     else -> {
                         // BACKUPDIAG-2026-11-03: which part changed since the backup sent
                         val was = (prefs(ctx).getString("sent", "") ?: "").split(';').filter { it.contains('=') }.associate { it.substringBefore('=') to it.substringAfter('=') }
@@ -97,7 +104,7 @@ object GtBackup {
         android.widget.Toast.makeText(ctx, "Building your GroupTrack OG backup…", android.widget.Toast.LENGTH_SHORT).show()
         Thread {
             try { GtDbAudit.run(ctx) } catch (e: Exception) { log.e(e) { "DBAUDIT" } }   // DBAUDIT-2026-11-03
-            val b = try { build(ctx, false) } catch (e: Exception) { log.e(e) { "BACKUP build" }; Built(emptyList(), "Backup failed: ${e.message}", "") }
+            val b = try { build(ctx, false, fingerprint(ctx)) } catch (e: Exception) { log.e(e) { "BACKUP build" }; Built(emptyList(), "Backup failed: ${e.message}", "") }
             if (b.files.isNotEmpty()) archive(ctx, b)   // DRFILE-2026-11-18
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 android.widget.Toast.makeText(ctx,
@@ -108,8 +115,47 @@ object GtBackup {
         }.start()
     }
 
-    private fun sha(s: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
-        .joinToString("") { "%02x".format(it) }
+    /**
+     * FASTPRINT-2026-11-30 (Fred 18:31: "count tracks and hashes and compare to prior run"): what the backup would hold, read from the
+     * database WITHOUT building it. Per type: the row count and a digest of every row's stored geom_hash + name, sorted, streamed (no big
+     * string). The rows are the ones the exports take. "" = nothing to back up (or no database).
+     * ⚠ geom_hash + name, not the GPX: geometry is what geom_hash already is, and the name travels in the export -- so a new, deleted,
+     * re-drawn or renamed item moves the print, which is everything that changes an export.
+     */
+    private fun fingerprint(ctx: Context): String {
+        com.geeksville.mesh.convoy.SpatialDbManager.init(ctx)
+        val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb() ?: return ""
+        val print = StringBuilder()
+        for ((type, _) in GtExportAll.TYPES) {
+            val sql = when (type) {
+                "routes" -> "SELECT geom_hash, name FROM routes ORDER BY geom_hash"
+                "tracks" -> "SELECT geom_hash, name FROM tracks WHERE (type='TRACK' OR type IS NULL) ORDER BY geom_hash"
+                "waypoints" -> "SELECT geom_hash, name FROM waypoints ORDER BY geom_hash"
+                else -> "SELECT geom_hash, name FROM trails WHERE carto_code_source IN ('import','rider') ORDER BY geom_hash"
+            }
+            val md = java.security.MessageDigest.getInstance("SHA-256"); var n = 0
+            try {
+                db.rawQuery(sql, null).use { c ->
+                    while (c.moveToNext()) {
+                        md.update((c.getString(0) ?: "").toByteArray()); md.update(0.toByte())
+                        md.update((c.getString(1) ?: "").toByteArray()); md.update(10.toByte()); n++
+                    }
+                }
+            } catch (e: Exception) { log.e(e) { "FASTPRINT $type" }; continue }
+            if (n == 0) continue   // as build(): a type with nothing writes no file
+            print.append(type).append('=').append(n).append(':')
+                .append(md.digest().joinToString("") { "%02x".format(it) }).append(';')
+        }
+        val recipe = GroupTrackStorage.dir("recipes", ctx).listFiles()
+            ?.filter { it.name.startsWith("grouptrack_maps_") && it.name.endsWith(".gtmaps") }?.maxByOrNull { it.name }
+        if (recipe != null) {
+            // the recipe is rewritten daily with a new date -- its MAP BOXES are what changes (unchanged from build())
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            md.update(VectorTiles.boxesOf(recipe).joinToString("|") { it.joinToString(",") }.toByteArray())
+            print.append("maps=").append(md.digest().joinToString("") { "%02x".format(it) }).append(';')
+        }
+        return print.toString()
+    }
 
     /**
      * ARCHIVEGATE-2026-11-17: the DR position, into its owning folders. Called only when the
@@ -151,16 +197,15 @@ object GtBackup {
     }
 
     /** The backup's files (cache/backup), the email's list, and its fingerprint. */
-    private fun build(ctx: Context, toDownloads: Boolean): Built {
+    private fun build(ctx: Context, toDownloads: Boolean, print: String): Built {   // FASTPRINT-2026-11-30: the print is the database's
         val dir = File(GtPathsAndroid.cache(ctx), "backup").also { it.mkdirs(); it.listFiles()?.forEach { x -> x.delete() } }
-        val files = ArrayList<File>(); val list = StringBuilder(); val print = StringBuilder()
+        val files = ArrayList<File>(); val list = StringBuilder()
         for ((type, label) in GtExportAll.TYPES) {   // EXPORTONE-2026-11-18: one list, shared with the export screen
             val msg = GtExportAll.run(ctx, type, toDownloads)
             val f = GtExportAll.takeWritten() ?: continue   // none of this type, or it could not be written
             val copy = File(dir, f.name); f.copyTo(copy, overwrite = true); files.add(copy)
             val n = Regex("Exported (\\d+)").find(msg)?.groupValues?.get(1) ?: "?"
             list.append("  • ").append(n).append(' ').append(label).append('\n')
-            print.append(type).append('=').append(sha(f.readText().replace(Regex("GroupTrack_[A-Z_]+_\\d{4}-\\d{2}-\\d{2}"), ""))).append(';')
         }
         val recipe = GroupTrackStorage.dir("recipes", ctx).listFiles()
             ?.filter { it.name.startsWith("grouptrack_maps_") && it.name.endsWith(".gtmaps") }?.maxByOrNull { it.name }
@@ -168,11 +213,9 @@ object GtBackup {
             val day = recipe.name.removePrefix("grouptrack_maps_").removeSuffix(".gtmaps")
             val copy = File(dir, "GroupTrack maps $day.json"); recipe.copyTo(copy, overwrite = true); files.add(copy)   // RECIPEJSON-2026-11-03
             list.append("  • your maps as of ").append(day).append('\n')
-            // the recipe is rewritten daily with a new date -- its MAP BOXES are what changes
-            print.append("maps=").append(sha(VectorTiles.boxesOf(recipe).joinToString("|") { it.joinToString(",") })).append(';')
         }
         log.i { "BACKUP built ${files.size} file(s) toDownloads=$toDownloads: ${files.joinToString { "${it.name} ${it.length()}" }}" }
-        return Built(files, list.toString(), print.toString())
+        return Built(files, list.toString(), print)
     }
 
 }

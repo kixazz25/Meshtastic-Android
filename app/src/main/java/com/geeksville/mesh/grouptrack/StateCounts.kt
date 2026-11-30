@@ -23,7 +23,13 @@ import com.geeksville.mesh.convoy.HomeStateImportController
 import com.geeksville.mesh.convoy.SpatialDbManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import kotlinx.serialization.json.JsonArray   // CTRLSEAMS-2026-11-30: records are kotlinx JsonObject now
+import com.geeksville.mesh.convoy.has
+import com.geeksville.mesh.convoy.length
+import com.geeksville.mesh.convoy.optInt
+import com.geeksville.mesh.convoy.optJSONArray
+import com.geeksville.mesh.convoy.optJSONObject
+import com.geeksville.mesh.convoy.optString
 
 /**
  * AREASKIP-2026-10-24 (Fred 12:39): Map > IMPORT MAP FEATURES > Display trail, waypoint counts by state.
@@ -47,7 +53,7 @@ object GtStateCounts {
             q("SELECT COUNT(*) FROM waypoints"), q("SELECT COUNT(*) FROM reference_points"))
     }
 
-    private fun names(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+    private fun names(a: JsonArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
     fun byState(ctx: Context): List<StateRow> {
         val map = LinkedHashMap<String, MutableList<Import>>()

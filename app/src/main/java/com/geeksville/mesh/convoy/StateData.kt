@@ -55,7 +55,7 @@ object StateData {
     const val STALE_DAYS = GtStateData.STALE_DAYS
 
     /** 2.7e's two in-memory sets: the rider's answers for the run about to start, and the states refreshing this run. */
-    private object Run : GtStateDataRun {
+    internal object Run : GtStateDataRun {   // CTRLSEAMS-2026-11-30: the controller's stateRun seam (Android)
         private val answers = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
         private val refreshing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
         override fun putAnswer(slug: String, refresh: Boolean) { answers[slug] = refresh }
