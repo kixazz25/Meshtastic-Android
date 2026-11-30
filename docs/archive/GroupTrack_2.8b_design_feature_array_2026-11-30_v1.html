@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - THE FEATURE ARRAY, DESIGN FOR SIMULATION, 2026-11-30</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1140px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+h4{font-size:14.5px;margin:16px 0 4px;color:#333}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.k{font-weight:700}.no{background:#fdeaea}.ok{background:#e7f6e7}.w{background:#fff6e0}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; THE FEATURE ARRAY<br>the process as designed, why it fails at Panguitch,
+and the revision to simulate</h1>
+
+<p><span class="k">PURPOSE.</span> This document is the specification for a Python simulation. The revision in
+part 4 is to be built in the simulator and <span class="k">tested at BOTH Panguitch and Broken Ridge before any
+Kotlin patch is written.</span> [stated] Fred 11-30 03:16.</p>
+
+<p><span class="k">SOURCES.</span> <code>GroupTrack_algorithm_annotated_2026-08-26.html</code> (the settled
+algorithm, "⭐ Every rule in the route engine and the measurement behind it. Read before touching
+RouteExplorer"), <code>GroupTrack_2.8b_ai_route_engine_discovery_2026-11-24_v1.html</code> &sect;7c / &sect;7f /
+&sect;7g, the 11-26 blueprint &sect;1 and &sect;1b, and the 11-27 / 11-30 device captures and timings.</p>
+
+<p><span class="k">THE GOAL.</span> [stated] Fred 11-30 02:56: recommend the richest, most robust rides from a
+given trailhead while performing the least processing to accomplish it. Robust = point collection and mileage.
+Six rides presented, drawn from twenty candidates.</p>
+
+<h2>1 &mdash; THE PROCESS AS DESIGNED (08-26), STAGE BY STAGE</h2>
+<p>Each stage: what it takes, what it does, what it hands on.</p>
+
+<h3>Stage 1 &mdash; the corridor box</h3>
+<p><span class="k">IN</span> trailhead lat/lon, <code>milesHigh</code>. &nbsp;
+<span class="k">WORK</span> <code>radiusMi = milesHigh / 3.0</code>, converted to a lat/lon rectangle. &nbsp;
+<span class="k">OUT</span> a bounding box (26.7 mi for an 80-mile ceiling).</p>
+<p>⭐ <span class="k">Why /3 and not /2:</span> half the ceiling gave a 70&times;70 box, 53,711 edges and an
+OutOfMemoryError. At Panguitch, ceiling/3 gave 40,558 edges instead of 129,474 and produced IDENTICAL routes.
+⚠ The margin is thin &mdash; if it OOMs again, <span class="k">unbox the distance table rather than shrink the
+box</span>, because "past here the routes start getting worse."</p>
+
+<h3>Stage 2 &mdash; build the trail graph</h3>
+<p><span class="k">IN</span> trail geometry in the box. &nbsp;
+<span class="k">WORK</span> endpoints bucketed by cell key and welded into one junction within
+<code>SNAP_FT = 25</code>. Junctions wider than <code>CAUTION_FT = 10</code> carried forward as cautions with
+their real gap. &nbsp;
+<span class="k">OUT</span> nodes, edges, adjacency, the connected components.</p>
+<p>⭐ <span class="k">Why 25 ft:</span> a sweep at 0/10/25/50/100/150 ft &mdash; degree-4 nodes climb to 85% by
+50 ft, which is parallel tracks being welded rather than crossings, and by 150 ft junction counts FALL as the
+grid merges distinct ones. "Anything above 25 ft is invention."</p>
+
+<h3>Stage 3 / 3b &mdash; candidate starts, then one origin per component</h3>
+<p><span class="k">IN</span> the graph, the trailhead. &nbsp;
+<span class="k">WORK</span> candidate trailhead nodes within <code>startYds = 880</code>, edge-split at the
+closest approach (not <code>nearestNode</code>); grouped by connected component; nearest per component wins;
+alternatives kept for display. &nbsp;
+<span class="k">OUT</span> <code>origins</code>, one per reachable network.</p>
+<p>⚠ <span class="k">ORDER-SENSITIVE.</span> <code>byComp</code> is a HashMap and <code>.values</code> is hash
+order; sorting by distance fixes the sequence but not the component NUMBERING, assigned by an earlier hash walk
+at <code>:1894</code>. Measured: the same physical origin is <code>trail #88</code> on the Droid and
+<code>trail #164</code> on the iPad. <span class="k">The number is a label, not a different place</span> &mdash;
+confirmed 11-30 by bit-identical out-and-back distances for every shared feature.</p>
+
+<h3>Stage 4 &mdash; load and attach the features</h3>
+<p><span class="k">IN</span> the box, the usable node set. &nbsp;
+<span class="k">WORK</span> reference points in the box, minus <code>JUNK</code> classes (county, city, town,
+tree, village &hellip; the ones that sit on roads, "because routing to one follows roads"), each snapped by
+spatial grid to its nearest usable node within <code>POI_BUF_MI = 0.5</code>. &nbsp;
+<span class="k">OUT</span> <code>poiAt</code>: node &rarr; list of features.</p>
+<p>⭐ POIs attach to <span class="k">any component an origin is on</span>, NOT
+<code>mainComponent</code>. ⭐ Spatial grid, not a scan: 5.8 s &rarr; 0.1 s.</p>
+
+<h3>Stage 5 &mdash; distance matrix</h3>
+<p><span class="k">IN</span> origins + every discovered feature. &nbsp;
+<span class="k">WORK</span> one Dijkstra per term. &nbsp;
+<span class="k">OUT</span> <code>dist(a,b)</code> for all terms.</p>
+<p>⛔ <span class="k">THE COST LIMIT, AND IT IS A HARD ONE:</span> "53,711 edges, and an OutOfMemoryError at
+<code>java.lang.Long.valueOf</code> while building 112 Dijkstra tables." <span class="k">26 is fine, 112 is
+fatal.</span></p>
+
+<h3>Stage 5b &mdash; eliminate features by out-and-back</h3>
+<p><span class="k">IN</span> the matrix. &nbsp;
+<span class="k">WORK</span> per origin, drop any feature where
+<code>dist(origin,poi) + dist(poi,origin) &gt; ceiling</code>. An origin left with nothing is dropped. &nbsp;
+<span class="k">OUT</span> per-origin usable feature sets.</p>
+<p>⭐ <span class="k">The cheapest possible filter.</span> Removing ONE feature removes every combination
+containing it &mdash; dropping 1 of 14 loses 8,192 subsets; dropping 4 leaves 1,024 instead of 16,384, and none
+are ever generated. ⚠ Conservative by design: it only removes features impossible ON THEIR OWN. Measured
+08-26: 24 features to 13.</p>
+
+<h3>Stage 5c &mdash; the pairwise table</h3>
+<p><span class="k">IN</span> the matrix, the surviving features. &nbsp;
+<span class="k">WORK</span> for every pair, the minimum ride containing both:
+<code>dist(o,A) + dist(A,B) + dist(B,o)</code>. &nbsp;
+<span class="k">OUT</span> the impossible-pair set, and the maximum feasible size.</p>
+<p>⭐ Any combination containing a busting pair is dead <span class="k">at every size</span>, without being
+generated. ⭐ <span class="k">And it gives the maximum feasible size directly.</span> Measured 08-26: sizes 13
+down to 6 produced nothing &mdash; 3,302 combinations generated, tested and rejected, consuming most of the
+67.8 seconds. All six rides appeared at size 5. <span class="k">The pair table would have said "5" in 78
+lookups.</span> Together 5b and 5c took 67.8 s to 3.8 s.</p>
+
+<h3>Stage 6 &mdash; enumerate, filter, score, and the stopping rule</h3>
+<p><span class="k">IN</span> the surviving features, the pair table. &nbsp;
+<span class="k">WORK</span> one path per combination per origin; keep rides between floor and ceiling; score
+the survivors. &nbsp;
+<span class="k">OUT</span> scored candidate rides.</p>
+<p>⭐ One path per combination per origin &mdash; not 2-3 routings through the same features; the variation
+comes from the origins, which is the point of multi-start. ⚠ Exact tour up to 8 features, nearest-neighbour
+above: "permutations of 9+ are not affordable and the answer only has to be good enough to FILTER on."</p>
+<p>⭐⭐ <span class="k">THE SETTLED ORDERING, 08-26, stated plainly:</span></p>
+<pre>Filter to feasible -> solve in POINTS-DESCENDING order -> keep what fits the band
+-> stop at six -> present ranked by points, then mileage descending.</pre>
+<p>⭐ <span class="k">Points are the only SEARCH ordering.</span> <code>scoreSet</code> depends only on which
+features are in a set, not on the route through them, <span class="k">so candidates can be sorted before a
+single tour is solved. Six solves of the thing that costs anything, not thousands.</span></p>
+<p>⚠ <span class="k">DISTANCE IS A FILTER, NEVER A SORT KEY during the search.</span> "You cannot take distance
+until completion of a score. each route may expand beyond the minimum." The pair table gives a MINIMUM; a
+combination bounded at 72 may solve to 78 or to 65 and fail the floor.</p>
+<p>⭐ <span class="k">Mileage ranks only AMONG EQUALS, at presentation.</span> Two rides collecting the same
+features: the longer wins, because a rider who asked for up to 80 wants the fullest ride.</p>
+<p>⚠ <span class="k">STOP-AT-SIX IS CHECKED BETWEEN SIZES, NOT INSIDE ONE &mdash; and that is the blow-up.</span>
+At the top size in a POI-dense area, C(30,15) is 155 million. <span class="k">"Solving in points order and
+checking after each solve removes it entirely."</span> ⚠ And it may be worth solving ten and presenting six:
+ten solves instead of six costs nothing.</p>
+
+<h3>Stage 7 &mdash; dedupe, and what the rider sees</h3>
+<p><span class="k">IN</span> the scored candidates. &nbsp;
+<span class="k">WORK</span> two passes; edge overlap <code>|A &cap; B| / |A &cup; B|</code> over the
+<code>eids</code> each ride already carries. &nbsp;
+<span class="k">OUT</span> six distinct rides.</p>
+<p>⭐ "If 60 miles of an 80 mile trail are the same trails to the same POIs, are they really different
+routes?" ⚠ The threshold is empirical &mdash; it became <code>maxOverlap = 0.75</code>.</p>
+<p>⛔ <span class="k">NO RANKING FACES THE RIDER.</span> "We don't rank, we present 6 recommended rides."
+The score's only job is getting six good candidates into the list. The rider compares by WHAT IS ON each ride.</p>
+
+<h2>2 &mdash; THE PROCESS AS BUILT, AND WHERE IT DIVERGES</h2>
+<p>Two differences, both introduced after 08-26, both as guards:</p>
+<table>
+<tr><th></th><th>as designed</th><th>as built</th></tr>
+<tr class="no"><td>feature trimming</td><td><span class="k">none.</span> Elimination happens at 5b and 5c, after the matrix, on reachability and feasibility</td><td><code>MAXPOI-2026-08-26</code>: trim to 24 on <span class="k">SOLO SCORE</span> at <code>:2013</code>, <span class="k">before the matrix</span></td></tr>
+<tr class="no"><td>the stopping rule</td><td>solve in points order, check after each solve, stop at six (or ten)</td><td>descend by SIZE; check between sizes; enumerate the whole size first</td></tr>
+</table>
+<p>The current order, with real line numbers:</p>
+<pre>:1975  loadPoisGrid                discovery
+:2013  THE CAP                     trims to 24 on SOLO SCORE
+:2067  poiNodes = keys.toList()
+:2079  dijkstra per term           THE CALC -- reachability computed HERE, 66 lines later
+:2090  out-and-back                QUALIFICATION
+:2150  pair table                  validity, by Dijkstra
+:2200  greedy clique               -> ceilingSize
+:2259  ranked / admission
+:2300  the descent by size</pre>
+<p>⭐ <span class="k">The cap ranks on solo score because the information that would rank it properly does not
+exist yet at that line</span> (blueprint &sect;1b). Not a judgement that solo score matters &mdash; an accident
+of where the guard was inserted.</p>
+<p>⭐⭐ <span class="k">AND THE COMBOS THAT WOULD RANK IT CORRECTLY ARE ALREADY BEING COMPUTED AND THROWN
+AWAY.</span> &sect;7f step 3: the clique loop at <code>:2200</code> builds a validated combo per seed and keeps
+only its size &mdash; <code>if (grp.size &gt; best) best = grp.size</code>. The combo itself is discarded.</p>
+
+<h2>3 &mdash; PROBLEM STATEMENT: WHY IT FAILS AT PANGUITCH</h2>
+
+<h3>3.1 The rule does not determine its own answer</h3>
+<pre>PANGUITCH solo scores over 93 discovered features:   5.0 x1   3.0 x63   2.0 x28   1.0 x1
+maxPoi = 24.  One feature is above the cut; 63 are TIED at the cut, for 23 slots.
+C(63,23) = 93,993,414,551,124,795 tables satisfy "the 24 highest-scoring features" equally well.</pre>
+<p>An undetermined choice still has to be made, so it is made by HashMap iteration order &mdash; unspecified in
+Kotlin, different between JVM and Kotlin/Native. <span class="k">This is a specification gap, not a platform
+bug.</span></p>
+
+<h3>3.2 Everything else about the two platforms agrees</h3>
+<pre>features discovered                            93  =  93          identical node set
+out-and-back distances, shared features        identical to the bit
+combos from the 10 features BOTH loaded        9 by both, same mileage, 0 by only one
+the 24 loaded                                  only 10 SHARED</pre>
+
+<h3>3.3 Density decides whether it matters</h3>
+<pre>BROKEN RIDGE   30 features, cap drops  6  ->  selection barely matters  ->  6 rides BOTH platforms
+PANGUITCH      93 features, cap drops 69  ->  selection is everything   ->  5 rides, DIFFERENT</pre>
+<p>That is exactly why <code>ROUTEPAR-2026-11-30</code> (deterministic pool order, ceiling shrink, admission)
+achieved parity at Broken Ridge and not at Panguitch.</p>
+
+<h3>3.4 The selection dictates which rides can exist</h3>
+<pre>                reachable of its 24   impossible pairs   combos by size 1f..7f
+DROID                  18                    85          18 68 105 92 43 10 1
+iPAD                   12                    38          12 37  45 20  2  0 0</pre>
+<p><span class="k">The iPad did not rank worse rides. With 12 reachable features and 38 impossible pairs among
+them, a six-feature loop under 80 miles does not exist in its material.</span> It returned the best rides
+available from what it was handed. [stated] Fred 11-30 03:00: it is not the feature, it is the valid feature
+COMBINATION that determines how robust a ride is.</p>
+
+<h3>3.5 ⛔ AND FEASIBILITY ALONE CANNOT FIX IT &mdash; new measurement, 11-30</h3>
+<p>&sect;7c piece 2 proposes capping after the pair table, "dropping features with no feasible partner first,
+then lowest-scoring." Measured:</p>
+<table>
+<tr><th></th><th>BROKEN RIDGE</th><th>PANGUITCH</th></tr>
+<tr><td>reachable features</td><td>32</td><td>90</td></tr>
+<tr><td>pairs tested / impossible</td><td>496 / 338 (68%)</td><td>4,005 / 2,461 (61%)</td></tr>
+<tr><td>average feasible partners per feature</td><td>9.9</td><td>34.3</td></tr>
+<tr><td>median partners</td><td>9</td><td>36</td></tr>
+<tr class="no"><td>features with ZERO partners</td><td>0</td><td><span class="k">2 of 90</span></td></tr>
+<tr><td>features with 1-4 partners</td><td>5</td><td>6</td></tr>
+</table>
+<p>⇒ "No feasible partner" drops <span class="k">2 of 90</span> at Panguitch, leaving 88 for 24 slots, and then
+falls through to the same arbitrary solo score. <span class="k">Feasibility is a strong filter on sparse ground
+and nearly a no-op on rich ground.</span> Both the 08-26 design and the 11-24 plan were measured on sparse
+ground. <span class="k">This is the finding that is not already on disk, and it is why the discriminator has to
+be the combo RANKING rather than any per-feature property.</span></p>
+
+<h3>3.6 The cost is not where the fix is</h3>
+<pre>PANGUITCH, 95.5 s total
+  the cap itself       ~0 s      enumeration  11.40 s  (186,176 combos, 182,399 killed, 3,777 solved)
+  matrix (24)          5.01 s    enrichment    0.10 s
+  clique -> ceiling    0.12 s    RETURN_AND_FILL  77.38 s   <- 81%, builds 20 rides to present 5</pre>
+<p><span class="k">Selecting better costs nothing at the selection step.</span> It costs information &mdash; the
+matrix over all features, ~93 Dijkstras instead of 28, about +11.5 s with a compact leg table. Against that,
+~46 s is already being wasted (the fill rebuilding duplicates, and an enumeration the design says should not
+run).</p>
+
+<h3>3.7 The OOM gate, now answered</h3>
+<pre>&sect;7f: "26 is fine, 112 is fatal ... If raw discovery is reliably under ~50, the cap moves
+      with no pre-filter at all."
+MEASURED 11-30:  raw discovery before the cap   BROKEN RIDGE 30    PANGUITCH 93</pre>
+<p>⇒ Not reliably under 50. The relocation needs a cheap pre-cap <span class="k">purely as an OOM guard</span>
+&mdash; &sect;7f's one sanctioned use of crow-flight geography, "a catastrophe guard, never the quality
+judgement."</p>
+<p>⚠ And the failure is not hypothetical: a 90-feature matrix that retained one <code>Dij</code> per feature
+(each holding <code>dist</code> AND <code>prev</code> over all 35,276 nodes) killed the Droid on 11-30 at
+02:05 &mdash; <code>OutOfMemoryError at java.lang.Long.valueOf / GtRoute.dijkstra</code>, the exact stack frame
+the 08-26 header names.</p>
+
+<h2>4 &mdash; THE REVISION TO SIMULATE</h2>
+<p>This is &sect;7g's ARRAYCONTRACT, with the OOM guard &sect;7f requires and the storage discipline 11-30
+proved necessary. <span class="k">The defect it corrects, [stated] Fred 11-24 21:18: "the features arrival
+sequence dictates the combos instead of the combos dictating the arrival sequence."</span></p>
+
+<h4>R0 &mdash; discovery, unchanged</h4>
+<p>Stages 1-4 as designed. <span class="k">OUT</span> <code>poiAt</code>, N features (30 at Broken Ridge, 93 at
+Panguitch).</p>
+
+<h4>R1 &mdash; OOM guard, and ONLY an OOM guard</h4>
+<p><span class="k">IN</span> N features, their coordinates, the origins. &nbsp;
+<span class="k">WORK</span> if <code>N &le; GUARD_MAX</code>, do nothing. Otherwise rank by a crow-flight
+criterion and keep <code>GUARD_MAX</code>. Straight-line distance is pure arithmetic on coordinates, so it is
+bit-identical on both platforms. &nbsp;
+<span class="k">OUT</span> at most <code>GUARD_MAX</code> features.</p>
+<p>⚠ <span class="k">GUARD_MAX is a memory bound, not a quality judgement.</span> Derive it from the measured
+limit (26 safe / 112 fatal) and the compact-storage change in R2, then verify by measurement. Candidate: 64,
+which is both the straight-line shortlist size that contains 100% of the trail-distance answer at Panguitch and
+the count a quarter-mile routable snap produces there.</p>
+<pre>straight-line shortlist -> containment of the real trail-distance table
+  BROKEN RIDGE  24 -> 92%   32 -> 100%        PANGUITCH  24 -> 62%  40 -> 83%  48 -> 92%  64 -> 100%</pre>
+
+<h4>R2 &mdash; the matrix, with compact storage</h4>
+<p><span class="k">IN</span> the guarded feature set, the origins. &nbsp;
+<span class="k">WORK</span> one Dijkstra per origin and per feature. <span class="k">⛔ Reduce each result
+immediately to the feature-to-feature and feature-to-origin legs and DISCARD the Dijkstra object.</span> &nbsp;
+<span class="k">OUT</span> <code>legs[a][b]</code>, <code>outOf[feature]</code>.</p>
+<p>⇒ ~8,100 doubles for 64 features instead of ~3 million map entries. Peak is one Dijkstra plus the compact
+tables. ⚠ The existing matrix at <code>:2079</code> retains 28 full results for the rest of
+<code>explore()</code> &mdash; roughly 100 MB of the 256 MB budget at Panguitch &mdash; so this discipline is
+worth applying there too, independently.</p>
+
+<h4>R3 &mdash; out-and-back screen (stage 5b, as designed)</h4>
+<p><span class="k">WORK</span> drop any feature whose <code>outOf &times; 2 &gt; milesHigh</code> from every
+origin. &nbsp; <span class="k">OUT</span> the reachable set. Measured: 42&rarr;32 and 114&rarr;90 in the
+simulator; the device's own screen gave 15 of 24 at Broken Ridge.</p>
+
+<h4>R4 &mdash; pair table (stage 5c, as designed)</h4>
+<p><span class="k">WORK</span> for each pair, <code>outOf[A] + legs[A][B] + outOf[B]</code>; mark impossible if
+no path or over the ceiling. &nbsp; <span class="k">OUT</span> the impossible set, and the maximum feasible
+size.</p>
+
+<h4>R5 &mdash; BUILD: one validated combo per seed</h4>
+<p><span class="k">IN</span> the reachable set, the pair table, <code>legs</code>. &nbsp;
+<span class="k">WORK</span> iterate seeds in a total order; for each, grow a combo by <span class="k">greedy
+cheapest insertion</span> while the closed tour still fits <code>milesHigh</code>; record every valid prefix
+with its exact tour and its points. Tour measurement is the engine's own &mdash; exact permutations to 8
+features, nearest-neighbour above. &nbsp;
+<span class="k">OUT</span> a set of scored valid combos.</p>
+<p>⚠ <span class="k">Keep combos under <code>milesLow</code>.</span> [stated] Fred 11-30 01:33: enrichment
+lifts them, so eliminating them loses their features. The floor applies to the final ride, not to a candidate
+group.</p>
+<p>⚠ <span class="k">Two implementation choices to settle BY MEASUREMENT in the simulator</span>, because the
+contract says cheapest-insertion and 11-30's generator used nearest-neighbour expansion with a width of 3:</p>
+<ul>
+<li>seed order &mdash; furthest-from-trailhead first was measured as sound ("the furthest point is what uses the
+budget"); it must be a total order so the ranking tie-break is deterministic</li>
+<li>insertion rule and width &mdash; taking only the single nearest candidate scored <span class="k">108</span>
+where taking the three nearest scored <span class="k">126</span> at Broken Ridge, because the best 7-feature
+route needs a second-nearest hop early and that chain is otherwise never generated</li>
+</ul>
+
+<h4>R6 &mdash; COMPLETE</h4>
+<p><span class="k">WORK</span> any reachable feature appearing in no combo gets a singleton combo. &nbsp;
+<span class="k">OUT</span> nothing is lost before ranking.</p>
+
+<h4>R7 &mdash; RANK</h4>
+<p><span class="k">WORK</span> sort combos by <span class="k">total points, then feature count, then shorter
+tour</span>, with a final total tie-break on the sorted feature ids so the order is total. &nbsp;
+<span class="k">OUT</span> a deterministic ranking.</p>
+<p>⚠ <span class="k">Scoring is unchanged:</span> <code>scoreSet</code> keeps the 0.22 per-class decay. Its
+documented purpose is that "a second CLASS of feature beats another of the same class, <span class="k">so four
+springs cannot crowd out a summit</span>." Replacing it with a plain sum on 11-30 produced exactly that failure
+&mdash; the Panguitch table came out 10 peaks, 13 springs, 1 cave. ⚠ And no distance enters
+<code>scoreSet</code>: <code>poiValue - miles * 0.06</code> is documented wrong turn 1.</p>
+
+<h4>R8 &mdash; FILL the array</h4>
+<p><span class="k">WORK</span> walk the ranking from combo #1 down, adding each combo's not-yet-present
+features, stop at <code>maxPoi</code>. &nbsp;
+<span class="k">OUT</span> the 24-feature array.</p>
+<p>⭐ <span class="k">THE ARRAY IS NOW AN OUTPUT OF COMBO ANALYSIS, NOT AN INPUT TO IT.</span> A feature earns
+its slot by appearing in a ride that works &mdash; the criterion a rider would accept, and the only one tonight's
+measurements show can discriminate at density.</p>
+<p>⭐ <span class="k">And it makes the engine tolerant rather than brittle.</span> &sect;7g: today a feature
+missing the round-trip threshold by a fraction of a mile removes every combo containing it, collapsing the
+clique and dropping the product to 3-feature filler &mdash; a marginal numeric difference becomes a structural
+one. Inverted, a marginal difference makes only MARGINAL combos differ.</p>
+
+<h4>R9 &mdash; downstream, unchanged for now</h4>
+<p>Clique, ceiling, admission, enumeration, enrichment, fill and PASS 3 as they stand. ⚠ Two known
+improvements are deliberately <span class="k">out of scope for this revision</span> so that the array change is
+attributable on its own:</p>
+<ul>
+<li>dedupe after enrichment rather than before &mdash; measured to recover ~35 s of the 77 s fill</li>
+<li>solve in points order with a stop at six, replacing the descent by size &mdash; the design's own answer to
+the enumeration blow-up</li>
+</ul>
+
+<h2>5 &mdash; PASS CRITERIA FOR THE SIMULATION</h2>
+<p>The revision is accepted only if every row passes at <span class="k">BOTH</span> grounds.</p>
+<table>
+<tr><th>#</th><th>test</th><th>pass condition</th></tr>
+<tr><td>1</td><td><span class="k">Determinism.</span> Run R1-R8 with the feature arrival order shuffled N&ge;25 times.</td><td>the 24-feature array is <span class="k">IDENTICAL every time</span>. (The 11-30 generator already achieved 25/25 at Broken Ridge and 10/10 at Panguitch.)</td></tr>
+<tr><td>2</td><td><span class="k">Broken Ridge, no regression.</span></td><td>&ge;6 distinct rides, and the array contains every feature of the known-good six-ride answer from the <code>faf872f4</code> build.</td></tr>
+<tr><td>3</td><td><span class="k">Panguitch, the target.</span></td><td>&ge;6 distinct rides, and the array built from the Droid's inputs equals the array built from the iPad's inputs.</td></tr>
+<tr><td>4</td><td><span class="k">Reference implementation agreement.</span></td><td>reproduces <code>$GT_CMDS/gt_arraycontract_2026-11-24_v1.py</code> on the 11-24 Broken Ridge aidumps: ranked combos #1 10 feats 30.0 pts 76.6 mi, #2 10 feats 30.0 pts 78.9 mi, #3 9 feats 27.0 pts 78.3 mi, #4 8 feats 22.0 pts 79.1 mi.</td></tr>
+<tr><td>5</td><td><span class="k">Dijkstra budget.</span></td><td>count &le; <code>GUARD_MAX</code> + origins, and well inside the 112-fatal line. Report the count and the peak compact-table size at both grounds.</td></tr>
+<tr><td>6</td><td><span class="k">Scoring untouched.</span></td><td>six-peak set scores exactly <code>12.3738947518611</code>; no distance term anywhere in <code>scoreSet</code>.</td></tr>
+<tr><td>7</td><td><span class="k">Quality floor.</span></td><td>the six-ride point total is no worse than the best of 200 randomly-ordered runs of the current rule. Measured ranges to beat: Broken Ridge 45.254-82.002, Panguitch 36.018-113.824 (decay scoring).</td></tr>
+<tr><td>8</td><td><span class="k">Cost report</span>, not a pass/fail but required output.</td><td>wall time per stage at both grounds, for comparison against the device baselines: Broken Ridge 3.00 s, Panguitch 95.5 s.</td></tr>
+</table>
+<p>⛔ <span class="k">Only after all eight</span> does a dated Kotlin patch get written, and &sect;7f's relocation
+is then four steps with "every value already in scope at those lines." ⚠ <span class="k">Droid 2 gates it</span>
+&mdash; the change moves Android's output.</p>
+
+<h2>6 &mdash; WHAT THE SIMULATOR ALREADY HAS</h2>
+<pre>$GT_CMDS/gt_capsim_2026-11-30_v10.py   graph build, dijkstra, pair matrix, scoreSet, orderTour,
+                                       the clique/ceiling descent, and a generator
+                                       -- carried from the validated gt_routeground_2026-11-27_v3.py
+                                       (94/94 recorded mileages reproduced, worst error 2.8e-14 mi)
+$GT_CMDS/gt_arraycontract_2026-11-24_v1.py   THE CONTRACT, 6,471 bytes, with recorded output
+~/Downloads/aistage_droid1_pang.txt + aistage_ios_pang.txt    the Panguitch divergence, captured
+~/Downloads/aidump_droid1_pang.txt  + aidump_ios_pang.txt</pre>
+<p>⚠ <span class="k">Simulator caveat to carry into any conclusion:</span> it welds every vertex within 25 ft
+and <code>buildGraph</code> also splits edges, so its graph is more fragmented than the device's and its
+reachability is a LOWER bound. Relative comparisons between rules hold; absolute counts do not.</p>
+
+<p style="margin-top:34px;border-top:2px solid #111;padding-top:9px;font-size:13px">
+<span class="k">STANDING ORDER:</span> MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first unless
+reordered. &mdash; <span class="k">[stated] Fred 11-30 02:43:</span> no changes without discussing the process
+as a whole.</p>
+</body></html>

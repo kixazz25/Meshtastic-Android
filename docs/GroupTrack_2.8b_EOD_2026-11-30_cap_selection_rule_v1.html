@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - THE CAP SELECTION RULE, 2026-11-30</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.k{font-weight:700}.ok{background:#e7f6e7}.no{background:#fdeaea}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; THE CAP SELECTION RULE<br>root cause of the Droid/iPad route divergence, 2026-11-30</h1>
+
+<p><span class="k">THE FINDING IN ONE SENTENCE.</span> The feature cap keeps "the 24 highest-scoring
+features", but on real ground dozens of features tie at the same score, so the rule does not determine
+its own answer &mdash; HashMap iteration order breaks the tie, the JVM and Kotlin/Native break it
+differently, and the two platforms search different material.</p>
+
+<p><span class="k">GOVERNING GOAL</span> (Fred 11-27 14:36): the same best rides derived on both
+platforms, the Droid's list being the right one. 11-30 01:42, verbatim: <em>"six rides are displayed and selected not 5."</em> A hard requirement, not a target: the array holds six selectable rides and they are not eliminated.</p>
+
+<h2>1 &mdash; WHAT WAS BUILT AND TESTED TONIGHT</h2>
+<p>ROUTEPAR-2026-11-30 (three patches) was applied, compiled on BOTH targets and deployed:</p>
+<pre>gt_build_v2.sh                     BUILD SUCCESSFUL 3m52s  -> 2026-11-30_0015_mac_0978e177e_UNCOMMITTED
+gt_iosbuild_2026-11-22_v2.sh       shared framework 55s, app built, installed, launched
+APK verified at the artifact level: compiled DEX contains stage14_dup_skipped,
+  stage13_would_have_stopped, stage14_scan_bound, best_tour_after, removals_tested
+  and does NOT contain order_after_sort / stage6_screen / stage13_badpairs</pre>
+<p>Broken Ridge then returned <span class="k">6 rides on both platforms</span> &mdash; the first parity
+ever achieved. Panguitch returned <span class="k">5 rides that did not match</span>, which is what the
+rest of this document is about.</p>
+
+<h2>2 &mdash; THE PANGUITCH DIVERGENCE, MEASURED</h2>
+<p>Same database, same engine, same build, same anchor (37.819027, -112.439306), band 55-80, pins=0.</p>
+<table>
+<tr><th>stage</th><th>DROID</th><th>iPAD</th><th></th></tr>
+<tr class="ok"><td><code>stage5_raw</code> features discovered</td><td>93</td><td>93</td><td>IDENTICAL &mdash; same node set</td></tr>
+<tr class="no"><td>24 loaded by the cap</td><td>24</td><td>24</td><td><span class="k">only 10 shared</span></td></tr>
+<tr><td>reachable of those 24</td><td>18</td><td>12</td><td></td></tr>
+<tr><td>impossible pairs logged</td><td>85</td><td>38</td><td></td></tr>
+<tr><td>valid combos enumerated</td><td>337</td><td>116</td><td></td></tr>
+<tr><td>6-feature combos possible</td><td>10</td><td><span class="k">0</span></td><td>7f: 1 vs 0</td></tr>
+<tr><td>rides presented</td><td>5</td><td>5</td><td>not the same five</td></tr>
+</table>
+
+<h3>The origin is NOT the problem, and the trail number is only a label</h3>
+<p>The trail numbers differ (Droid <code>trail #0, #255, #283, #263</code>; iPad
+<code>trail #1, #468, #474, #467</code>) because <code>:1939</code> builds the name from the component
+index assigned by iterating <code>g.lAdj.keys</code> in hash order at <code>:1894</code>.
+[stated] Fred 11-30 00:49: <em>"trails will have different numbers depending onto sequence."</em> Correct.
+The five features BOTH platforms found usable have bit-identical out-and-back distances:</p>
+<pre>Asay Knoll         27.687796 = 27.687796      Peak 8530          20.950992 = 20.950992
+Fox Hollow Spring  25.981950 = 25.981950      Strawberry Knolls  32.290992 = 32.290992
+Markagunt Plateau  39.483098 = 39.483098</pre>
+<p>Same graph, same origin node.</p>
+
+<h3>The engine is deterministic</h3>
+<p>Restricting to combos buildable only from the 10 features both platforms loaded:</p>
+<pre>found by BOTH, mileage identical : 9        found only by the droid : 0
+found by BOTH, mileage DIFFERENT : 0        found only by the ipad  : 0</pre>
+<p>Same features in, same combos out, same mileage. <span class="k">The only variable is which 24
+features the engine was handed.</span></p>
+
+<h2>3 &mdash; WHY THE CAP CANNOT DECIDE</h2>
+<pre>:2013  if (poiAt.size > maxPoi) {
+:2014      val top = poiAt.entries                                    // HASH ORDER
+:2015          .sortedByDescending { scoreSet(listOf(it.key), poiAt) } // STABLE: ties keep hash order
+:2016          .take(maxPoi)</pre>
+<table>
+<tr><th>ground</th><th>features</th><th>tied at the cut</th><th>slots left</th><th>equally-valid pools</th></tr>
+<tr><td>Panguitch (device)</td><td>93</td><td>63 at 3.0</td><td>23</td><td>C(63,23) = 93,993,414,551,124,795</td></tr>
+<tr><td>Panguitch (sim graph)</td><td>114</td><td>79 at 3.0</td><td>23</td><td>C(79,23) = 48,671,481,846,629,972,460</td></tr>
+<tr><td>Broken Ridge (sim)</td><td>42</td><td>32 at 3.0</td><td>24</td><td>C(32,24) = 10,518,300</td></tr>
+</table>
+<p>⚠ Those counts are how many 24-feature TABLES satisfy the rule equally well. They are not combos
+tested &mdash; the engine tested 337 and 116. The point is that the specification is silent, not that
+the work is large.</p>
+<p>Broken Ridge survived this only because its cap drops 6 features, not 69. Same line of code, a tenth
+of the pressure. <span class="k">MAXPOI-2026-08-26 was a necessary tractability guard that silently
+replaced the designed rule (load features by the score of the GROUPS they form) with a different one
+(load features by what they are worth alone).</span></p>
+
+<h3>What the 24 slots are actually spent on, at Panguitch</h3>
+<pre>DROID   18 reachable,  6 wasted            iPAD   12 reachable, 12 wasted (half the table)
+5 of the 10 SHARED features are unreachable on both -- Strawberry Point, Horse Knoll,
+  Blowhard Mountain, Spectra Point, Point Supreme (Cedar Breaks landmarks: in the box,
+  not on the connected motorized network)
+the iPad loaded "Buck Knoll" TWICE (two nodes, same name) -- two slots, scores as ONE,
+  because scoreSet dedupes by p.name. The two-Rock-Springs defect, live.</pre>
+
+<h2>4 &mdash; THE RULE FRED SPECIFIED</h2>
+<p>[stated] 11-30, across several messages:</p>
+<ol>
+<li>Screen for reachability first (out-and-back within the maximum).</li>
+<li>Work the <span class="k">furthest point away first</span>: trailhead to that point by the shortest
+distance. If in range (min AND max) that is a one-point route.</li>
+<li>From there take the <span class="k">closest possible feature</span>, route between them, continue.</li>
+<li>When the route distance is exceeded, <span class="k">fall back to the last entry and emit nothing
+further for that line.</span></li>
+<li>Score each valid route as a <span class="k">plain sum</span> &mdash; "a route with 5 2-point features
+is a 10 point route, a route with 1 3 and 4 2-point is an 11 point route". No per-class decay.</li>
+<li>Rank the groups by total points then total miles; <span class="k">walk them descending and union
+unique features into the table until it holds 24.</span> ("a, b, c, d then a, b, l, x would load
+a b c d l x into table.")</li>
+<li>Keep groups under the mileage floor &mdash; enrichment lifts them, so eliminating them loses their
+features.</li>
+<li>Then enrichment builds the rides.</li>
+</ol>
+<p>Implementation note: the single nearest candidate at each step loses coverage &mdash; it scored 108
+where the best pool scored 126. Trying the <span class="k">k nearest (k=3)</span> and keeping every valid
+prefix recovers it fully at no meaningful cost.</p>
+
+<h2>5 &mdash; MEASURED RESULTS, BOTH GROUNDS</h2>
+<p>Simulator: <code>$GT_CMDS/gt_capsim_2026-11-30_v10.py</code> (and v1-v9, the development chain).
+Graph build, dijkstra, pair matrix, scoreSet and orderTour carried from the validated
+<code>gt_routeground_2026-11-27_v3.py</code> &mdash; 94/94 recorded mileages reproduced, worst error
+2.8e-14 mi. ⚠ The sim welds every vertex within 25 ft and so is more fragmented than the device:
+relative comparisons hold, absolute counts do not.</p>
+
+<h3>The rule against what hash order was drawing from</h3>
+<table>
+<tr><th>rule</th><th>Broken Ridge, six-ride points</th><th>note</th></tr>
+<tr><td>R0 &mdash; ties arbitrary (today)</td><td>min 54.000 &nbsp; median 96.000 &nbsp; max 126.000</td><td>200 shuffles &rarr; <span class="k">200 distinct pools</span>; ceiling ranged 3 to 7</td></tr>
+<tr><td>R1 &mdash; tiebreak only</td><td>65.672</td><td><span class="k">below median luck</span> &mdash; reproducible but arbitrary</td></tr>
+<tr><td>R2 &mdash; screen + tiebreak</td><td>79.416</td><td>4x7f + 2x6f</td></tr>
+<tr class="ok"><td>R5 &mdash; Fred's rule, k=3, plain sum</td><td><span class="k">126.000</span></td><td>six 7f rides; generator 0.8 s</td></tr>
+</table>
+<p>Panguitch under R0: min 40.000, median 90.000, max 150.000 &mdash; <span class="k">spread 110</span>.</p>
+
+<h3>⭐ DETERMINISM &mdash; the property that matters</h3>
+<p>[stated] Fred 11-30 01:28: <em>"more importantly it is a method that eliminates arbitrary feature
+arrivals and insures we settle on the same feature sets."</em> Generator run with the feature arrival
+order shuffled:</p>
+<pre>BROKEN RIDGE   identical 24-feature table : 25 of 25
+PANGUITCH      identical 24-feature table : 10 of 10
+the CURRENT rule, same shuffles           : 25 DISTINCT tables of 25</pre>
+
+<h3>The six routes</h3>
+<p>Flow: table &rarr; candidate routes &rarr; <span class="k">enrich all &rarr; dedupe &rarr; top 20
+distinct</span> &rarr; six. ⚠ No PASS 3 trail-overlap dedupe in the sim (no leg ids), so these are
+pre-overlap.</p>
+<table>
+<tr><th>#</th><th colspan="2">BROKEN RIDGE</th><th colspan="2">PANGUITCH</th></tr>
+<tr><th></th><th>points</th><th>miles</th><th>points</th><th>miles</th></tr>
+<tr><td>1</td><td>21.000 (7f)</td><td>79.37</td><td>35.000 (16f)</td><td>77.70</td></tr>
+<tr><td>2</td><td>21.000 (7f)</td><td>79.13</td><td>28.000 (11f)</td><td>78.08</td></tr>
+<tr><td>3</td><td>21.000 (7f)</td><td>78.96</td><td>26.000 (10f)</td><td>79.40</td></tr>
+<tr><td>4</td><td>21.000 (7f)</td><td>78.57</td><td>26.000 (10f)</td><td>78.70</td></tr>
+<tr><td>5</td><td>21.000 (7f)</td><td>78.14</td><td>25.000 (10f)</td><td>79.63</td></tr>
+<tr><td>6</td><td>21.000 (7f)</td><td>76.53</td><td>25.000 (10f)</td><td>79.46</td></tr>
+<tr><th>total</th><th>126.000</th><th></th><th>165.000</th><th></th></tr>
+</table>
+<p>⚠ <span class="k">Panguitch comes out spring-heavy</span> &mdash; the table filled with 10 peaks, 13
+springs and 1 cave, because under a plain sum 16 cheap clustered springs (35) beat 7 spread peaks (21).
+That is the data filtering as specified; flagged so the first ride list is not a surprise.</p>
+
+<h3>⚠ The six share a core</h3>
+<pre>features in ALL SIX Broken Ridge rides : Broze Knoll, Mountain Spring Peak, Pink Knolls
+pairwise overlap                       : 4 to 6 of 7 features
+distinct features across all six       : 11      loaded but never used : 13 of 24</pre>
+<p>A feature-set dedupe keeps all six, because their feature sets differ by one to three. Only PASS 3's
+trail-overlap test (<code>maxOverlap = 0.75</code> on shared leg ids) removes near-duplicates, and that
+cannot be modelled without leg ids. <span class="k">So whether six survive is still unproven</span>, and
+the engine refuses to pad: <em>"only 5 genuinely different ride(s) here &mdash; padding would mean
+offering rides sharing most..."</em></p>
+
+<h2>6 &mdash; PROCESSING TIME, FROM TONIGHT'S DEVICE LOGCAT</h2>
+<p><code>~/Downloads/gt_logs/droid1_1130_0019.log</code>, from "capped to" to AISEARCH:</p>
+<table>
+<tr><th>stage</th><th>Broken Ridge</th><th>Panguitch run 1</th><th>Panguitch run 2</th></tr>
+<tr><td>matrix (24 features)</td><td>0.34 s</td><td>5.01 s</td><td>4.76 s</td></tr>
+<tr><td>clique &rarr; ceiling</td><td>0.07 s (9 solves, 6)</td><td>0.12 s (10 solves, 7)</td><td>0.12 s</td></tr>
+<tr><td>enumeration</td><td>0.58 s &mdash; 49,229 combos</td><td>11.40 s &mdash; 186,176</td><td>11.14 s &mdash; 186,176</td></tr>
+<tr><td>enrichment</td><td>0.02 s</td><td>0.10 s</td><td>0.12 s</td></tr>
+<tr class="no"><td>RETURN_AND_FILL</td><td>1.60 s (53%)</td><td><span class="k">77.38 s (81%)</span></td><td>77.59 s</td></tr>
+<tr><td>dedupe</td><td>20 &rarr; 20 &rarr; 6</td><td>20 &rarr; 20 &rarr; 5</td><td>20 &rarr; 20 &rarr; 5</td></tr>
+<tr><th>TOTAL</th><th>3.00 s</th><th>95.55 s</th><th>95.22 s</th></tr>
+</table>
+<p>ROUTEPAR cost about 0.26 s against the 2.74 s pre-patch baseline. The two Panguitch runs returned
+identical counts (186,176 combos, 3,777 solved) &mdash; determinism visible in the timing.</p>
+<p><span class="k">Cost of the new rule:</span> the matrix must cover everything reachable rather than
+the capped 24. Dijkstra measured at 14 ms (Broken Ridge, 4,218 usable nodes) and 180 ms (Panguitch,
+35,276). So 32 vs 24 features = <span class="k">+0.1 s</span> at Broken Ridge; 90 vs 24 =
+<span class="k">+12 s</span> at Panguitch. Generator itself ~0.1-0.3 s in Kotlin. Roughly +7% and +13%.</p>
+<p><span class="k">But the fill is the real cost, and it is pre-existing.</span> 77 of Panguitch's 95
+seconds build 20 rides of which PASS 3 discards 15 &mdash; about 3.9 s per ride to produce four
+throwaways for every keeper. Moving the dedupe after enrichment is what recovers it: measured 262
+candidates &rarr; 40 distinct, so the fill works on 20 different rides instead of 11 plus copies, which
+is roughly 35 of those 77 seconds.</p>
+
+<h2>7 &mdash; THE PATCH SET, IN DEPENDENCY ORDER</h2>
+<table>
+<tr><th>#</th><th>change</th><th>site</th><th>size</th></tr>
+<tr><td>1</td><td><code>scoreSet</code> &rarr; plain sum, no per-class decay</td><td><code>:898</code></td><td>one line</td></tr>
+<tr><td>2</td><td>reach-and-return screen before the cap</td><td>before <code>:2013</code></td><td>written, <code>--check</code> clean in <code>gt_routepar2_2026-11-30_v1.py</code></td></tr>
+<tr><td>3</td><td>cap replaced by the route-generator table</td><td><code>:2013</code></td><td><span class="k">the real work</span> &mdash; needs the matrix moved ahead of the cap</td></tr>
+<tr><td>4</td><td>dedupe moved to AFTER enrichment, before the top 20</td><td><code>:2470</code></td><td>moves the <code>seenCombo</code> gate ROUTEPAR already built</td></tr>
+<tr><td>5</td><td>ROUTETRACE4 &mdash; leg ids in the capture</td><td>diagnostics only</td><td><code>gt_routetrace3_2026-11-27_v2.py</code>, <code>--check</code> clean, never applied; anchors need re-checking against ROUTEPAR</td></tr>
+</table>
+<p>1, 2 and 4 are small and independently testable. 3 is the new generator. 5 unblocks the PASS 3
+question and three earlier questions that stalled for want of leg ids.</p>
+
+<h2>8 &mdash; STATE OF THE TREE</h2>
+<pre>branch 2.8   HEAD 0978e177e   GtRoute.kt 3,004 lines  +303 / -7  UNCOMMITTED
+markers  ROUTEPAR-2026-11-30 x5   |   all ROUTEFIX*-2026-11-27 removed
+         ROUTESTAGE 2 / ROUTESTAGE2 2 / AIDUMP 4 intact
+backups  GtRoute.kt.bak_routepar_20261130_050607   clean baseline + logging
+         GtRoute.kt.bak_fourfix_20261130_045837    Friday's 4-patch state
+Droid 2  untouched</pre>
+
+<h2>9 &mdash; STILL OPEN</h2>
+<ul>
+<li><span class="k">SIX RIDES, NOT FIVE &mdash; a requirement, not a target.</span> [stated] Fred 11-30 01:42: "six rides are displayed and selected not 5." Two ways to satisfy it, and only the first is wanted: (a) the pipeline supplies enough genuinely distinct candidates that PASS 3 returns six &mdash; which is what moving the dedupe does, 20 distinct into the fill instead of 11; or (b) <code>maxOverlap</code> is relaxed from 0.75 so PASS 3 kills fewer, which buys the count by spending diversity. Unproven either way without leg ids: PASS 3 killed 15 of 20 when only 11 were distinct, and what it does with 20 distinct has never been observed.</li>
+<li>Should the six be the six highest-scoring rides, or six rides that differ from each other? Nothing in
+the ranking pushes toward spread; <code>maxOverlap</code> only removes after the fact.</li>
+<li><code>scoreSet</code> dedupes by <code>p.name</code> &mdash; key it on coordinates. Live instance:
+two "Buck Knoll" nodes at Panguitch, two slots, one score.</li>
+<li>Stage lines emit <code>stNm()</code> names, not node ids; the origin line now carries coordinates in
+<code>gt_routepar2_2026-11-30_v1.py</code> edit C but that patch is unapplied.</li>
+<li><code>VARIATIONS = 2</code> still produces zero alternates (<code>finishRide</code> returns null at
+<code>:2500</code>; the loop breaks on iteration 1).</li>
+<li><code>a xor b</code> as the bad-pair key can collide for distinct pairs &mdash; pre-existing at
+<code>:2085</code>.</li>
+<li>Remove ROUTEPAR / ROUTESTAGE / ROUTESTAGE2 / AIDUMP diagnostics before 2.8b closes, or carry them
+forward deliberately with Droid 2 certification.</li>
+</ul>
+
+<p style="margin-top:34px;border-top:2px solid #111;padding-top:9px;font-size:13px">
+<span class="k">STANDING ORDER:</span> MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first
+unless reordered.</p>
+</body></html>

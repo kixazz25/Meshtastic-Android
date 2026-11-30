@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - THE FEATURE ARRAY, DESIGN FOR SIMULATION, 2026-11-30 v2</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1140px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+h4{font-size:14.5px;margin:16px 0 4px;color:#333}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.k{font-weight:700}.no{background:#fdeaea}.ok{background:#e7f6e7}.w{background:#fff6e0}
+.det{background:#eef4fb;border-left:3px solid #4a7fb5;padding:7px 9px;margin:7px 0;font-size:13.4px}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; THE FEATURE ARRAY, v2<br>
+every step, why Beryl agrees and Panguitch does not,
+and how both platforms reach the SAME 24</h1>
+
+<p><span class="k">WHY v2.</span> v1 described the process. [stated] Fred 11-30 09:14: <i>"our last build
+solved the android iPad differences for beryl. it don[']t for panguitch which has many more features. the
+summary document should explain each step on the process and produce the same 24 features to be combined in an
+area to achieve the highest scoring rides in terms of points."</i> &nbsp;⇒ v2 adds a
+<span class="k">DETERMINISM LEDGER to every step</span> &mdash; what it produces and why both platforms
+produce the identical thing &mdash; and it answers the Beryl/Panguitch split structurally rather than by
+density alone. <span class="k">It also carries a measurement taken 11-30 09:30 that v1 did not have.</span></p>
+
+<p><span class="k">TWO QUESTIONS, AND THEY ARE SEPARATE.</span> Keeping them apart is what v1 ran together:</p>
+<table>
+<tr><th></th><th>question</th><th>answered by</th></tr>
+<tr><td>Q1</td><td><span class="k">Do both platforms load the SAME 24?</span></td><td>a total order built only from data. Cheap, and measured below.</td></tr>
+<tr><td>Q2</td><td><span class="k">Are those 24 the ones that build the highest-point rides?</span></td><td>the array as an output of combo ranking (ARRAYCONTRACT). Costs the matrix.</td></tr>
+</table>
+<p>⭐ A fix for Q1 that ignores Q2 gives two platforms the same mediocre answer. <span class="k">The
+measurement below shows one key answers both at once</span>, which is why it leads.</p>
+
+<h2>1 &mdash; THE PROCESS, STEP BY STEP, WITH THE DETERMINISM LEDGER</h2>
+<p>Each step: what it takes, what it does, what it hands on, and <span class="k">why that output is identical
+on the Droid and the iPad</span>. "Proven" means measured on both devices and recorded; "forced" means the
+step's output is determined by its inputs with no free choice left.</p>
+
+<h3>Step 1 &mdash; the corridor box</h3>
+<p><span class="k">IN</span> trailhead lat/lon, <code>milesHigh</code>. &nbsp;
+<span class="k">WORK</span> <code>radiusMi = milesHigh / 3.0</code>, converted to a lat/lon rectangle. &nbsp;
+<span class="k">OUT</span> a bounding box (26.7 mi at an 80-mile ceiling).</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> pure arithmetic on two doubles. ⭐ Measured on
+device: 154 reference points inside the box on both platforms at Broken Ridge, from 31,379 in the database.</div>
+<p>⭐ <span class="k">Why /3 and not /2:</span> half the ceiling gave a 70&times;70 box, 53,711 edges and an
+OutOfMemoryError. At Panguitch, ceiling/3 gave 40,558 edges instead of 129,474 and produced IDENTICAL routes.
+⚠ If it OOMs again, <span class="k">unbox the distance table rather than shrink the box</span> &mdash; "past
+here the routes start getting worse."</p>
+
+<h3>Step 2 &mdash; build the trail graph</h3>
+<p><span class="k">IN</span> trail geometry in the box, filtered. &nbsp;
+<span class="k">WORK</span> endpoints bucketed by cell key, welded into one junction within
+<code>SNAP_FT = 25</code>; junctions wider than <code>CAUTION_FT = 10</code> carried as cautions with their
+real gap. &nbsp; <span class="k">OUT</span> nodes, edges, adjacency, connected components.</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> proven on device &mdash; <code>usable_nodes 4218</code>
+on both platforms, and the graph assigns <span class="k">the identical node id to the identical feature</span>
+(11-26: 30 rows, zero field differences across fclass, lat, lon, snap distance and node id).
+⚠ <span class="k">ONE CAVEAT, AND IT IS THE ONLY GENUINE PLATFORM RISK IN THE WHOLE PIPELINE:</span>
+<code>TrailFilterState.whereOrEmpty()</code> returns <code>""</code> when the filter has not loaded, so a build
+that starts first builds an <span class="k">UNFILTERED</span> graph &mdash; and the load timing is
+platform-specific (iOS at panel composition, Android off the map draw). Both reported 4218 on 11-26, but that is
+a property of that session, not a guarantee. <span class="k">Own task, and it gates nothing below.</span></div>
+<p>⭐ <span class="k">Why 25 ft:</span> a sweep at 0/10/25/50/100/150 &mdash; degree-4 nodes climb to 85% by
+50 ft, which is parallel tracks being welded rather than crossings; by 150 ft junction counts FALL as the grid
+merges distinct ones. "Anything above 25 ft is invention."</p>
+
+<h3>Step 3 / 3b &mdash; candidate starts, then one origin per component</h3>
+<p><span class="k">IN</span> the graph, the trailhead. &nbsp;
+<span class="k">WORK</span> candidate nodes within <code>startYds = 880</code>, edge-split at the closest
+approach (not <code>nearestNode</code>); grouped by component; nearest per component wins; alternatives kept
+for display. &nbsp; <span class="k">OUT</span> <code>origins</code>, one per reachable network.</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> the physical origin is the same node &mdash; proven
+11-30 by <span class="k">bit-identical out-and-back distances for every shared feature</span> (Asay Knoll
+27.687796 = 27.687796, Fox Hollow Spring 25.981950, Markagunt Plateau 39.483098, Peak 8530 20.950992,
+Strawberry Knolls 32.290992). ⚠ <span class="k">The component NUMBER differs</span> (<code>trail #88</code>
+Droid, <code>#164</code> iPad) because <code>byComp</code> is a HashMap walked at <code>:1894</code>.
+<span class="k">That is a label on the same place, not a different place</span> &mdash; and it is the earliest
+visible proof the two hash orders differ.</div>
+
+<h3>Step 4 &mdash; load and attach the features</h3>
+<p><span class="k">IN</span> the box, the usable node set. &nbsp;
+<span class="k">WORK</span> reference points in the box, minus <code>JUNK</code> classes (county, city, town,
+tree, village &hellip; the ones that sit on roads, "because routing to one follows roads"), each snapped by
+spatial grid to its nearest usable node within <code>POI_BUF_MI = 0.5</code>. &nbsp;
+<span class="k">OUT</span> <code>poiAt</code>: node &rarr; features. <span class="k">N = 30 at Broken Ridge,
+93 at Panguitch</span> (device).</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> proven on both devices at both grounds &mdash; 29/30
+same rows and names at Broken Ridge with zero field differences, and at Panguitch
+<code>stage5_raw</code> <span class="k">93 = 93, an identical node set</span>. ⭐ This is the step that makes
+everything downstream provable: <span class="k">the two platforms start from the same material.</span></div>
+<p>⭐ POIs attach to <span class="k">any component an origin is on</span>, not <code>mainComponent</code>.
+⭐ Spatial grid, not a scan: 5.8 s &rarr; 0.1 s.</p>
+
+<h3>Step 5 &mdash; ⛔ THE CAP (as built): trim to 24 on SOLO SCORE</h3>
+<p><span class="k">IN</span> N features. &nbsp;
+<span class="k">WORK</span> <code>:2013</code> sort descending by <code>scoreSet</code> of each feature
+<span class="k">alone</span>, take <code>maxPoi = 24</code>. &nbsp;
+<span class="k">OUT</span> 24 features.</p>
+<div class="det no"><span class="k">NOT IDENTICAL &mdash; AND THIS IS THE ENTIRE DEFECT.</span>
+<code>scoreSet</code> on one feature returns the bare class weight: 3.0 peak/cliff/volcano, 2.0 spring, 1.0
+other, 60.0 user pin. <span class="k">At Panguitch 63 of 93 features return exactly 3.0</span>, competing for
+the 23 slots left after the single 5.0. Kotlin's sort is STABLE, so over equal keys it is a
+<span class="k">pass-through of HashMap iteration order</span> &mdash; unspecified in Kotlin and different
+between the JVM and Kotlin/Native. <span class="k">C(63,23) = 93,993,414,551,124,795 arrays satisfy "the 24
+highest-scoring features" equally well.</span> The rule does not determine its own answer, so something else
+does. <span class="k">A specification gap, not a platform bug.</span></div>
+<p>⭐ And it is in the code for a structural reason, not a judgement &mdash; blueprint &sect;1b:
+<i>"the cap ranks on solo score because the information that would rank it properly does not exist yet at that
+line."</i> The miles half of the rejected <code>poiValue - miles*0.06</code> does not exist until step 6.</p>
+
+<h3>Step 6 &mdash; the distance matrix</h3>
+<p><span class="k">IN</span> origins + the 24 kept. &nbsp;
+<span class="k">WORK</span> one Dijkstra per terminal, once, at <code>:2079</code>. &nbsp;
+<span class="k">OUT</span> <code>dist(a,b)</code> for all terminals.</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> <code>GtMath</code> pins the libm functions and the
+graph is the same &mdash; measured <span class="k">0 mismatches across all 14 features usable on both</span>
+(Blawn Mountain out = back = 34.70848380055364 on both platforms). ⚠ Identical for the features
+<span class="k">BOTH platforms hold</span>; step 5 already decided which those are.</div>
+<p>⭐⭐ <span class="k">THE ARCHITECTURE WORTH PROTECTING:</span> the engine never searches for routes. It
+fixes the terminals, runs one Dijkstra each, and after that every combination is a chained sum of pre-computed
+distances &mdash; <code>orderTour</code> only ever does <code>dij[a].dist[b]</code>, a map lookup.
+⛔ <span class="k">Which means the cap capped the CHEAP resource.</span> Its justification counts combinations
+("24 features at size 5 is 42,504 against 3,478,761 for 55") and combinations are free array lookups. The
+expensive step is the matrix, and it is sized by the array &mdash; so the cap pays for 11 features the very
+next step proves unreachable.</p>
+
+<h3>Step 7 &mdash; out-and-back screen</h3>
+<p><span class="k">IN</span> the matrix. &nbsp;
+<span class="k">WORK</span> drop any feature where <code>dist(o,p) * 2 &gt; milesHigh</code> from every origin;
+an origin left with nothing is dropped. &nbsp; <span class="k">OUT</span> the reachable set.</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> one comparison on bit-identical doubles. ⭐ And it
+needs <span class="k">only the origin's own Dijkstra table</span> &mdash; the graph is undirected, proven to
+sixteen digits, so one Dijkstra screens all N. <span class="k">That is the cheapest filter in the engine and it
+is currently run too late to help.</span></div>
+<p>⭐ Removing ONE feature removes every combination containing it: dropping 1 of 14 loses 8,192 subsets;
+dropping 4 leaves 1,024 instead of 16,384, none ever generated. ⚠ Conservative by design &mdash; it removes
+only features impossible ON THEIR OWN.</p>
+
+<h3>Step 8 &mdash; the pairwise table</h3>
+<p><span class="k">IN</span> the matrix, the reachable set. &nbsp;
+<span class="k">WORK</span> for every pair, the minimum ride containing both:
+<code>dist(o,A) + dist(A,B) + dist(B,o)</code>. &nbsp;
+<span class="k">OUT</span> the impossible-pair set, and the maximum feasible size.</p>
+<div class="det"><span class="k">IDENTICAL BECAUSE</span> proven on device &mdash; 41 pairs rejected on both,
+10 Droid-only every one involving a feature absent from the iPad's 24, zero iPad-only.
+<span class="k">Every genuine difference traced back to step 5, never to this step.</span> ⚠ The 60 apparent
+differences are the a/b label swap: pool order decides which feature is <code>a</code>, so one platform
+computes <code>dist(a,b)</code> and the other <code>dist(b,a)</code> &mdash; same numbers, 17th significant
+digit, no verdict changed.</div>
+<p>⭐ A combination containing a busting pair is dead <span class="k">at every size</span> without being
+generated, and the table gives the maximum feasible size directly. Measured 08-26: sizes 13 down to 6 produced
+nothing &mdash; 3,302 combinations generated and rejected, most of 67.8 s. All six rides appeared at size 5.
+<span class="k">The pair table would have said "5" in 78 lookups.</span> 5b+5c together: 67.8 s &rarr; 3.8 s.</p>
+
+<h3>Step 9 &mdash; clique, ceiling, admission</h3>
+<p><span class="k">IN</span> the reachable set, the pair table. &nbsp;
+<span class="k">WORK</span> greedy clique per seed &rarr; <code>ceilingSize</code>; shrink by removing members
+until the tour fits; admit features from <code>ranked</code> until enough survivors exist. &nbsp;
+<span class="k">OUT</span> <code>working</code>, and the enumeration ceiling.</p>
+<div class="det no"><span class="k">NOT IDENTICAL, and for the SAME cause as step 5.</span> The clique is the
+same seven features in a different order; <code>grp.sortBy</code> at <code>:2139</code> is a
+<span class="k">measured no-op</span> because every member is a peak at 3.0, so <code>removeAt(0)</code> takes
+whatever hash order put first: Droid 5 removals &rarr; ceiling 2, iPad 3 removals &rarr; ceiling 4. ⭐ The
+clique SIZE is order-independent (2,000 random orders all return 7, exhaustively verified) &mdash;
+<span class="k">only the shrink order is not.</span> ✅ <code>ROUTEPAR-2026-11-30</code> closed this: the shrink
+now tests every removal and keeps the shortest tour.</div>
+
+<h3>Step 10 &mdash; enumerate, filter, score</h3>
+<p><span class="k">IN</span> <code>working</code>, the pair table. &nbsp;
+<span class="k">WORK</span> one path per combination per origin, descending by size; keep rides inside the band;
+score the survivors. &nbsp; <span class="k">OUT</span> scored candidates.</p>
+<div class="det"><span class="k">IDENTICAL GIVEN ITS INPUT</span> &mdash; proven 11-30 at Panguitch: of the 10
+features BOTH platforms loaded, <span class="k">9 combos found by both, mileage identical, 0 found by only
+one.</span> The engine is deterministic; it was handed different material.</div>
+<p>⭐⭐ <span class="k">THE SETTLED ORDERING, 08-26:</span></p>
+<pre>Filter to feasible -> solve in POINTS-DESCENDING order -> keep what fits the band
+-> stop at six -> present ranked by points, then mileage descending.</pre>
+<p>⭐ <code>scoreSet</code> depends only on WHICH features are in a set, never on the route through them,
+<span class="k">so candidates can be sorted before a single tour is solved &mdash; six solves of the thing that
+costs anything, not thousands.</span> ⚠ <span class="k">DISTANCE IS A FILTER, NEVER A SORT KEY during the
+search</span>; the pair table gives a MINIMUM and a combination bounded at 72 may solve to 78 or fail the floor.
+⚠ <span class="k">Stop-at-six is checked BETWEEN sizes, not inside one</span> &mdash; at the top size in a
+dense area C(30,15) is 155 million; "solving in points order and checking after each solve removes it entirely."</p>
+
+<h3>Step 11 &mdash; enrich, fill, dedupe, present six</h3>
+<p><span class="k">IN</span> the top 20 candidates. &nbsp;
+<span class="k">WORK</span> enrichment adds features by <code>gain</code>; the fill pads each ride to the
+ceiling with penalised re-routing; PASS 3 drops rides sharing more than <code>maxOverlap = 0.75</code> of their
+legs. &nbsp; <span class="k">OUT</span> six rides.</p>
+<div class="det"><span class="k">IDENTICAL GIVEN ITS INPUT.</span> ⭐ <span class="k">PASS 3 is innocent</span>
+&mdash; every kill on both devices had overlap exactly 1.000, i.e. exact duplicate leg sets. The 0.75 threshold
+has never fired on a distinct ride, and <span class="k">no distinct ride has ever been eliminated on merit
+anywhere in the pipeline.</span> The missing rides were never built.</div>
+<p>⛔ <span class="k">NO RANKING FACES THE RIDER.</span> "We don't rank, we present 6 recommended rides." The
+score's only job is getting six good candidates into the list; the rider compares by WHAT IS ON each ride.</p>

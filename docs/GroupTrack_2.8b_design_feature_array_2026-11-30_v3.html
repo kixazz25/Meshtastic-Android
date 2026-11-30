@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - THE FEATURE ARRAY, GROUP-SCORED, 2026-11-30 v3</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1150px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+h4{font-size:14.5px;margin:16px 0 4px;color:#333}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.k{font-weight:700}.no{background:#fdeaea}.ok{background:#e7f6e7}.w{background:#fff6e0}
+.det{background:#eef4fb;border-left:3px solid #4a7fb5;padding:7px 9px;margin:7px 0;font-size:13.4px}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; THE FEATURE ARRAY, GROUP-SCORED<br>
+every step, why Beryl agrees and Panguitch does not, and the rule that makes both platforms
+pick the SAME six rides</h1>
+
+<p><span class="k">THE OBJECTIVE</span> ([stated] Fred 11-30 09:45): <i>"the objective is to be picking the same
+six rides on both platforms."</i> Points are how we judge whether the six are good; the deliverable is that
+both platforms pick the same six. Supporting goal ([stated] 02:56): the richest, most robust rides from a
+trailhead for the least processing &mdash; robust = point collection and mileage.</p>
+
+<p><span class="k">THE DESIGN IS FRED'S</span> ([stated] 09:17): <i>"the real issue is we have to score groups
+before we load features. that is what the long lat change is supposed to do give us group scores."</i>
+Refined through the morning: 09:19 group points are near-unique where feature points are not &middot; 09:32 a
+group must be ride-sized &middot; 09:35 at least 24 ride candidates with unique features and points &middot;
+09:38 mileage is a GATE, not a sort key, and unique feature sets matter more than the score because enrichment
+builds the rides from the features &middot; 09:39 a ride-sized group also bounds the permutation work.</p>
+
+<p><span class="k">STATUS: MEASURED AND PASSING AT BOTH GROUNDS IN SIMULATION. NO KOTLIN WRITTEN.</span>
+The hold from [stated] 02:43 stands &mdash; no code changes until the issue and the method are identified.</p>
+
+<h2>0 &mdash; THE RESULT FIRST</h2>
+<table>
+<tr><th></th><th>identical 24-array</th><th><span class="k">identical SIX RIDES</span></th><th>rides</th><th>best ride</th><th>points</th><th>dijkstras</th></tr>
+<tr class="ok"><td><span class="k">BERYL / Broken Ridge</span></td><td>5 / 5</td><td><span class="k">5 / 5</span></td><td>6</td><td>7 features</td><td>79.416</td><td>26</td></tr>
+<tr class="ok"><td><span class="k">PANGUITCH</span></td><td>3 / 3</td><td><span class="k">3 / 3</span></td><td>6</td><td>12 features</td><td>136.103</td><td>26</td></tr>
+</table>
+<p>Against the devices today, same recipes, <code>pins=0</code>:</p>
+<pre>PANGUITCH today     DROID  5 rides   63.577 pts   best 7 features
+                    iPAD   6 rides   69.978 pts   best 5 features
+                    the two arrays share only 10 of 24 features
+PANGUITCH, grouped  BOTH   6 rides  136.103 pts   best 12 features   -- and the SAME six
+BERYL today         BOTH   6 rides  (ROUTEPAR already achieved parity here)
+BERYL, grouped      BOTH   6 rides   79.416 pts   best 7 features    -- 7f where the device gets 6f</pre>
+<p>⭐ The determinism is <span class="k">not a tuning result</span>. Every tiebreak in the chain is a node id
+or a sorted list of node ids, both proven identical across platforms, and <span class="k">no unordered
+collection is read anywhere in it</span>. Shuffling the feature arrival order &mdash; the stand-in for hash
+iteration order &mdash; cannot move the output.</p>
+
+<h2>1 &mdash; WHY BERYL AGREES AND PANGUITCH DOES NOT</h2>
+<p>This is the question the morning started from, and the answer is structural, not a density gradient.</p>
+<pre>BERYL      30 discovered -> 15 reachable  -> UNDER 24, so THE CAP NEVER FIRES
+                             -> no choice to make -> identical by construction
+PANGUITCH  93 discovered -> ~90 reachable -> the cap MUST choose 24 of 90
+                             -> and "the 24 highest-scoring" does not determine a choice</pre>
+<p><span class="k">ROUTEPAR fixed everything downstream of the cap</span> &mdash; the pool order at
+<code>:2067</code>, the clique shrink (the ceiling-2-vs-4), the admission break. That is why Beryl came to
+parity. The cap itself was never given a tiebreak, so on ground where it fires, the divergence survives.</p>
+<h3>The cap cannot determine its own answer</h3>
+<pre>PANGUITCH solo scores over 93 discovered:   5.0 x1   3.0 x63   2.0 x28   1.0 x1
+maxPoi = 24.  One above the cut; 63 TIED at the cut for 23 slots.
+C(63,23) = 93,993,414,551,124,795 arrays satisfy "the 24 highest-scoring features" equally well.</pre>
+<p>Kotlin's sort is stable, so over equal keys it is a pass-through of <code>HashMap</code> iteration order
+&mdash; unspecified in Kotlin, different between the JVM and Kotlin/Native.
+<span class="k">A specification gap, not a platform bug.</span></p>
+<h3>Measured on device: identical in, different out</h3>
+<table>
+<tr><th></th><th>Droid</th><th>iPad</th></tr>
+<tr class="ok"><td>discovered (<code>stage5_raw</code>)</td><td>92 distinct names</td><td>92 distinct names &mdash; <span class="k">ZERO differences</span></td></tr>
+<tr class="no"><td>the 24 the cap loaded</td><td>24</td><td>23 distinct names</td></tr>
+<tr class="no"><td><span class="k">shared between them</span></td><td colspan="2"><span class="k">10</span></td></tr>
+<tr><td>reachable of those (<code>stage9_usable</code>)</td><td>18</td><td>13</td></tr>
+</table>
+<p>The ten both kept: Asay Knoll, Blowhard Mountain, Fox Hollow Spring, Horse Knoll, Markagunt Plateau,
+Peak 8530, Point Supreme, Spectra Point, Strawberry Knolls, Strawberry Point.</p>
+<p>⭐⭐ <span class="k">AND THE RIDES FOLLOW MECHANICALLY.</span> Every feature in the Droid's five rides
+(Bald Hill, Birch Spring Knoll, Black Mountain, Cooper Knoll, Haycock Mountain, Miller Knoll, Thunder
+Mountain, Johnson Bench, Peak 8601, Wilson Peak) is on the <span class="k">Droid-only</span> list. Every
+distinguishing feature of the iPad's six (Bowers Knoll, Buck Knoll, Castle Rock, Henrie Knoll, Little
+Mountain, Sunset Cliffs) is on the <span class="k">iPad-only</span> list. <span class="k">Peak 8530 is the only
+shared feature that reached a ride on both.</span> It is not two engines disagreeing over 92 features &mdash;
+each engine analysed 24, and only 10 were the same.</p>
+<p>⚠ Side finding: the iPad's 24 slots hold <span class="k">23 distinct names</span>. Two graph nodes carry the
+same feature name, each consumes a slot, and <code>scoreSet</code> dedupes by <code>p.name</code> so they
+score as one. Key it on coordinates. Small next to the 68 discarded, but real.</p>
+
+<h2>2 &mdash; THE PROCESS, STEP BY STEP, WITH THE DETERMINISM LEDGER</h2>
+<p>Each step: what it takes, what it does, what it hands on, and <span class="k">why both platforms produce
+the identical thing</span>. "Proven" = measured on both devices and recorded.</p>
+
+<h3>Step 1 &mdash; the corridor box</h3>
+<p><span class="k">IN</span> trailhead lat/lon, <code>milesHigh</code>. &nbsp;
+<span class="k">WORK</span> <code>radiusMi = milesHigh / 3.0</code> as a lat/lon rectangle. &nbsp;
+<span class="k">OUT</span> a box (26.7 mi at an 80-mile ceiling).</p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; arithmetic on two doubles. Proven: 154 reference
+points in the box on both platforms at Beryl, from 31,379 in the database.</div>
+<p>⭐ <span class="k">Why /3:</span> half the ceiling gave 53,711 edges and an OutOfMemoryError. At Panguitch
+ceiling/3 gave 40,558 edges instead of 129,474 and produced identical routes. ⚠ If it OOMs again,
+<span class="k">unbox the distance table rather than shrink the box</span> &mdash; past here the routes get
+worse.</p>
+
+<h3>Step 2 &mdash; build the trail graph</h3>
+<p><span class="k">IN</span> filtered trail geometry in the box. &nbsp;
+<span class="k">WORK</span> endpoints welded into one junction within <code>SNAP_FT = 25</code>; junctions
+wider than <code>CAUTION_FT = 10</code> carried as cautions with their real gap. &nbsp;
+<span class="k">OUT</span> nodes, edges, adjacency, components. 71,390 edges at Beryl, 277,831 at Panguitch.</p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; proven <code>usable_nodes 4218</code> on both, and
+the graph assigns <span class="k">the identical node id to the identical feature</span> (zero field differences
+across fclass, lat, lon, snap distance and node id). ⚠ <span class="k">THE ONE GENUINE PLATFORM RISK IN THE
+WHOLE PIPELINE:</span> <code>TrailFilterState.whereOrEmpty()</code> returns <code>""</code> when the filter
+has not loaded, so a build that starts first builds an <span class="k">UNFILTERED</span> graph &mdash; and load
+timing is platform-specific (iOS at panel composition, Android off the map draw). Both read 4218 on 11-26, but
+that is a property of that session, not a guarantee. <span class="k">Own task; it gates nothing below.</span></div>
+<p>⭐ <span class="k">Why 25 ft:</span> swept at 0/10/25/50/100/150 &mdash; degree-4 nodes reach 85% by 50 ft
+(parallel tracks being welded, not crossings), and by 150 ft junction counts FALL as the grid merges distinct
+ones. "Anything above 25 ft is invention."</p>
+
+<h3>Step 3 / 3b &mdash; candidate starts, then one origin per component</h3>
+<p><span class="k">IN</span> the graph, the trailhead. &nbsp;
+<span class="k">WORK</span> candidate nodes within <code>startYds = 880</code>, edge-split at the closest
+approach (never <code>nearestNode</code>); grouped by component; nearest per component wins; alternatives kept
+for display. &nbsp; <span class="k">OUT</span> <code>origins</code>, one per reachable network.</p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; the physical origin is the same node, proven by
+bit-identical out-and-back distances for every shared feature (Asay Knoll 27.687796 = 27.687796, Fox Hollow
+Spring 25.981950, Markagunt Plateau 39.483098, Peak 8530 20.950992, Strawberry Knolls 32.290992). ⚠ The
+component NUMBER differs (<code>trail #88</code> Droid, <code>#164</code> iPad) because <code>byComp</code> is
+a HashMap walked at <code>:1894</code>. <span class="k">A label on the same place</span> &mdash; and the
+earliest visible proof the two hash orders differ.</div>
+<p>⭐ <span class="k">NEWENGINE's lesson, and it is the template for this whole document:</span> its diagnosis
+was "all 2500 restarts began down the same spoke" &mdash; one arbitrary choice dominating the outcome. Its fix
+did not make the choice smarter, it <span class="k">removed the choice</span>: every trail within 600 yards
+instead of <code>nearestNode</code>. Today's defect is the same sentence with one noun changed.</p>
+
+<h3>Step 4 &mdash; load and attach the features</h3>
+<p><span class="k">IN</span> the box, the usable node set. &nbsp;
+<span class="k">WORK</span> reference points in the box, minus <code>JUNK</code> classes (county, city, town,
+tree, village &hellip; the ones that sit on roads, "because routing to one follows roads"), each snapped by
+spatial grid to its nearest usable node within <code>POI_BUF_MI = 0.5</code>. &nbsp;
+<span class="k">OUT</span> <code>poiAt</code>: node &rarr; features. <span class="k">30 at Beryl, 93 at
+Panguitch.</span></p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; proven at both grounds. 29/30 same rows and names at
+Beryl with zero field differences; at Panguitch <span class="k">92 distinct names on both, zero
+differences</span>. ⭐ This step is what makes everything below provable: <span class="k">the two platforms
+start from the same material.</span></div>
+<p>⭐ Features attach to <span class="k">any component an origin is on</span>, not <code>mainComponent</code>.
+⭐ Spatial grid, not a scan: 5.8 s &rarr; 0.1 s.</p>
+
+<h2>3 &mdash; THE REVISION: SCORE GROUPS BEFORE LOADING FEATURES</h2>
+<p>Steps 1&ndash;4 above are unchanged. The change replaces <span class="k">one step</span> &mdash; the cap at
+<code>:2013</code> &mdash; and leaves the rest of the engine as it stands.</p>
+
+<h4>G1 &mdash; the reachability screen: ONE dijkstra per origin</h4>
+<p><span class="k">IN</span> the discovered features, the origins. &nbsp;
+<span class="k">WORK</span> one Dijkstra per origin; drop any feature whose <code>out &times; 2 &gt;
+milesHigh</code> from every origin. &nbsp; <span class="k">OUT</span> the reachable set. Measured 32 of 42 at
+Beryl, 90 of 114 at Panguitch (simulator counts; the device sees 15 of 30 and ~90 of 93).</p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; one comparison on bit-identical doubles. ⭐ And
+because the graph is undirected, proven to sixteen digits, <span class="k">the screen needs only the origin's
+own table</span>: one Dijkstra screens all 93 features, and the engine must build that table anyway.
+<span class="k">Cost: 1 at Beryl, 4 at Panguitch.</span></div>
+<p>⚠ <span class="k">THIS STEP IS LOAD-BEARING AND WAS MEASURED AS SUCH.</span> Without it, the straight-line
+screen alone admitted unroutable features and left <span class="k">6 of 24 array slots dead</span> at
+Panguitch (18/24 reachable). With it, 24/24.</p>
+
+<h4>G2 &mdash; build candidate groups from lat/lon alone. ZERO dijkstras.</h4>
+<p><span class="k">IN</span> the reachable set, their coordinates, the trailhead. &nbsp;
+<span class="k">WORK</span> for each seed, furthest from the trailhead first: grow the group by the nearest
+not-yet-included feature; <span class="k">record every valid prefix</span> with its point total. Stop at
+<code>GMAX</code> features. &nbsp; <span class="k">OUT</span> the candidate groups.</p>
+<pre>Beryl       235-298 distinct candidate groups from 32 features
+Panguitch   698-980 distinct candidate groups from 90 features
+cost        861 haversines at Beryl, 6,441 at Panguitch -- about 52 KB of doubles, sub-second, NO GRAPH</pre>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; haversine is arithmetic on coordinates through
+<code>GtMath</code>; there is no graph, no HashMap and no Dijkstra in this step. Seed order is
+<code>(distance from trailhead DESC, node id)</code>; growth picks <code>(nearest, node id)</code>. Both are
+<span class="k">total orders over values proven identical on both platforms</span>.</div>
+<p>⛔ <span class="k">MILEAGE IS A GATE, NEVER A SORT KEY</span> ([stated] Fred 09:38: <i>"as long as the
+mileage [is] in range it is included"</i>). The straight-line tour is tested against the ceiling and discarded.
+This agrees with the 08-26 rule: <i>"DISTANCE IS A FILTER, NEVER A SORT KEY during the search."</i></p>
+<p>⭐ <span class="k">Straight-line is a LOWER bound, so it can only over-admit, never wrongly exclude.</span>
+Verified: <span class="k">0 features</span> that the true Dijkstra screen reaches were dropped by the
+straight-line screen, at both grounds. That is what makes coordinates safe here &mdash; and G1 is what cleans
+up the over-admission.</p>
+<p>⚠ <span class="k">The group tour uses nearest-neighbour, not exact permutations.</span> It is a feasibility
+bound, so exact tours bought nothing and cost the entire runtime (two timeouts). ⚠ Measured penalty: Beryl
+79.416 with NN against 82.002 with exact tours in an earlier run &mdash; so there is about 2.6 points on the
+table here if it is ever worth paying for.</p>
+
+<h4>G3 &mdash; ⛔ THE GROUP MUST BE RIDE-SIZED. GMAX = 8.</h4>
+<p>[stated] Fred 09:32. <span class="k">This is the step whose absence broke the first attempt.</span>
+Uncapped, Panguitch's Navajo Lake spring cluster chained 24 features into one group at 79.79 straight-line
+miles; the fill read that single group and stopped; only 14 of its 24 were routable; the product collapsed to
+<span class="k">37.257 points of 3-4 feature spring rides</span> &mdash; far worse than either device.</p>
+<p>The cap sweep, measured at both grounds (points = the six rides' total):</p>
+<table>
+<tr><th>GMAX</th><th>Beryl points</th><th>Beryl best ride</th><th>Panguitch points</th><th>Panguitch best ride</th><th></th></tr>
+<tr><td>3</td><td>78.123</td><td>7f</td><td>&mdash;</td><td>&mdash;</td><td></td></tr>
+<tr><td>4</td><td>66.480</td><td>5f</td><td>112.367</td><td>8f</td><td></td></tr>
+<tr><td>5</td><td>74.858</td><td>6f</td><td>128.922</td><td>10f</td><td></td></tr>
+<tr><td>6</td><td>74.243</td><td>6f</td><td>119.944</td><td>9f</td><td></td></tr>
+<tr><td>7</td><td>74.243</td><td>6f</td><td>140.023</td><td>11f</td><td></td></tr>
+<tr class="ok"><td><span class="k">8</span></td><td><span class="k">79.416</span></td><td><span class="k">7f</span></td><td><span class="k">136.103</span></td><td><span class="k">12f</span></td><td><span class="k">best at Beryl, strong at Panguitch, enumeration COMPLETES at both</span></td></tr>
+<tr class="no"><td>12</td><td>79.416</td><td>7f</td><td>148.283</td><td>12f</td><td>⛔ enumeration did NOT complete</td></tr>
+<tr><td>uncapped</td><td>79.416</td><td>7f</td><td>collapse / incomplete</td><td>&mdash;</td><td></td></tr>
+</table>
+<p>⭐⭐ <span class="k">WHY 8 IS PRINCIPLED AND NOT TUNED: it is the engine's own exact-tour limit.</span>
+<code>orderTour</code> is exhaustive to 8 features and greedy above, so a group larger than 8 cannot have its
+feasibility measured exactly &mdash; the gate stops being reliable precisely where the cap would exceed it.
+[stated] Fred 09:39 reached the same place from the other side: <i>"that will also limit combos during exact
+permutations."</i></p>
+<p>⛔ <span class="k">AND THE GMAX-12 ROW IS THE 08-26 BLOW-UP, APPEARING EXACTLY WHERE THE DESIGN SAID IT
+WOULD.</span> A bigger cap raises the ceiling; enumerating size-12 subsets of 24 is 2.7 million combinations.
+The 08-26 record: <i>"at the top size in a POI-dense area, C(30,15) is 155 million ... solving in points order
+and checking after each solve removes it entirely."</i> ⇒ the blow-up is real and the design already holds its
+answer, which is R9 below.</p>
+<p>⛔ <span class="k">A TESTED ALTERNATIVE THAT FAILS: derive the cap from the pair table's maximum feasible
+size.</span> Measured: the greedy clique bound is <span class="k">10 at Beryl and 34 at Panguitch</span>. At
+Panguitch 34 is effectively uncapped, which is the collapse. <span class="k">Rejected by measurement.</span></p>
+
+<h4>G4 &mdash; rank the groups by POINTS</h4>
+<p><span class="k">WORK</span> sort by <code>scoreSet(group) DESC</code>, tie-break on the sorted node ids so
+the order is total. No mileage, no distance, nothing else. &nbsp;
+<span class="k">OUT</span> a deterministic ranking of candidate rides.</p>
+<div class="det"><span class="k">IDENTICAL</span> &mdash; <code>scoreSet</code> reads only which features are
+in the set; the tie-break is sorted node ids. Nothing unordered is read.</div>
+<p>⭐ <span class="k">GROUP POINTS DISCRIMINATE WHERE FEATURE POINTS CANNOT</span> ([stated] Fred 09:19: <i>"the
+24 points are unique[,] no 14 routes with identical score from this method"</i>). Measured at Beryl: solo score
+has <span class="k">2 distinct values over 42 features</span>; group score has <span class="k">45 distinct
+values over 204 groups</span>, and the coverage fill read 6 groups with <span class="k">0 of them tied</span>
+&mdash; points alone determined the array, no tie-break read at all.</p>
+<p>⚠ <span class="k">Scoring is UNCHANGED, and this was tested the hard way.</span> <code>scoreSet</code> keeps
+the 0.22 per-class decay, whose documented purpose is that "a second CLASS of feature beats another of the same
+class, <span class="k">so four springs cannot crowd out a summit</span>." Replacing it with a plain sum on
+11-30 produced exactly that failure (Panguitch table: 10 peaks, 13 springs, 1 cave; top ride 16 features mostly
+springs) and was rolled back. ⚠ <span class="k">An early version of this morning's own group-score script
+repeated the mistake</span> &mdash; it summed solo scores, so twelve features came out at exactly 36.000. It is
+renamed <code>_DO_NOT_RUN_plain_sum_group_score</code>. The decay must be applied <span class="k">across the
+group</span>, which is what makes group points vary.</p>
+
+<h4>G5 &mdash; FILL the 24 from the ranking</h4>
+<p><span class="k">WORK</span> walk the ranked groups from #1 down, adding each group's not-yet-present
+features, stop at <code>maxPoi = 24</code>. &nbsp; <span class="k">OUT</span> the 24-feature array.</p>
+<pre>groups the fill reads:   Beryl 19-21 of 298      Panguitch 11-15 of 980
+                         -> [stated] Fred 09:35, "at least 24 ride candidates": satisfied by construction,
+                            because a ride-sized group contributes at most 8 features to 24 slots</pre>
+<p>⭐⭐ <span class="k">THE ARRAY IS NOW AN OUTPUT OF COMBO ANALYSIS, NOT AN INPUT TO IT.</span> A feature earns
+its slot by appearing in a group that works. That is ENRICH's own commit message from 08-26:
+<i>"a 3.0 peak that pairs with nothing is worthless while a 2.0 spring in five good sets is essential"</i>
+&mdash; written the same day the cap was, and never implemented until now.</p>
+<p>⚠ <span class="k">A TESTED ALTERNATIVE, and the measurement went against the intuition.</span> [stated] Fred
+09:38 proposed treating unique feature sets as more important than the score, so the fill would choose whichever
+group adds the most NEW features. Measured both ways:</p>
+<table>
+<tr><th>fill rule</th><th>groups read</th><th>Beryl points</th><th>Panguitch points</th></tr>
+<tr class="ok"><td><span class="k">points, then ids</span></td><td>15-21</td><td><span class="k">79.416</span></td><td><span class="k">136.103</span></td></tr>
+<tr><td>maximum new features (coverage)</td><td>5-6</td><td>74.243</td><td>114.882</td></tr>
+</table>
+<p>⇒ <span class="k">Coverage is what fixed the one-group collapse, and it is the right reason to require
+several groups &mdash; but ranking by points still produces the better rides</span>, because coverage
+deliberately spreads the array across the map and that lowers how well the chosen features combine with each
+other. Both rules are fully deterministic; this is a quality choice, not a parity choice.</p>
+
+<h4>G6 &mdash; the engine, unchanged</h4>
+<p>Matrix over the 24, out-and-back, pair table, clique, ceiling shrink, admission, enumeration, enrichment,
+fill, PASS 3 &mdash; all as they stand today with <code>ROUTEPAR-2026-11-30</code> applied. &nbsp;
+<span class="k">OUT</span> six rides.</p>
+<div class="det"><span class="k">IDENTICAL GIVEN ITS INPUT</span> &mdash; proven on device at Panguitch: of
+the 10 features BOTH platforms loaded, <span class="k">9 combos found by both, mileage identical, 0 found by
+only one</span>. The engine was always deterministic; it was handed different material.</div>
+<p>⭐ <span class="k">PASS 3 is innocent</span> &mdash; every kill on both devices had overlap exactly 1.000
+(exact duplicate leg sets). The 0.75 threshold has never fired on a distinct ride, and no distinct ride has ever
+been eliminated on merit anywhere in the pipeline. <span class="k">The missing rides were never built.</span></p>
+
+<h2>4 &mdash; THE DESIGN FAILURE, IN ONE SENTENCE</h2>
+<p>[stated] Fred 11-30 09:54: <i>"our failure in design was anticipating the diversity in features[,] and
+scoring the groups first rather than last[,] so the features ha[ve] nothing to do with arrival sequence."</i></p>
+<p>That is the whole thing. The engine scores groups <span class="k">last</span> &mdash; after the 24 features
+have already been chosen &mdash; so the arrival sequence decides the material, and on ground with enough feature
+diversity the arrival sequence is hash order. <span class="k">Scoring groups FIRST makes arrival sequence
+irrelevant by construction.</span></p>
+<p>[stated] Fred named the same inversion on 11-24 21:18, before any of it was measured: <i>"the features
+arrival [sequence] dictates the combos instead of the combos dictating the arrival sequence."</i></p>
+
+<h3>The ceiling was already optimised, and GMAX inherits that optimisation</h3>
+<p>[stated] Fred 09:54: <i>"so this ceiling was set for probably the same performance concerns. it was
+optimized which is really good to know."</i> &nbsp;Correct, and the 08-26 record says so in as many words:
+<code>orderTour</code> is exhaustive to 8 features and greedy above because
+<span class="k">"permutations of 9+ are not affordable and the answer only has to be good enough to FILTER
+on."</span> ⇒ <span class="k">GMAX = 8 is not a new constant; it is the existing exact-tour limit applied one
+step earlier.</span> Above it the feasibility gate is an estimate, and the enumeration it induces blows up.</p>
+
+<h3>The archaeology: every constant born on one day, and the principle written the same day</h3>
+<pre>survivorsOf -> OVERLAP3  2026-08-26      maxPoi   -> MAXPOI  2026-08-26
+workingMax  -> ENRICH    2026-08-26      enrichN  -> ENRICH   2026-08-26
+val ranked  -> ENRICH    2026-08-26      testedCeil -> AIFEATFLOOR 2026-11-11
+commit order on 08-26:  NEWENGINE -> JUNKCLASS -> OVERLAP3 -> MAXPOI -> ENRICH -> SPLITGEOM</pre>
+<p>Not one of those values has been touched since the day it was written. Every defect found since is an
+<span class="k">interaction between two of them</span> &mdash; MAXPOI's score cut meeting ENRICH's score
+ordering produced the two-value key twice; OVERLAP3's survivor counter wired into ENRICH's admission loop
+truncates the evaluated universe on every run since.</p>
+<p>⭐⭐ <span class="k">AND THE ANSWER WAS IN ENRICH'S OWN COMMIT MESSAGE, 08-26:</span>
+<i>"a 3.0 peak that pairs with nothing is worthless while a 2.0 spring in five good sets is essential."</i>
+A feature earns its slot by appearing in a combination that works. <span class="k">That is this document.</span>
+It has been the stated principle for three months and was never the implementation.</p>
+
+<h2>5 &mdash; THE COST: THIS IS CHEAPER THAN TODAY, NOT MORE EXPENSIVE</h2>
+<p>What Dijkstra is actually used for, and what each use costs:</p>
+<table>
+<tr><th>use</th><th>tables</th><th>cost</th></tr>
+<tr><td>origin table &mdash; distance to every feature; gives the reach screen</td><td>1 per origin</td><td>trivial, and built anyway</td></tr>
+<tr><td>feature tables &mdash; the matrix, feeding the pair table and every tour</td><td>1 per array feature</td><td>5.01 s at Panguitch for 24</td></tr>
+<tr class="no"><td><span class="k">the fill</span> &mdash; penalised re-routing, per leg per attempt, 10 steps x 2 variations x 20 rides</td><td>many</td><td><span class="k">77.38 s = 81% of the 95.5 s run</span></td></tr>
+<tr><td>path reconstruction for drawing</td><td>per leg</td><td>display only</td></tr>
+</table>
+<p>⭐ After the matrix the engine <span class="k">never touches the graph again</span> &mdash;
+<code>orderTour</code> only does <code>dij[a].dist[b]</code>, a map lookup, so every combination is a chained
+sum of pre-computed numbers. ⛔ <span class="k">Which is why the original cap budgeted the wrong resource:</span>
+it capped combinations, which are free array lookups, while the real cost is the matrix, sized by the array.</p>
+<h3>The Dijkstra budget, and why this design cannot OOM</h3>
+<pre>today's engine                    2 origins + 24 features   = 26 tables
+documented limit                  26 fine, 112 FATAL (OutOfMemoryError at java.lang.Long.valueOf)
+ROUTEGEN v1, which crashed Droid1 ~90 full Dij retained       -> OOM at 02:05 on 11-30
+solo / bad-pair feature keys      90 -- they need the matrix BEFORE selecting   <- the fatal shape
+GROUP SCORING (this design)       origins + 24              = 26 tables, SAME AS TODAY</pre>
+<p>⭐⭐ <span class="k">THIS IS THE DECISIVE ARCHITECTURAL POINT.</span> Any rule that ranks FEATURES by a
+graph property (bad-pair count, reachability-weighted score) must build the matrix over every discovered
+feature before it can choose the 24 &mdash; which is exactly the shape that killed the Droid. Group scoring
+ranks on coordinates, so <span class="k">the array is chosen before a single feature table exists</span>, and
+then the engine builds the same 24 it builds today. <span class="k">The design removes the OOM exposure
+instead of adding to it.</span></p>
+<p>⚠ One independent memory note: the existing matrix at <code>:2079</code> retains all 26 full <code>Dij</code>
+objects (each holding <code>dist</code> AND <code>prev</code> over 35,276 nodes at Panguitch) for the rest of
+<code>explore()</code> &mdash; roughly 100 MB of the 256 MB budget. <span class="k">Reducing each to its row of
+legs and dropping the Dij is worth doing on its own merits</span>, independently of this change.</p>
+<p>⚠ And the real prize for "least processing" is not the selection, which is free. It is the 77-second fill:
+<span class="k">moving the dedupe ahead of enrichment was measured to recover about 35 of those seconds</span>,
+because nine of the twenty rows entering the fill were duplicates of rides the engine already had.</p>
+
+<h2>6 &mdash; PASS CRITERIA</h2>
+<table>
+<tr><th>#</th><th>test</th><th>status</th></tr>
+<tr class="ok"><td>1</td><td><span class="k">Determinism</span> &mdash; shuffle feature arrival order, require an identical array AND identical six rides</td><td><span class="k">PASS.</span> Beryl 5/5 and 12/12; Panguitch 3/3 and 10/10. End to end on the rides, not just the array.</td></tr>
+<tr class="ok"><td>2</td><td><span class="k">Beryl, no regression</span></td><td><span class="k">PASS.</span> 6 rides, best 7 features, 79.416 pts &mdash; against the device build's best of 6 features.</td></tr>
+<tr class="ok"><td>3</td><td><span class="k">Panguitch, the target</span> &mdash; 6 rides and the two platforms' arrays equal</td><td><span class="k">PASS.</span> 6 rides, best 12 features, 136.103 pts, identical under every arrival order.</td></tr>
+<tr class="w"><td>4</td><td><span class="k">Reference implementation agreement</span> &mdash; reproduce <code>gt_arraycontract_2026-11-24_v1.py</code> (#1 10f 30.0pts 76.6mi, #2 10f 30.0pts 78.9mi, #3 9f 27.0pts 78.3mi, #4 8f 22.0pts 79.1mi)</td><td><span class="k">NOT RUN.</span> Next item.</td></tr>
+<tr class="ok"><td>5</td><td><span class="k">Dijkstra budget</span> &le; limit, well inside the 112-fatal line</td><td><span class="k">PASS</span> by construction: 26 tables, the same as today. Formal per-stage report still owed.</td></tr>
+<tr class="ok"><td>6</td><td><span class="k">Scoring untouched</span> &mdash; six peaks score exactly 12.3738947518611, no distance term in <code>scoreSet</code></td><td><span class="k">PASS.</span> 12.3739 appears throughout; decay intact; no distance anywhere in the score.</td></tr>
+<tr class="ok"><td>7</td><td><span class="k">Quality floor</span> &mdash; no worse than the best of 200 randomly-ordered runs of the current rule (Beryl 45.254-82.002, Panguitch 36.018-113.824)</td><td><span class="k">PASS.</span> Beryl 79.416 near the top of its range; <span class="k">Panguitch 136.103 EXCEEDS the maximum of 200 random draws.</span></td></tr>
+<tr class="w"><td>8</td><td><span class="k">Cost report</span>, per stage, both grounds</td><td><span class="k">PARTIAL.</span> Dijkstra counts and group-build cost measured; wall-clock per stage against the 3.00 s / 95.5 s device baselines still owed.</td></tr>
+</table>
+<p>⛔ <span class="k">Only after 4, 5 and 8</span> does a dated Kotlin patch get written. ⚠ <span class="k">Droid
+2 gates it</span> &mdash; the change moves Android's output.</p>
+
+<h2>7 &mdash; REJECTED BY MEASUREMENT (do not re-chase)</h2>
+<table>
+<tr><th>idea</th><th>why it is dead</th></tr>
+<tr class="no"><td><span class="k">Order the cap by bad-pair count</span> (the 11-26 blueprint's Tier 1 item 2, correlation &minus;0.951)</td><td>It maximises feasible pairs (253 at Panguitch) and produces <span class="k">the WORST rides of any rule tested</span> &mdash; 81.933 pts, clique 22, ceiling 6. It packs the array with a tightly interconnected cluster whose tours bust above 6 features. <span class="k">Feasible-pair count is a bad proxy for ride quality.</span> It is also the 90-Dijkstra shape that crashed the Droid.</td></tr>
+<tr class="no"><td><span class="k">Order the cap by distance from the trailhead</span> (either direction)</td><td>Already rejected 11-26: the most productive feature at Beryl is the NEAREST one (Mountain Spring Peak, 26.2 mi, 14 rides), and nearest-first caused the 8&rarr;3 RIDEORDER regression. Both directions wrong.</td></tr>
+<tr class="no"><td><span class="k">Derive GMAX from the pair table's maximum feasible size</span></td><td>The greedy clique bound is 10 at Beryl but <span class="k">34 at Panguitch</span>, which is effectively uncapped &mdash; the collapse case.</td></tr>
+<tr class="no"><td><span class="k">Remove the group cap</span></td><td>Panguitch collapses to 37.257 pts of 3-4 feature spring rides: one 24-feature cluster group fills the array and 10 of its 24 are unroutable.</td></tr>
+<tr class="no"><td><span class="k">Plain-sum scoring</span></td><td>Breaks the decay's documented purpose &mdash; four springs crowd out a summit. Rolled back 11-30.</td></tr>
+<tr class="no"><td><span class="k">"Drop features with no feasible partner first"</span> (&sect;7c piece 2)</td><td>Removes <span class="k">2 of 90</span> at Panguitch, then falls through to the same arbitrary solo score. Strong on sparse ground, a no-op on rich ground.</td></tr>
+<tr class="no"><td><span class="k">Straight-line group scoring with no reachability screen</span></td><td>Leaves 6 of 24 array slots on unroutable features. The screen costs one Dijkstra per origin and is built anyway.</td></tr>
+</table>
+
+<h2>8 &mdash; TOOLS, AND WHAT IS OPEN</h2>
+<pre>~/Downloads/gt_slparity_2026-11-30_v1.py    END TO END: group scoring -> array -> six rides, with the
+                                            arrival-order shuffle test. THE REGRESSION TEST for this design.
+~/Downloads/gt_slgmax_2026-11-30_v1.py      the GMAX sweep + the clique-bound test.  GMAXLIST=, DET=, BUDGET=
+~/Downloads/gt_slgrp_2026-11-30_v5.py       array builder, coverage vs points fill, ORIGINSCREEN=0|1, GMAX=
+~/Downloads/gt_slengine_2026-11-30_v1.py    engine pass over saved arrays, memoised tours, BUDGET=
+~/Downloads/gt_slrides_2026-11-30_v1.py     the six rides WITH trail counts (edge->trail-name reconstruction)
+~/Downloads/gt_tiebreak_2026-11-30_v1.py    feature-key tie analysis (solo / badpair / id)
+~/Downloads/gt_slgroup_2026-11-30_v1_DO_NOT_RUN_plain_sum_group_score.py   WRONG: summed solo scores
+~/Downloads/gt_capsim_2026-11-30_v1..v10.py the validated head all of the above is built on
+$GT_CMDS/gt_arraycontract_2026-11-24_v1.py  THE CONTRACT -- criterion 4, still not run
+⚠ CORRECTION to the 11-30 v1 docs: the simulator chain is in ~/Downloads, NOT $GT_CMDS as those docs state.</pre>
+<h3>Open, in order</h3>
+<ol>
+<li><span class="k">Criterion 4</span> &mdash; run <code>gt_arraycontract_2026-11-24_v1.py</code> against the
+Panguitch aidumps, not just the 11-24 Beryl pair it was written for.</li>
+<li><span class="k">Criterion 8</span> &mdash; per-stage wall clock at both grounds against 3.00 s / 95.5 s.</li>
+<li><span class="k">Then the patch</span>, one change: replace the cap at <code>:2013</code> with G1-G5. Every
+value it needs is already in scope at those lines. Droid 2 gates it.</li>
+<li><span class="k">Separately, and each on its own witness:</span> dedupe after enrichment (~35 s of the 77 s
+fill) &middot; solve in points order with a stop at six, replacing the descent by size (the design's own answer
+to the enumeration blow-up) &middot; compact leg tables at <code>:2079</code> (~100 MB) &middot;
+<code>scoreSet</code> keyed on coordinates not <code>p.name</code> &middot; the <code>whereOrEmpty()</code>
+unfiltered-graph risk &middot; the trail-count tie-break below.</li>
+</ol>
+<h3>⭐ A product decision already specified: the trail-count tie-break</h3>
+<p>[stated] Fred 09:27: <i>"if we had ties we would put a question in the setup[,] prefer less trails o[r] more
+lengthy trails[,] and use the trail counts as tiebreakers."</i> Measured at Beryl &mdash; all six rides tie at
+12.3739 points and split 3/1/2 on distinct trail count:</p>
+<pre>#1 11 trails / 8 legs    #2 9 / 8    #3 12 / 8    #4 9 / 8    #5 9 / 8    #6 12 / 8</pre>
+<p>Order would be <span class="k">points DESC &rarr; trail count (direction per the rider's setup answer)
+&rarr; miles DESC &rarr; sorted feature ids</span>. A leg is one hop of the tour (structural: 7 features is
+always 8 legs); a trail is a named row in the trails table, which is what a rider recognises; an edge is finer
+than both and is what PASS 3 compares. ⚠ <span class="k">One caveat to build around:</span> trail count comes
+from the reconstructed path, and while Dijkstra distances are bit-identical, <span class="k">which predecessor
+wins an exact tie is decided by adjacency iteration order</span> &mdash; hash order again. The path
+reconstruction needs its own rule (lowest node id wins) or the tie-break moves the arbitrariness from the array
+into the ride ordering. ⚠ It is also <span class="k">inert at Panguitch</span>, where all six rides returned
+38 trails. Home for the question: process 1 step 2, which is designed and mocked but not yet built.</p>
+
+<p style="margin-top:34px;border-top:2px solid #111;padding-top:9px;font-size:13px">
+<span class="k">STANDING ORDER:</span> MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first unless
+reordered. &mdash; <span class="k">[stated] Fred 11-30 02:43:</span> no changes without discussing the process
+as a whole. <span class="k">Nothing in the engine was changed to produce this document</span> &mdash; every
+number is simulator or device capture.</p>
+</body></html>

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - FINDINGS AND PROCESS, 2026-11-30</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.k{font-weight:700}.no{background:#fdeaea}.ok{background:#e7f6e7}.w{background:#fff6e0}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; FINDINGS AND PROCESS<br>the night of 2026-11-29/30, and what to do differently</h1>
+
+<p><span class="k">THE GOAL, as stated</span> ([stated] Fred 11-30 02:56): recommend the richest, most
+robust rides from a given trailhead while performing the least processing to accomplish it. Robust is
+defined by point collection and mileage. Six rides presented, selected from twenty candidates.</p>
+
+<p><span class="k">THE PARADOX, as stated</span> ([stated] Fred 11-30 03:00): it is not the feature, it is
+the valid feature COMBINATION that determines how robust a ride is. And ([stated] 03:05) the features
+selected dictate which rides can be created &mdash; which is where it fails on high-feature ground,
+because the selection is arbitrary.</p>
+
+<h2>1 &mdash; THE DEFECT IS A SPECIFICATION GAP, NOT A PLATFORM BUG</h2>
+<p>Everything measurable agrees between the two platforms. Panguitch, same database, same engine, same
+build, anchor 37.819027 / -112.439306, 55-80 mi, pins=0:</p>
+<table>
+<tr><th></th><th>DROID</th><th>iPAD</th><th></th></tr>
+<tr class="ok"><td>features discovered (<code>stage5_raw</code>)</td><td>93</td><td>93</td><td>IDENTICAL node set</td></tr>
+<tr class="ok"><td>out-and-back distance, shared features</td><td colspan="2">identical to the bit (Asay Knoll 27.687796 = 27.687796, Peak 8530 20.950992 = 20.950992, +3 more)</td><td>same graph, same origin</td></tr>
+<tr class="ok"><td>combos from the 10 features BOTH loaded</td><td colspan="2">9 found by both, mileage identical, 0 found by only one</td><td>engine is deterministic</td></tr>
+<tr class="no"><td>the 24 loaded by the cap</td><td>24</td><td>24</td><td><span class="k">only 10 shared</span></td></tr>
+</table>
+<p>The cap keeps "the 24 highest-scoring features." At Panguitch <span class="k">63 of 93 score exactly
+3.0</span>, competing for the 23 slots left after the single 5.0. <span class="k">C(63,23) &asymp;
+9.4&times;10<sup>16</sup> tables satisfy that rule equally well.</span> The rule does not determine its own
+answer, so the choice falls to HashMap iteration order &mdash; unspecified in Kotlin and different between
+the JVM and Kotlin/Native. Two platforms, two equally valid answers.</p>
+
+<h3>Density decides whether the arbitrariness matters</h3>
+<pre>BROKEN RIDGE   30 features, cap drops  6  ->  selection barely matters  ->  6 rides, BOTH platforms
+PANGUITCH      93 features, cap drops 69  ->  selection is everything   ->  5 rides, DIFFERENT ones</pre>
+<p>That is why ROUTEPAR fixed Broken Ridge and not Panguitch.</p>
+
+<h3>And the selection dictates which rides can exist &mdash; measured</h3>
+<pre>              reachable of its 24   impossible pairs   6-feature combos   7-feature
+DROID                 18                   85                 10              1
+iPAD                  12                   38                  0              0</pre>
+<p>The iPad did not rank worse rides. <span class="k">With 12 reachable features and 38 impossible pairs
+among them, a six-feature loop under 80 miles does not exist in its material.</span> It returned the best
+rides available from what it was handed. Combos by size: Droid 18/68/105/92/43/10/1 for 1f..7f; iPad
+12/37/45/20/2/0/0.</p>
+
+<h2>2 &mdash; WHY SOLO SCORE CANNOT WORK, AND WHY FEASIBILITY IS NOT ENOUGH EITHER</h2>
+<p><span class="k">Solo score has almost no variance.</span> Panguitch's 93 features: one at 5.0, sixty-three
+at 3.0, twenty-eight at 2.0, one at 1.0. A predictor with no variance predicts nothing. And it is in the code
+for a structural reason, not a judgement &mdash; the 11-26 blueprint &sect;1b: <i>"The cap ranks on solo score
+because the information that would rank it properly does not exist yet at that line."</i></p>
+<p><span class="k">Dead-pair count is the measured predictor</span> &mdash; from the 11-26 measurement
+carried in ROUTEFIX site 3: bad-pair count correlates <span class="k">-0.951</span> with rides produced,
+where straight-line distance correlates only -0.372, and the most productive feature on that ground was the
+NEAREST one (Mountain Spring Peak, 26.2 mi, 14 rides).</p>
+<p>⛔ <span class="k">BUT IT BARELY DISCRIMINATES AT DENSITY, and this is new tonight:</span></p>
+<table>
+<tr><th></th><th>BROKEN RIDGE</th><th>PANGUITCH</th></tr>
+<tr><td>reachable features</td><td>32</td><td>90</td></tr>
+<tr><td>pairs tested</td><td>496</td><td>4,005</td></tr>
+<tr><td>impossible</td><td>338 (68%)</td><td>2,461 (61%)</td></tr>
+<tr><td>average feasible partners per feature</td><td>9.9</td><td>34.3</td></tr>
+<tr><td>median partners</td><td>9</td><td>36</td></tr>
+<tr class="no"><td>features with ZERO partners (droppable outright)</td><td>0</td><td><span class="k">2 of 90</span></td></tr>
+<tr><td>features with 1-4 partners</td><td>5</td><td>6</td></tr>
+</table>
+<p>&sect;7c piece 2 says to drop "features with no feasible partner first, then lowest-scoring." At Panguitch
+that first rule removes <span class="k">2 of 90</span>, leaving 88 for 24 slots &mdash; and then falls through
+to the same arbitrary solo score. <span class="k">Feasibility is a strong filter on sparse ground and nearly a
+no-op on rich ground.</span> Both the 08-26 design and the 11-24 plan were measured on sparse ground. This is
+the one finding tonight that is not already answered somewhere on disk.</p>
+
+<h2>3 &mdash; WHERE THE TIME ACTUALLY GOES</h2>
+<p>From <code>gt_logs/droid1_1130_0019.log</code>, "capped to" through AISEARCH:</p>
+<table>
+<tr><th>stage</th><th>Broken Ridge</th><th>Panguitch (two runs)</th></tr>
+<tr><td>the cap itself</td><td>~0 s</td><td>~0 s</td></tr>
+<tr><td>matrix (24 features)</td><td>0.34 s</td><td>5.01 / 4.76 s</td></tr>
+<tr><td>clique &rarr; ceiling</td><td>0.07 s (9 solves &rarr; 6)</td><td>0.12 s (10 solves &rarr; 7)</td></tr>
+<tr><td>enumeration</td><td>0.58 s &mdash; 49,229 combos, 2,297 solved</td><td>11.40 s &mdash; 186,176 combos, 182,399 killed, 3,777 solved</td></tr>
+<tr><td>enrichment (20)</td><td>0.02 s</td><td>0.10 s</td></tr>
+<tr class="no"><td>RETURN_AND_FILL (20 rides)</td><td>1.60 s (53%)</td><td><span class="k">77.38 / 77.59 s (81%)</span></td></tr>
+<tr><td>dedupe</td><td>20 &rarr; 20 &rarr; 6</td><td>20 &rarr; 20 &rarr; 5</td></tr>
+<tr><th>TOTAL</th><th>3.00 s</th><th>95.55 / 95.22 s</th></tr>
+</table>
+<p><span class="k">The selection step is free. The fill is 81% of the run</span> &mdash; 77 seconds to build
+twenty rides and present five, about 3.9 s per ride for four throwaways per keeper. Two consecutive Panguitch
+runs returned identical counts (186,176 / 3,777), so ROUTEPAR's determinism is visible in the timing too.</p>
+<p>⭐ <span class="k">THE TRADE IS FAVOURABLE, NOT COSTLY.</span> Selecting correctly needs the matrix over
+all features &mdash; 93 dijkstras instead of 28, about +11.5 s at Panguitch with a compact leg table. Against
+that: moving the dedupe after enrichment recovers ~35 s of the 77 (nine of twenty rows were duplicates before
+the fill started), and solving in points order with a stop at six removes most of the 11.4 s enumeration. About
+46 s available against 11.5 s spent.</p>
+
+<h2>4 &mdash; THE GATE FROM &sect;7f IS NOW ANSWERED</h2>
+<p>&sect;7f of the 11-24 discovery doc made the relocation conditional on one measurement that was never
+taken:</p>
+<pre>⚠ THE ONE GATE, AND IT IS A MEASUREMENT NOT AN ARGUMENT ... "53,711 edges, and an
+OutOfMemoryError at java.lang.Long.valueOf while building 112 Dijkstra tables." 26 is fine,
+112 is fatal ... Item 1 of the v2 dump answers it: raw poiAt.size before the cap, across
+Broken Ridge, Panguitch and the densest ground available. If raw discovery is reliably
+under ~50, the cap moves with no pre-filter at all.</pre>
+<p><span class="k">ANSWERED 11-30:</span></p>
+<pre>raw discovery before the cap    BROKEN RIDGE  30        PANGUITCH  93</pre>
+<p>⇒ <span class="k">Not reliably under 50.</span> The cap cannot simply move; the relocation needs a
+crow-flight pre-cap purely as an OOM guard, which &sect;7f sanctions for exactly that and nothing else
+("<i>a catastrophe guard, never the quality judgement</i>").</p>
+<p>And tonight measured how good that guard is. A straight-line shortlist, free (4,005 haversines, zero
+dijkstras, bit-identical across platforms because it is pure arithmetic on coordinates):</p>
+<pre>shortlist size -> how much of the real trail-distance table it contains
+  BROKEN RIDGE   24 -> 92%    32 -> 100%  (32 = all reachable)
+  PANGUITCH      24 -> 62%    40 ->  83%   48 -> 92%   64 -> 100%</pre>
+<p>⇒ Poor as a selector, sound as a guard. And 64 is also what a quarter-mile snap on routable trails
+produces at Panguitch &mdash; the same number from two directions.</p>
+
+<h2>5 &mdash; WHAT TONIGHT'S CHANGES DID, AND WHY TWO WERE WRONG</h2>
+<table>
+<tr><th>change</th><th>result</th><th>verdict</th></tr>
+<tr class="ok"><td>ROUTEPAR &mdash; deterministic pool order, ceiling shrink by best removal, admission break log-only + dedupe</td><td><span class="k">6 rides, BOTH platforms, Broken Ridge</span>. +0.26 s against a 2.74 s baseline. Panguitch 5 rides, not matching.</td><td>KEEP &mdash; this is &sect;7c piece 1, and it is the first parity the project has had</td></tr>
+<tr class="no"><td>ROUTEGEN &mdash; plain-sum scoring + route-generator table + screen + dedupe move, four changes at once</td><td>2 rides on iOS; <span class="k">OutOfMemoryError on the Droid</span> at <code>java.lang.Long.valueOf / GtRoute.dijkstra</code></td><td>ROLLED BACK</td></tr>
+</table>
+<h3>Why the plain sum was wrong</h3>
+<p>The 0.22 per-class decay has a documented purpose (blueprint &sect;1b): <i>"a second CLASS of feature beats
+another of the same class, <span class="k">so four springs cannot crowd out a summit</span>."</i> Replacing it
+with a plain sum produced exactly that failure: the Panguitch table came out <span class="k">10 peaks, 13
+springs, 1 cave</span>, top ride 16 features mostly springs, because springs are dense and each one became
+worth its full 2.0. In the AI path (<code>pins=0</code>) the score is read in three places &mdash; the cap,
+<code>ranked</code>, and enrichment's <code>gain</code> &mdash; and never for the final ride order, so the
+decay is load-bearing for variety in exactly the two places the change hit. Enrichment under a plain sum also
+loses its context-dependence, so every candidate converges on the same maximal feature set, which is the
+2-rides-on-iOS result.</p>
+<h3>Why the OOM was avoidable</h3>
+<p>ROUTEGEN v1 retained one <code>Dij</code> per reachable feature; each holds <code>dist</code> AND
+<code>prev</code> over every node in the graph (35,276 at Panguitch). ~90 of them exhausted the 256 MB heap.
+<span class="k">The failure mode, with its stack frame, was written in <code>corridorBox</code>'s header and
+quoted in &sect;7f six days earlier.</span> The fix is to reduce each result to its row of feature-to-feature
+legs and drop the <code>Dij</code> &mdash; ~8,100 doubles instead of ~3 million map entries. ⚠ Note the
+existing matrix at <code>:2079</code> retains 28 of them for the rest of <code>explore()</code>, roughly 100 MB
+of the 256 MB budget at Panguitch, so the engine was already close to the edge before any patch.</p>
+
+<h2>6 &mdash; THE SIX-DAY LOOP, AND WHAT BROKE IT</h2>
+<table>
+<tr><th>date</th><th>produced</th><th>which &sect;7c piece</th></tr>
+<tr><td>11-24</td><td>&sect;7c three pieces, &sect;7f the relocation, &sect;7g ARRAYCONTRACT, <span class="k">and a reference implementation</span> (<code>$GT_CMDS/gt_arraycontract_2026-11-24_v1.py</code>, 6,471 bytes)</td><td>all specified</td></tr>
+<tr><td>11-26</td><td>blueprint; names the solo-score cap as "the fix"</td><td>&mdash;</td></tr>
+<tr><td>11-27</td><td>four ROUTEFIX patches</td><td>piece 1's <i>second</i> half (<code>:2029</code>) + two quality fixes</td></tr>
+<tr><td>11-29</td><td>review; two of the four dropped</td><td>&mdash;</td></tr>
+<tr><td>11-30</td><td>ROUTEPAR</td><td>piece 1 again</td></tr>
+<tr><td>11-30</td><td>ROUTEGEN (crashed)</td><td>piece 3, which the doc labels "a 2.9 redesign"</td></tr>
+</table>
+<p>⛔ <span class="k">Piece 1's FIRST half &mdash; the cap's own tiebreak at <code>:1995</code> &mdash; has
+never been written. &sect;7f's relocation has never been attempted.</span> Six days of patches around the thing
+identified as the fix on day one. The reason appears to be the unmeasured gate in &sect;4 above: each session
+reached it, did not measure, and built something adjacent. <span class="k">That measurement now exists.</span></p>
+
+<h2>7 &mdash; PROCESS IMPROVEMENTS</h2>
+<table>
+<tr><th>#</th><th>improvement</th><th>what it would have prevented tonight</th></tr>
+<tr><td>1</td><td><span class="k">Read the design record before changing the code it describes.</span> The set is small and known: <code>GroupTrack_algorithm_annotated_2026-08-26.html</code> (the settled algorithm), <code>GroupTrack_2.8b_ai_route_engine_discovery_2026-11-24_v1.html</code> &sect;7c/&sect;7f/&sect;7g, and the 11-26 blueprint &sect;1b.</td><td>Four findings were re-derived from captures that were already written down, and two documented decisions were violated (the decay's purpose; score-vs-miles).</td></tr>
+<tr><td>2</td><td><span class="k">One change, one build, one test.</span></td><td>Four changes shipped together, so 2-rides-on-iOS had no attributable cause and the rollback had to discard all four.</td></tr>
+<tr><td>3</td><td><span class="k">Take a documented gate measurement BEFORE the change it gates.</span></td><td>&sect;7f's gate went unmeasured for six days; it took about twenty minutes once attempted.</td></tr>
+<tr><td>4</td><td><span class="k">Where a document names a reference implementation, run it before writing Kotlin.</span></td><td><code>gt_arraycontract_2026-11-24_v1.py</code> is the contract and was never run tonight; the generator was re-derived independently instead.</td></tr>
+<tr><td>5</td><td><span class="k">Never retain a per-feature dijkstra result.</span> Reduce to the legs needed and drop it.</td><td>The OOM, whose stack frame was already on record.</td></tr>
+<tr><td>6</td><td><span class="k">A patch script's self-check must match CODE, not prose.</span></td><td>My own <code>--check</code> guard tripped twice on explanatory comments containing the strings it was looking for.</td></tr>
+<tr><td>7</td><td><span class="k">Measure the ground before reasoning about it.</span> Raw discovery count, reachable count, tied-score count and partner distribution are four cheap numbers that characterise any anchor.</td><td>Most of tonight's wrong turns assumed Broken Ridge's sparse behaviour generalised to Panguitch.</td></tr>
+</table>
+
+<h2>8 &mdash; MORNING SEQUENCE, IN ORDER</h2>
+<ol>
+<li><span class="k">Read first, change nothing:</span> &sect;7h of the 11-24 doc (the design record at
+<code>GtRoute.kt:28-107</code> and the real benchmark), <code>GroupTrack_process_spec_2026-08-26.html</code>
+(the planner's three processes end to end), and the remaining blueprint sections 2 and 4.</li>
+<li><span class="k">Run the reference implementation</span> &mdash;
+<code>python3 -I "$GT_CMDS/gt_arraycontract_2026-11-24_v1.py"</code> against the two Panguitch aidumps, not
+just the 11-24 Broken Ridge pair it was written for. Its measured Broken Ridge output is on record (ranked
+combos #1 10 feats 30.0 pts 76.6 mi, #2 10 feats 30.0 pts 78.9 mi, #3 9 feats 27.0 pts 78.3 mi, #4 8 feats
+22.0 pts 79.1 mi) so a Panguitch run is a new measurement, not a repeat.</li>
+<li><span class="k">Then piece 1's missing half, alone:</span> a secondary key on the cap sort at
+<code>:1995</code>. &sect;7c recommends distance from the trailhead ascending &mdash; "<i>stable AND defensible
+... makes Android's behaviour better rather than merely reproducible</i>" &mdash; not node id, which is what
+ROUTEPAR uses. One change, build both, run both grounds, compare. This alone should make Panguitch's two
+tables identical, without touching anything else.</li>
+<li><span class="k">Only then the relocation</span> (&sect;7f steps 1-4), with the crow-flight pre-cap as its
+OOM guard and the compact leg table from the start.</li>
+</ol>
+<p>⚠ <span class="k">Droid 2 gates any of this</span> &mdash; every one of these changes moves Android's
+output.</p>
+
+<h2>9 &mdash; STATE AND RECOVERY</h2>
+<pre>SOURCE   GtRoute.kt 3,004 lines  +303 / -7 vs HEAD   ROUTEPAR-2026-11-30 x5
+         decay intact, plain sum gone, ROUTEGEN/ROUTEGEN2/ROUTEFIX all 0
+         logging intact: ROUTESTAGE 2, ROUTESTAGE2 2, AIDUMP 4
+DROID 1  on 2026-11-30_0015_mac_0978e177e_UNCOMMITTED, APK sha faf872f4 -- the 6-ride build
+iPAD     still carrying ROUTEGEN v1 from 01:53 -- NEEDS A REBUILD to match
+DROID 2  untouched
+
+BACKUPS, newest first
+  GtRoute.kt.bak_routepar_20261130_074222    clean baseline (2,866)
+  GtRoute.kt.bak_routegen_20261130_070718    clean baseline
+  GtRoute.kt.bak_routegen_20261130_064909    clean baseline
+  GtRoute.kt.bak_fourfix_20261130_045837     Friday's four ROUTEFIX patches (3,110)
+  GtRoute.kt.bak_routepar_20261130_050607    clean baseline
+
+NOTHING ELSE WAS TOUCHED. The other 19 uncommitted code files still carry their
+11-22..11-26 timestamps; only GtRoute.kt and two new docs were written.</pre>
+
+<h3>Evidence on disk</h3>
+<pre>aistage_droid1_pang.txt  667 lines   aistage_ios_pang.txt  404 lines    (ROUTEPAR, Panguitch)
+aidump_droid1_pang.txt / aidump_ios_pang.txt
+aistage_droid1.txt / aistage_ios.txt / aistage_ios_routefix.txt          (Broken Ridge)
+gt_logs/droid1_1130_0019.log       all three runs with per-stage timings
+$GT_CMDS/gt_capsim_2026-11-30_v1..v10.py    the simulator chain, both grounds reproducible
+$GT_CMDS/gt_arraycontract_2026-11-24_v1.py  THE CONTRACT -- a Kotlin impl must reproduce it</pre>
+
+<p style="margin-top:34px;border-top:2px solid #111;padding-top:9px;font-size:13px">
+<span class="k">STANDING ORDER:</span> MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first
+unless reordered. &mdash; <span class="k">[stated] Fred 11-30 02:43:</span> no further changes until the issue
+and a method to solve it are identified; no changes without discussing the process as a whole.</p>
+</body></html>

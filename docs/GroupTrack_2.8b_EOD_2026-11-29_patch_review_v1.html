@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b - AI ROUTE PATCH REVIEW, 2026-11-29</title>
+<style>
+body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1100px;margin:28px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #111;padding-bottom:7px}
+h2{font-size:19px;margin-top:30px;background:#111;color:#fff;padding:6px 10px}
+h3{font-size:16px;margin-top:22px;border-left:4px solid #666;padding-left:9px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#eee}
+code{background:#f3f3f3;padding:1px 4px;font-size:12.8px}
+pre{background:#f6f6f6;border-left:3px solid #999;padding:9px;overflow-x:auto;font-size:12.6px}
+.ok{background:#e7f6e7}.no{background:#fdeaea}.hold{background:#fff6e0}
+.k{font-weight:700}
+</style></head><body>
+
+<h1>GroupTrack 2.8b &mdash; AI ROUTE PATCH REVIEW<br>which patches are approved, 2026-11-29</h1>
+
+<p><span class="k">Asked:</span> review the code and the Python simulation results and recommend
+which of the four Friday patches are applied and which, if any, are approved.</p>
+
+<p><span class="k">GOVERNING GOAL</span> (Fred, 11-27 14:36 and 11-28 13:41):
+<em>the same best rides derived on both platforms, and the Droid's list is the right one.</em>
+Every verdict below is measured against that goal, not against route quality in the abstract.</p>
+
+<h2>0 &mdash; STATE OF THE TREE AT REVIEW TIME</h2>
+<pre>branch 2.8   HEAD 0978e177e  "docs: recommit v26 (mac) -- 2026-11-29 19:34"
+
+recommit_v26.sh is pathspec-limited to docs/, so THE ENGINE WAS NOT COMMITTED.
+  GtRoute.kt working tree  3,110 lines   +413 / -11 vs HEAD   UNCOMMITTED
+  GtRoute.kt in HEAD       2,708 lines   zero markers (no ROUTESTAGE, no AIDUMP)
+  still uncommitted        25 entries
+  Droid 2                  untouched
+
+Rollback point that is NOT HEAD, and is the one to use:
+  GtRoute.kt.bak_routefix_20261127_010038   2,866 lines
+  ROUTESTAGE 2 | ROUTESTAGE2 2 | AIDUMP 4 | ROUTEFIX..4 all zero
+  = HEAD route logic + full instrumentation</pre>
+<p>A build from the working tree compiles <span class="k">all four patches</span>. None has ever
+been through a Kotlin compiler.</p>
+
+<h2>1 &mdash; THE CAUSAL CHAIN (from the 11-26 blueprint, section 3)</h2>
+<p>One engine, bit-identical arithmetic, and four steps whose result depends on the order an
+unordered collection is iterated. HashMap/HashSet order is unspecified in Kotlin and differs
+between JVM and Kotlin/Native. Six links; <span class="k">two reach a decision</span>.</p>
+<table>
+<tr><th>#</th><th>site</th><th>what escapes</th><th>Droid</th><th>iPad</th><th>decides?</th></tr>
+<tr><td>1</td><td><code>:1894 g.lAdj.keys</code></td><td>component numbering</td><td>trail #88</td><td>trail #164</td><td>no &mdash; a label, but it proves the orders differ</td></tr>
+<tr><td>2</td><td><code>:1995 cap sort</code></td><td>which 24 of 30 survive</td><td>+Rock Spring</td><td>+Joel Spring</td><td>no net effect &mdash; all springs, none used</td></tr>
+<tr><td>3</td><td><code>:2029 poiAt.keys.toList()</code></td><td>poiNodes, perOrigin, clique pool, ranked</td><td>15 usable</td><td>14 usable</td><td>yes &mdash; feeds 4 and 5</td></tr>
+<tr class="no"><td>4</td><td><code>:2090-2104</code>, <code>:2139-2140</code></td><td>clique membership, then which member <code>removeAt(0)</code> drops</td><td>testedCeil 2</td><td>testedCeil 4</td><td><span class="k">YES &mdash; THIS IS THE ONE.</span> 339 vs 642 combos; 13 vs 8 rides</td></tr>
+<tr><td>5</td><td><code>:2156 ranked</code></td><td>admission order</td><td>working 16</td><td>working 15</td><td>yes &mdash; decides which features are evaluated before the door shuts</td></tr>
+<tr><td>6</td><td><code>:2620/:2688/:2723</code></td><td>ride narrative text</td><td colspan="2">not compared</td><td>cosmetic</td></tr>
+</table>
+<p>The blueprint's own prescription: <em>"Step 5 is cured by admitting every usable feature &mdash;
+then the evaluated set is the same set in any order. Step 4 is not cured by that, because
+testedCeil is computed before admission begins: it needs either an ordered map at :2029 or a
+deterministic tiebreak in the shrink loop. Both change Android's output, so Droid 2 gates both."</em></p>
+
+<h2>2 &mdash; THE ANSWER KEY: THE DROID'S LIST IS THE TARGET</h2>
+<p>Of the 17 distinct rides the two devices produced between them, the Droid holds 6 of the top 6.
+The iPad shows ranks 1, 2, 4, 7, 8, 9 &mdash; substituting three below-the-line rides for the three
+above them. <span class="k">66.766 points of feature value against 58.320: a 12.6% worse product.</span></p>
+<p>Measured from the captures, same code (no ROUTEFIX) on both:</p>
+<table>
+<tr><th>rank</th><th>stock Droid</th><th>stock iPad</th><th>iPad + ROUTEFIX</th></tr>
+<tr><td>1</td><td>12.3739 6f 79.57</td><td>12.3739 6f 79.57</td><td>12.3739 6f 79.57</td></tr>
+<tr><td>2</td><td>12.3739 6f 78.67</td><td>12.3739 6f 78.67</td><td>12.3739 6f 78.67</td></tr>
+<tr><td>3</td><td>12.3739 6f 78.51</td><td>10.9453 5f 76.29</td><td>12.3739 6f 78.51</td></tr>
+<tr><td>4</td><td>10.9453 5f 76.29</td><td>7.5423 3f 79.62</td><td>10.9453 5f 79.79</td></tr>
+<tr><td>5</td><td>9.3496 4f 75.90</td><td>7.5423 3f 77.41</td><td>9.3496 4f 78.27</td></tr>
+<tr><td>6</td><td>9.3496 4f 74.38</td><td>7.5423 3f 76.18</td><td class="no">&mdash; none &mdash;</td></tr>
+<tr><th>six-ride total</th><th>66.77</th><th>58.32</th><th>57.42 (five)</th></tr>
+</table>
+<p>Ranks 1 and 2 are byte-identical on all three. <span class="k">Every divergence is rank 3 and down.</span></p>
+
+<h3>Why the sixth ride disappears &mdash; arithmetic, not mystery</h3>
+<p>20 candidates enter PASS 3. Counting the kills by overlap value:</p>
+<table>
+<tr><th>capture</th><th>candidates in</th><th>distinct feature sets</th><th>killed at overlap <code>1.000</code> (exact copies)</th><th>killed on partial overlap</th><th>presented</th></tr>
+<tr><td>stock Droid</td><td>20</td><td>13</td><td>7</td><td>0</td><td>13</td></tr>
+<tr><td>stock iPad</td><td>20</td><td>8</td><td>12</td><td>0</td><td>8</td></tr>
+<tr class="no"><td>iPad + ROUTEFIX</td><td>20</td><td>6</td><td>13</td><td>2</td><td><span class="k">5</span></td></tr>
+</table>
+<p>Every kill in both stock runs was overlap exactly 1.000 &mdash; the same feature set entering PASS 3
+twice. PASS 3 is not doing diversity work; it is deleting carbon copies. On the ROUTEFIX iPad the 20
+slots held only 6 distinct sets, two collided on partial overlap, five came out. <span class="k">That is
+the missing sixth ride in full.</span></p>
+
+<h2>3 &mdash; WHAT THE WORKING PYTHON MODEL ACTUALLY USED</h2>
+<p>The simulator that returned six high-feature rides
+(<code>$GT_CMDS/gt_routesim_2026-11-27_v1.py</code> / <code>_v2.py</code>) is validated three ways
+against the captures: 94 of 94 recorded candidate mileages reproduced exactly (worst error
+2.842e-14 mi), the clique shrink reproduced member for member, and the enumeration count
+reproduced at 94 with the same 4f/3f/2f/1f split.</p>
+<pre>BEFORE -- ceiling 4, so only combos of &lt;= 4 features are enumerable:
+   1-6    9.3496   4f   79.79 .. 79.25 mi      (all six tied; sort falls through to mileage)
+
+AFTER ceiling 6 + full enumeration:
+   1     12.3739   6f   79.57 mi   Broze, Iron Mountain, Mountain Spring, Observation, Pink Knolls, Red Hill
+   2     12.3739   6f   78.51 mi   Blawn, Broze, Mountain Spring, Observation, Pink Knolls, Red Hill
+   3-6   10.9453   5f   79.79 / 79.57 / 79.57 / 79.25 mi</pre>
+<p><span class="k">Which patch did that result actually need?</span> Tested directly: both 6-feature
+winners are <em>fully present in the Droid's stock 15-feature pool</em>. So the reach-before-cap
+screen was never required to find them.</p>
+<pre>Droid STOCK usable pool: 15 features
+  winner #1 (12.3739, 79.57mi)   fully present in stock pool? YES
+  winner #2 (12.3739, 78.51mi)   fully present in stock pool? YES
+
+=> ROUTEFIX site 1 (screen before cap) was NOT load-bearing.
+=> What WAS load-bearing: ceiling 6, and admitting every feature.</pre>
+<p>The Droid reached 6-feature rides in stock by <em>greedy enrichment growth</em>; the Python model
+reached them by <span class="k">enumeration</span>. That is the difference, and it is why the Python
+result is repeatable and the device result is not.</p>
+
+<h2>4 &mdash; PATCH-BY-PATCH VERDICT</h2>
+<p>ROUTEFIX is not one change. It is three, at three sites, and they do not share a verdict.</p>
+
+<table>
+<tr><th>patch / site</th><th>line</th><th>what it does</th><th>serves parity?</th><th>changes Android?</th><th>verdict</th></tr>
+<tr class="hold"><td>ROUTEFIX site 1</td><td>:1997</td><td>reach-and-return screen before the <code>maxPoi</code> cap; pool 14 &rarr; 16</td><td>no</td><td>yes</td><td class="k">HOLD</td></tr>
+<tr class="ok"><td>ROUTEFIX site 2</td><td>:2131</td><td><code>keys.toList()</code> &rarr; <code>sortedWith(score DESC, node id ASC)</code></td><td><span class="k">YES &mdash; this is the cure</span></td><td>yes</td><td class="k">APPROVE</td></tr>
+<tr class="hold"><td>ROUTEFIX site 3</td><td>:2347</td><td>bad-pair count as the within-score tiebreak in <code>ranked</code></td><td>redundant once all are admitted</td><td>yes</td><td class="k">HOLD</td></tr>
+<tr class="ok"><td>ROUTEFIX3</td><td>:2254</td><td>test every single removal, drop the one giving the shortest tour</td><td>no (site 2 already does)</td><td>yes</td><td class="k">APPROVE &mdash; on quality</td></tr>
+<tr class="ok"><td>ROUTEFIX2</td><td>:2358+</td><td>admission break becomes log-only; enrich all, dedupe by feature set</td><td><span class="k">yes</span></td><td>yes</td><td class="k">APPROVE</td></tr>
+<tr class="no"><td>ROUTEFIX4</td><td>:2458, :2702</td><td><code>combo.size</code> &rarr; <code>score</code> in two comparators</td><td>no</td><td>yes</td><td class="k">DROP</td></tr>
+</table>
+
+<h3>APPROVE &mdash; ROUTEFIX site 2 (:2131), the deterministic pool order</h3>
+<pre>var poiNodes = poiAt.keys.sortedWith(
+    compareByDescending&lt;Long&gt; { scoreSet(listOf(it), poiAt) }.thenBy { it })</pre>
+<p>This is verbatim the blueprint's "ordered map at :2029". Node ids are identical across platforms
+(measured 11-26: 29 features, 0 field mismatches including the graph node id), so
+<code>(score DESC, id ASC)</code> is a <span class="k">total</span> order both platforms agree on,
+which hash order never was. Verified: <code>poiNodes</code> is never reassigned after the sort, and
+because Kotlin's <code>sortedWith</code> is stable, a deterministic <code>poiNodes</code> also makes
+<code>ranked</code> deterministic &mdash; <span class="k">so this one line cures links 3, 4 and 5's
+order-dependence by itself.</span></p>
+<p>It necessarily changes Android's output, and that is unavoidable: two platforms cannot be made to
+agree on an order when one of them currently uses an order that is not reproducible. Droid 2 gates it.</p>
+
+<h3>APPROVE &mdash; ROUTEFIX3 (:2254), the ceiling shrink</h3>
+<p>Not a parity fix &mdash; site 2 already makes the old <code>removeAt(0)</code> deterministic. It is
+approved on <span class="k">quality</span>, and it is the single patch the working Python result
+depended on. With ceiling 4 a 6-feature combo is never enumerated at all; ceiling 4 yields zero
+candidates at or above 10.945, ceiling 6 yields fourteen. Measured: the clique of 7 busts at 85.27 mi,
+and of its seven single removals <span class="k">two fit</span> &mdash; drop Blawn (79.57) or drop Iron
+Mountain (78.51). The engine dropped Pink Knolls, then Mountain Spring Peak, then Broze Knoll: three
+wrong removals, ceiling 4, when 6 was one removal away. Across 500 random orders the old shrink gave
+{2:19, 3:71, 4:124, 5:156, 6:130} &mdash; correct 26% of the time. Repaired: {6:500}.</p>
+<p>The guard is repaired, not removed: the 08-26 note records 55 features giving a clique of 22 where
+C(55,22) never finished.</p>
+
+<h3>APPROVE &mdash; ROUTEFIX2 (:2358 and following), admit and enrich everything</h3>
+<p>The old break asked whether the candidates so far already held <code>enrichN</code> distinct rides
+and concluded the search was finished. Three things were wrong with it: it counted RAW pre-enrichment
+candidates (the 20 it stopped on became 6 distinct rides after enrichment and 5 after the dedupe);
+quantity is not coverage (admission stopped at 8 of 16 features, and all ten rides the Droid produced
+that the iPad did not required one of features 9&ndash;16); and <code>enrichN</code> is the enrichment
+<em>batch size</em>, one constant wired into two unrelated decisions. It fired earlier the better the
+pool got &mdash; the Droid admitted 16 on hash order, the iPad only 8 once the pool was ordered well.</p>
+<p>This is also the patch that fixes the sixth ride, because the <code>seenCombo</code> gate makes 20
+<span class="k">distinct</span> candidates enter PASS 3 instead of 6. <code>workingMax</code> stays 40
+per Fred 11-27 07:58.</p>
+
+<h3>HOLD &mdash; ROUTEFIX site 1 (:1997), screen before the cap</h3>
+<p>Correct code, and a change Fred asked for twice (08-26, and 11-27 00:04: <em>"why would we limit to
+24 without ruling out the reach and return items first"</em>). The screen is sound: the graph is
+undirected (measured, out and back agree to sixteen digits), <code>pen</code> is empty at that point so
+<code>out*2 == out+back</code> exactly, and screening with no penalty is permissive, so it can only
+keep features a later filter might drop &mdash; never the reverse.</p>
+<p>It is held only because it is <span class="k">independent of the goal and not load-bearing</span>:
+both winning rides exist without it, it changes the pool on both platforms, and bundling it with the
+parity work means a failed capture cannot be attributed. Certify it on its own pass.</p>
+
+<h3>HOLD &mdash; ROUTEFIX site 3 (:2347), bad-pair tiebreak</h3>
+<p>The reasoning is sound in isolation &mdash; a two-value score key cannot rank a 29-member pool, and
+bad-pair count correlates &minus;0.951 with rides produced where straight-line distance correlates only
+&minus;0.372. But ROUTEFIX2 admits every usable feature, and the blueprint is explicit that once that
+happens <em>"the evaluated set is the same set in any order."</em> So this patch reorders something
+that no longer decides anything, while still changing Android's output. Redundant for the goal.</p>
+
+<h3>DROP &mdash; ROUTEFIX4 (:2458, :2702), score instead of feature count</h3>
+<p><span class="k">The decisive evidence, found on re-check 11-29 23:52:</span> the engine's own design note sits two lines above the second patch site &mdash; <code>&#9888; "Better" is unambiguous: more features, then more miles.</code> at <code>:2700</code> &mdash; and ROUTEFIX4 overrode it at <code>:2703</code>. The rule the patch contradicted was stated in the file, directly above the line that was changed, and was not read before patching. HEAD carries <code>combo.size</code> at both comparators (<code>:2221</code>, <code>:2405</code>); the working tree carries <code>score</code> at both (<code>:2467</code>, <code>:2703</code>), with zero <code>combo.size</code> comparators left. <span class="k">All four patches ARE applied &mdash; the recommendation is to keep three, not a claim that the fourth never ran.</span></p>
+<p>Not in the causal chain at all. Measured a <span class="k">no-op on this ground</span>: the two sort
+orders are identical through rank 100 over 116 candidates, first differing at rank 101 between two
+one-feature rides. The recipe has <code>pins=0</code> and there is no <code>userpin</code> feature
+anywhere in any capture, so the pin case it was written for does not arise here.</p>
+<p>And where pins <em>do</em> exist it is actively wrong against the stated goal. <code>USERPIN_BASE</code>
+is 60.0 against a maximum six-peak ride of 12.374, so sorting by score first floats a bare one-feature
+pin ride above every full ride. Measured at a pin on Desert Spring: rank 1, 1 feature, 78.36 mi. That
+contradicts <em>"six rides each carrying as many features as fit."</em> If the pin ordering is ever
+wanted, the comparator is count first, score as the tie-break, miles last &mdash; never score first.</p>
+
+<h2>5 &mdash; FLAGS THAT ARE NOT BLOCKERS</h2>
+<table>
+<tr><th>flag</th><th>status</th><th>note</th></tr>
+<tr><td><code>a xor b</code> as the bad-pair key</td><td class="k">PRE-EXISTING</td><td>In HEAD at <code>:2085</code>. Distinct pairs can share an xor (a^b == c^d whenever a^b^c^d == 0). Unlikely with real node ids, but it is a correctness hazard and the patches neither cause nor worsen it.</td></tr>
+<tr><td>ROUTEFIX3 cost at a large clique</td><td class="k">MEASURE, DO NOT ASSUME</td><td><code>orderTour</code> is EXACT (full permutations) for <code>combo.size &lt;= 8</code> and heuristic above. ROUTEFIX3 multiplies calls by <code>grp.size</code>. Measured 4 &rarr; 8 solves at Broken Ridge (clique 7). At the AI juges anchor the clique is 27 and busts at 214.68 mi, so roughly 27 probes per step over ~21 steps. Time it there before trusting the +750 ms estimate.</td></tr>
+<tr><td><code>var poiNodes</code></td><td>cosmetic</td><td>Never reassigned; should be <code>val</code>.</td></tr>
+<tr><td><code>tested</code> counter</td><td>metric changed</td><td>ROUTEFIX3 increments it per removal probe, so its value is not comparable with pre-patch captures.</td></tr>
+<tr><td><code>stage12_ceil_remove</code> fields</td><td>schema changed</td><td><code>order_after_sort=</code> is gone; <code>best_tour_after=</code>, <code>removals_tested=</code>, <code>ceiling=</code> are new. Do not diff stage 12 against the 11-26 baselines.</td></tr>
+<tr><td>Saturday 11-28 produced no doc</td><td class="k">CLOSED BY THIS DOC</td><td>The capture comparison, the PASS-3 duplicate count, the ROUTEFIX4 reversal and the 2.7b port finding existed only in conversation until now.</td></tr>
+</table>
+
+<h2>6 &mdash; THE 2.7b REFERENCE IS A DIFFERENT ENGINE</h2>
+<p>Fred, 11-28 13:41: <em>"It should agree with droid2 2.7b version."</em> Measured:</p>
+<pre>git diff --stat 2.7b..HEAD
+  app/.../convoy/RouteExplorer.kt    2151 ---------------   (logic removed)
+  .../shared/route/GtRoute.kt        2708 +++++++++++++++   (new file)</pre>
+<p>2.7b has no <code>GtRoute.kt</code>. On Droid 2's version the whole engine lives in
+<code>RouteExplorer.kt</code>; the shared engine is a <span class="k">port</span> of it, made in 2.8,
+and both current platforms run the port. So "agree with 2.7b" cannot be tested by diffing the two
+devices &mdash; it is a question about where the port drifted from its source, and it is answerable in
+git with no device at all. <span class="k">Not attempted yet. It is the next real piece of work.</span></p>
+
+<h2>7 &mdash; APPROVED AND APPLIED, 2026-11-30 05:06 UTC</h2>
+<p><span class="k">DONE.</span> The four 11-27 patches were rolled back and the three approved ones re-applied as a single script. The engine is staged and structurally verified; <span class="k">it has not been compiled.</span></p>
+<pre>script   ~/Downloads/gt_routepar_2026-11-30_v1.py   (marker ROUTEPAR-2026-11-30, 5 edits)
+         --check against the clean baseline first: 5/5 anchors x1, delimiter balance held
+
+preserved  GtRoute.kt.bak_fourfix_20261130_045837   3,110 lines  the 4-patch state (was unbacked)
+restored   GtRoute.kt.bak_routefix_20261127_010038  2,866 lines  HEAD logic + instrumentation
+backup     GtRoute.kt.bak_routepar_20261130_050607  2,866 lines  taken by the script
+now        GtRoute.kt                               3,004 lines  +303 / -7 vs HEAD
+
+VERIFIED AFTER APPLY
+  ROUTEPAR-2026-11-30      5     ROUTESTAGE-2026-11-26    2
+  ROUTEFIX-2026-11-27      0     ROUTESTAGE2-2026-11-26   2
+  ROUTEFIX2-2026-11-27     0     AIDUMP-2026-11-24        4
+  ROUTEFIX3-2026-11-27     0
+  ROUTEFIX4-2026-11-27     0
+  :2067  poiAt.keys.sortedWith(...)                   parity cure IN
+  :2397  compareByDescending&lt;Cand&gt; { it.combo.size }   ROUTEFIX4 OUT, design note honoured
+  :2597  compareByDescending&lt;Cand&gt; { it.combo.size }
+  stage6_screen refs 0                                site 1 OUT
+  badHere refs 0                                      site 3 OUT</pre>
+<p><span class="k">WHAT IS LEFT, AND WHY IT WAS NOT DONE HERE:</span> the bridge is a Linux container, not the Mac. Measured 11-30: <code>gradle MISSING</code>, <code>adb MISSING</code>, <code>xcrun MISSING</code>, <code>ANDROID_HOME unset</code>, no Android SDK. <code>gradlew</code> exists as a file with no SDK behind it. <span class="k">Neither build can be run from the bridge.</span> Remaining steps, one at a time, result pasted before the next:</p>
+<pre>1.  bash "$GT_CMDS/gt_build_v2.sh"
+      FIRST REAL COMPILE of any of this. ROUTEPAR edits B, D and E have never been
+      through a Kotlin compiler. On error, STOP and paste it.
+2.  bash "$GT_CMDS/deploy_v4.sh" latest 8624SBCEDF00001789
+3.  On Droid 1: Broken Ridge trailhead, Beryl, 55-80 mi, 12-18 mph, NO pins
+4.  pull the capture to ~/Downloads/aistage_droid1_par.txt   (keep the baselines)
+5.  bash "$GT_CMDS/gt_iosbuild_2026-11-22_v2.sh"
+6.  same recipe on the iPad sim, pull to ~/Downloads/aistage_ios_par.txt
+7.  python3 -I ~/Downloads/gt_watchdiff_2026-11-26_v1.py   (point it at the two _par captures)
+8.  recommit, which also carries this document into AllDocs</pre>
+<p><span class="k">THE PASS/FAIL, on record so the run can refute it:</span></p>
+<table>
+<tr><th>signal</th><th>expected</th></tr>
+<tr><td><code>stage6_screen</code> lines</td><td class="k">ABSENT</td></tr>
+<tr><td><code>stage9_usable_count</code></td><td>same on both platforms</td></tr>
+<tr><td><code>stage12_ceil_remove</code></td><td>ONE line, <code>drop=Iron Mountain</code>, <code>best_tour_after=78.51</code></td></tr>
+<tr><td>tested ceiling</td><td>6 on both (was 2 Droid / 4 iPad)</td></tr>
+<tr><td><code>stage13_admit</code> count</td><td>equal on both</td></tr>
+<tr><td><code>stage13_would_have_stopped</code></td><td>recorded, not obeyed</td></tr>
+<tr><td><code>stage14_scan_bound</code></td><td>ABSENT &mdash; if present, <code>pre</code> is far more duplicated than measured</td></tr>
+<tr><td><code>stage17_pass3</code></td><td>no two kills at <code>max_overlap=1.000</code> with equal mileage</td></tr>
+<tr><td>rides presented</td><td>6 on both</td></tr>
+<tr><td class="k">DROID vs iPAD</td><td class="k">byte-identical stages 5-13. This is the parity test and it has never been run on identical code.</td></tr>
+</table>
+<p>If the Droid also drops to five rides, that is parity achieved at a lower count, and the sixth-ride
+question becomes one about leg overlap rather than about the pool.</p>
+
+<h2>8 &mdash; STILL OPEN, UNCHANGED</h2>
+<ul>
+<li><code>scoreSet</code> dedupes by <code>p.name</code>. Two places called "Rock Spring" 36 mi apart
+(nodes 2364027307476264 and 2380339593258147) score as one. Key it on coordinates. Zero effect at
+Broken Ridge, latent elsewhere.</li>
+<li>Stage lines emit <code>stNm()</code>, a name, so the capture is ambiguous wherever a name repeats.
+They should carry the node id.</li>
+<li><code>VARIATIONS = 2</code> produces ZERO alternates: the attempt penalises every edge of the first
+route, the detour busts 80 mi, <code>finishRide</code> returns null at <code>:2500</code> and the loop
+breaks on iteration 1. Settle this before choosing the dedupe key &mdash; deduping by feature set is
+only safe while variations do not work.</li>
+<li>ROUTETRACE4 (<code>gt_routetrace3_2026-11-27_v2.py</code>, <code>--check</code> clean, not applied)
+adds leg ids. Three separate questions have stalled for want of them.</li>
+<li>The ninth Droid-only ride &mdash; Broze Knoll, Bumblebee Mountain, Iron Mountain, Red Hill, 4f,
+74.38 mi, 9.350 &mdash; is still unexplained. The blueprint forbids theorising without the
+<code>found</code> pre-fill listing.</li>
+<li>REMOVE the diagnostics (ROUTEFIX markers, ROUTESTAGE, ROUTESTAGE2, AIDUMP) before 2.8b closes, or
+carry them forward deliberately with Droid 2 certification.</li>
+</ul>
+
+<p style="margin-top:34px;border-top:2px solid #111;padding-top:9px;font-size:13px">
+<span class="k">STANDING ORDER:</span> MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first
+unless reordered. &mdash; Nothing in the engine was modified to produce this review; every command run
+was read-only.</p>
+</body></html>
