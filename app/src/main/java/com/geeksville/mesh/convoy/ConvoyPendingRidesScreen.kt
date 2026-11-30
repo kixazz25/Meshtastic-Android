@@ -129,7 +129,7 @@ fun ConvoyOrganizerPendingRides(
                         )
                         Box(
                             modifier = Modifier.clip(RoundedCornerShape(3.dp))
-                                .background(Gt.warn.copy(alpha = 0.15f))
+                                .background(Gt.warnFill(0.15f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(

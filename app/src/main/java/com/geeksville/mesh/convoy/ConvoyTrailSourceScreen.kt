@@ -233,7 +233,7 @@ fun ConvoyTrailSourceScreen(onNavigateBack: () -> Unit = {}) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(4.dp),
-                                color = Gt.warn.copy(alpha = 0.1f)
+                                color = Gt.warnFill(0.1f)
                             ) {
                                 Text(
                                     "Trailhead waypoint data available — will import automatically",

@@ -226,7 +226,7 @@ fun ConvoySubscriptionScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    colors = listOf(SkyBlue.copy(alpha = 0.18f), Gt.accent.copy(alpha = 0.18f))
+                                    colors = listOf(SkyBlue.copy(alpha = 0.18f), Gt.accentFill(0.18f))
                                 )
                             )
                             .clickable { onSubscribe() },

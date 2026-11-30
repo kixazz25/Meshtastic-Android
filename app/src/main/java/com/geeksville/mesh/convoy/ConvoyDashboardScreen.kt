@@ -147,7 +147,7 @@ fun ConvoyDashboardScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 // RIDER tab — always visible
                 Box(modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .background(if (activeRole == "RIDER") Gt.good.copy(alpha = 0.22f) else Gt.good.copy(alpha = 0.2f))
+                    .background(if (activeRole == "RIDER") Gt.goodFill(0.22f) else Gt.goodFill(0.2f))
                     .clickable { activeRole = "RIDER" }
                     .padding(horizontal = 10.dp, vertical = 4.dp)) {
                     Text("RIDER", color = if (activeRole == "RIDER") Gt.text else Gt.good,
@@ -157,7 +157,7 @@ fun ConvoyDashboardScreen(
                 // ORGANIZER tab — only visible to organizers
                 if (isOrganizer) {
                     Box(modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(if (activeRole == "ORGANIZER") Gt.accent.copy(alpha = 0.22f) else Gt.accent.copy(alpha = 0.2f))
+                        .background(if (activeRole == "ORGANIZER") Gt.accentFill(0.22f) else Gt.accentFill(0.2f))
                         .clickable { activeRole = "ORGANIZER" }
                         .padding(horizontal = 10.dp, vertical = 4.dp)) {
                         Text("ORGANIZER", color = if (activeRole == "ORGANIZER") Gt.text else Gt.accent,
@@ -175,7 +175,7 @@ fun ConvoyDashboardScreen(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Gt.accent.copy(alpha = 0.22f))
+                    .background(Gt.accentFill(0.22f))
                     .clickable { onNavigateToCreateRide(null) }
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             )
@@ -498,7 +498,7 @@ fun ConvoyDashboardScreen(
                         Text("mi", color = Gt.text, fontSize = 12.sp)
                         if (pubCount > 0) {
                             Box(modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                .background(Gt.accent.copy(alpha = 0.22f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                .background(Gt.accentFill(0.22f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                 Text(pubCount.toString(), color = Gt.text,
                                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -663,7 +663,7 @@ private fun RideDisplayPanel(
                             .size(14.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(
-                                if (isFollowing) Gt.accent.copy(alpha = 0.18f)
+                                if (isFollowing) Gt.accentFill(0.18f)
                                 else Color.Transparent
                             )
                             .then(
@@ -845,7 +845,7 @@ private fun AccordionHeader(
                 fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (showCountInline && count > 0) {
                 Box(modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                    .background(Gt.accent.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    .background(Gt.accentFill(0.22f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                     Text(count.toString(), color = Gt.text,
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
@@ -853,7 +853,7 @@ private fun AccordionHeader(
         }
         if (!showCountInline && count > 0) {
             Box(modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                .background(Gt.accent.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                .background(Gt.accentFill(0.22f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                 Text(count.toString(), color = Gt.text,
                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }

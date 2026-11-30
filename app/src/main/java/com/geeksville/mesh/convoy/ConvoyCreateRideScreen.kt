@@ -240,7 +240,7 @@ fun ConvoyCreateRideScreen(
                         fontFamily = FontFamily.Monospace)
                     Spacer(Modifier.height(4.dp))
                     Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                        .background(Gt.accent.copy(alpha = 0.22f))
+                        .background(Gt.accentFill(0.22f))
                         .clickable { onRideCreated() }
                         .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) {

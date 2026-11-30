@@ -87,6 +87,27 @@ object Gt {
     val bad: Color get() = GtScheme.current.value.panelText
     val button: Color get() = GtScheme.current.value.bg
     val buttonText: Color get() = GtScheme.current.value.text
+
+    /**
+     * FILLROLES-2026-11-26 -- A FILL'S COLOUR NEVER COMES FROM A TEXT ROLE.
+     *
+     * [dim], [accent], [good], [warn] and [bad] all return panelText, so a shape FILLED from one of
+     * them is the text colour, and text on it is the text colour again -- no contrast, by
+     * construction. That is why HELDROLE2-2026-09-29's "RED WINDOW across the screen" draws BLUE.
+     *
+     * These four read the SCHEME'S OWN status colours, which have always been defined and never
+     * read. Each scheme's are already on the correct side of its panel -- satellite's are dark on a
+     * white panel, topo's are light on a blue panel -- so a low-alpha tint of the real colour lands
+     * under the right text colour on BOTH schemes. That is Fred's rule (11-26 11:11: a dark fill
+     * carries white text, a light fill carries blue text) made structural rather than remembered.
+     *
+     * This is the use STD1C-2026-10-24 left room for at :81: the roles read panelText "UNTIL A USE
+     * IS GIVEN ITS OWN COLOUR FOR A REASON". TEXT is unchanged -- only fills.
+     */
+    fun badFill(alpha: Float): Color = GtScheme.current.value.bad.copy(alpha = alpha)
+    fun warnFill(alpha: Float): Color = GtScheme.current.value.warn.copy(alpha = alpha)
+    fun goodFill(alpha: Float): Color = GtScheme.current.value.good.copy(alpha = alpha)
+    fun accentFill(alpha: Float): Color = GtScheme.current.value.accent.copy(alpha = alpha)
 }
 
 /**

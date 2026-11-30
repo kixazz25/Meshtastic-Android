@@ -172,7 +172,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                     val label = roles.firstOrNull { it.first == w }?.second ?: w
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { heldWarn = null },
-                        containerColor = Gt.bad.copy(alpha = 0.22f),
+                        containerColor = Gt.badFill(0.22f),
                         titleContentColor = Gt.text,
                         textContentColor = Gt.text,
                         title = { Text("\u26D4 " + label + " is taken", fontWeight = FontWeight.Black, fontSize = 22.sp) },

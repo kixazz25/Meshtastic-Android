@@ -222,7 +222,7 @@ fun ConvoyRideDetailScreen(
                             letterSpacing = 1.sp)
                         Box(
                             modifier = Modifier.size(14.dp).clip(RoundedCornerShape(3.dp))
-                                .background(if (isFollowing) Gt.accent.copy(alpha = 0.22f) else Gt.panel)
+                                .background(if (isFollowing) Gt.accentFill(0.22f) else Gt.panel)
                                 .clickable { toggleFollow() },
                             contentAlignment = Alignment.Center
                         ) {
@@ -275,7 +275,7 @@ fun ConvoyRideDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // SAVE
                         Box(modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                            .background(Gt.accent.copy(alpha = 0.2f))
+                            .background(Gt.accentFill(0.2f))
                             .clickable {
                                 rideDate    = editDate
                                 arriveTime  = editArrive
@@ -297,7 +297,7 @@ fun ConvoyRideDetailScreen(
                         }
                         // CANCEL RIDE
                         Box(modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                            .background(Gt.bad.copy(alpha = 0.15f))
+                            .background(Gt.badFill(0.15f))
                             .clickable { rideStatus = "cancelled"; showChangeForm = false }
                             .padding(horizontal = 10.dp, vertical = 6.dp)) {
                             Text("CANCEL RIDE", color = Gt.bad,
@@ -340,9 +340,9 @@ fun ConvoyRideDetailScreen(
                                 .then(Modifier.clip(RoundedCornerShape(18.dp))),
                                 contentAlignment = Alignment.Center) {
                                 Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(Gt.accent.copy(alpha = 0.1f)))
+                                    .background(Gt.accentFill(0.1f)))
                                 Box(modifier = Modifier.size(12.dp).clip(RoundedCornerShape(6.dp))
-                                    .background(Gt.accent.copy(alpha = 0.22f)))
+                                    .background(Gt.accentFill(0.22f)))
                             }
                             Text("COMING SOON", color = Gt.accent, fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,

@@ -137,7 +137,7 @@ fun ConvoyPinMileageHud(
     onCeilingChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val red = Gt.bad.copy(alpha = 0.75f)
+    val red = Gt.badFill(0.75f)
 
     // ⭐ BLINK ONLY WHEN IT IS EXCEEDED. A readout that always blinks is
     // wallpaper within a minute; one that starts blinking is an event. Driven

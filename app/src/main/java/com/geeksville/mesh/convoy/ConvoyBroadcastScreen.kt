@@ -56,7 +56,7 @@ fun ConvoyBroadcastScreen(
 
             if (broadcastSent) {
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(Gt.accent.copy(alpha = 0.15f))
+                    .background(Gt.accentFill(0.15f))
                     .padding(16.dp), contentAlignment = Alignment.Center) {
                     Text(text = "✅ BROADCAST SENT", color = Gt.accent,
                         fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -65,7 +65,7 @@ fun ConvoyBroadcastScreen(
                     color = Gt.text, fontSize = 12.sp)
             } else {
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(Gt.warn.copy(alpha = 0.15f))
+                    .background(Gt.warnFill(0.15f))
                     .clickable {
                         broadcastSent = true
                         android.widget.Toast.makeText(context, "Broadcast queued — Phase C", android.widget.Toast.LENGTH_SHORT).show()

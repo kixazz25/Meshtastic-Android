@@ -254,7 +254,7 @@ fun ConvoyCreateEventScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onBack() },
                             shape    = RoundedCornerShape(10.dp),
-                            color    = Gt.accent.copy(alpha = 0.18f)
+                            color    = Gt.accentFill(0.18f)
                         ) {
                             Text("PROCEED \u2192", color = Gt.text, fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,

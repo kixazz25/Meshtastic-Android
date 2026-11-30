@@ -119,7 +119,7 @@ fun ConvoyMyRidesScreen(
                             modifier = Modifier.padding(top = 2.dp).clickable(onClick = {})
                         ) {
                             Box(modifier = Modifier.size(14.dp).clip(RoundedCornerShape(3.dp))
-                                .background(if (isFollowing) Gt.accent.copy(alpha = 0.22f) else Gt.panel)
+                                .background(if (isFollowing) Gt.accentFill(0.22f) else Gt.panel)
                                 .clickable { isFollowing = !isFollowing })
                             Text(text = if (isFollowing) "Following organizer" else "Follow organizer",
                                 color = if (isFollowing) Gt.accent else Gt.text,

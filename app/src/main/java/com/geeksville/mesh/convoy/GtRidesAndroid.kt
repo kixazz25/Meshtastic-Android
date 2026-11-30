@@ -75,6 +75,16 @@ internal object GtRidesAndroid {
 
     /** STEP14: java.io.File calls exactly as 2.7e made them, for one Context. */
     class Files(private val context: Context) : RideFiles {
+        // RIDEENVREADY-2026-11-26: the env is installed HERE, at the point of contact.
+        // ConvoyRideStore.kt:31 states the design -- "set once, in GtRidesAndroid's initialiser, which
+        // every ride wrapper touches first" -- and three wrappers carry init { GtRidesAndroid.ready() }.
+        // But AndroidRideBridges.kt:30/:42, AndroidRadioScreens.kt:21 and ConvoyFileReceiver.kt:141
+        // construct this NESTED class directly, which does not run the object's initialiser. So My Rides,
+        // Configure radio for rides and Create a ride threw "lateinit property env has not been
+        // initialized" whenever they were the first ride screen after a cold start, and worked whenever
+        // something had touched a wrapper first. ready() (below) was written for exactly this; nothing
+        // called it from those four paths. Every Files construction now covers itself.
+        init { ready() }
         private val st = com.geeksville.mesh.grouptrack.GtStorageAndroid.of(context)   // SWITCH17G2A-2026-11-12: the one storage socket
         override fun ridesDir(): String = st.dir("rides").toString()
         override fun stagingDir(): String = (st.filesDir() / "gpx_staging").toString()

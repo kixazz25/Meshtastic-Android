@@ -2142,8 +2142,11 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 "same download queue as Save maps") },
                             onBuildFromRecipe = { _ -> notBuilt("Build from recipe",
                                 "the recipe builder is in RouteModule, app-side, 2,674 lines") },
-                            // HELP needs GtHelp's link table, as in the three menu panels.
-                            help = {},
+                            // HELPSTUBS-2026-11-26: the table is positioned and the viewer works
+                            // (CHROMEFIX-2026-11-26 put IosDocView at the top of the z-stack). The panel
+                            // calls help("detail." + singular) at ArtifactDetailPanel.kt:161, so the id
+                            // is PASSED THROUGH -- detail.route / .track / .trail / .waypoint.
+                            help = { id -> iosHelp(id) },
                             // FITONE-2026-11-19: the panel hands FIT back as (type, id) and plain
                             // CLOSE as (null, null) -- ArtifactDetailPanel.kt:136 and :302. Both
                             // close the panel; only FIT fits. Ignoring the arguments, as this did,
@@ -2303,7 +2306,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         // FUNCTIONAL: straight into the profile panel that menu.account opens.
                         onProfile = { settingsOpen.value = false; profileOpen.value = true },
                         onClose = { settingsOpen.value = false },
-                        help = {},
+                        // HELPSTUBS-2026-11-26: id from this panel's own header -- "IOSSETTINGS-2026-11-19
+                        // (Fred 11-19 11:52 'three items to be wired on menu'): A.MENU > menu.settings".
+                        help = { iosHelp("menu.settings") },
                     )
                 }
                 if (helpOpen.value) {
@@ -2316,7 +2321,10 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 }
                 // IOSHELP-2026-11-19: extracted so the cinterop opt-in stays on ONE small function
                 // rather than the whole screen -- the shape GtVecMap.ios.kt uses (@OptIn per function).
-                if (docView.value.isNotEmpty()) IosDocView(docView.value) { docView.value = "" }
+                // CHROMEFIX-2026-11-26: THE RENDER MOVED TO THE END OF THIS SIBLING LIST. Drawn here it
+                // was painted over by every panel composed later -- the ride form (:2667), My rides,
+                // Radio config and Config review -- so HELP fired, set docView, and the viewer opened
+                // UNDERNEATH the panel. Nothing about HELP's wiring was ever wrong.
                 // IOSGRP-2026-11-19: GroupModeActivatePopup (GroupMode.kt:51-60) word for word.
                 // The colours are named rather than left to Material's defaults -- on Android
                 // GtTheme makes colorScheme.surface equal Gt.panel so the default was right BY
@@ -2353,7 +2361,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         },
                         onOpenDetail = { ty, id -> activeListType.value = ""; detailType.value = ty; detailId.value = id },
                         mapKey = GtMapState.rideKey(),
-                        help = {},
+                        // HELPSTUBS-2026-11-26: the panel calls help("filter.select") at
+                        // ArtifactListPanel.kt:111, so the id is PASSED THROUGH.
+                        help = { id -> iosHelp(id) },
                     )
                 }
                 if (notesRouteId.value.isNotEmpty()) {
@@ -2467,6 +2477,14 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onOpenGrpAwareness = {
                             com.geeksville.mesh.grouptrack.GtOpenModule.req.value = "grp"
                         },
+                        // CHECKINHELP2-2026-11-26: this was OMITTED, and GtCheckInSheet.kt:118
+                        // defaults it to {} -- so help() at :191 drew nothing and CHECK IN had no
+                        // HELP and no ISSUE. CODE RULE 1's own warning: an optional defers the "is
+                        // every caller wiring this correctly?" check to silent field discovery.
+                        // The id is the screen's own ("The manual page is 'record.checkin'").
+                        // iosHelp draws HELP *and* ISSUE, as Android's control does -- ISSUE-2026-10-24,
+                        // "wherever HELP is, ISSUE is".
+                        help = { iosHelp("record.checkin") },
                     )
                 }
                 if (trailClearAsk.value) AlertDialog(
@@ -2665,12 +2683,27 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     }
                 }
                 rideFormFor.value?.let { formFor ->
-                    GtIosRideForm(
+                    // MYRIDESCOLLAPSE-2026-11-26: the SHARED ConvoyRideCreateScreen. GtIosRideForm.kt
+                    // (420 ln) is retired. The iPad GAINS the trailhead lookup with it --
+                    // ConvoyRideCreateScreen:205 calls spatialRead()?.trailheadsNear(...) through the
+                    // shared spatial service, which GtIosRideForm never did (its :66 said so).
+                    // Step 1's full search (area / track / route / waypoint) is unchanged: it is
+                    // GtRideStart, already shared, already wired at :1508.
+                    val formEnvReady = remember {
+                        runCatching { com.grouptrack.shared.platform.installIosRideEnv() }.isSuccess
+                    }
+                    if (!formEnvReady) {
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            onMessage("rides.ride", "Create a ride needs the ride store, which did not open")
+                            rideFormFor.value = null
+                        }
+                    } else
+                    com.geeksville.mesh.convoy.ConvoyRideCreateScreen(
+                        b = iosRideCreateBridge(onMessage = onMessage),
                         initialRouteId = null,
                         editRideId = formFor.ifBlank { null },
                         onRideCreated = { rideFormFor.value = null },
                         onBack = { rideFormFor.value = null },
-                        onMessage = onMessage,
                     )
                 }
                 // AIFLOW-2026-11-23: ADD ROUTE row 2 -- the SHARED panels, the same code the Droid
@@ -3037,11 +3070,11 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 cmpPrevLayers.value = emptyList()
                                 cmpRows.value = emptyList()
                                 onMessage("route", gone.toString() + " route(s) deleted. Start over to build more.")
-                            }) { Text("Delete") }
+                            }) { Text("Delete", color = Gt.bad) }        // IOSDLGCOLOR-2026-11-30: Android names it (RouteModule.kt:1715)
                         },
                         dismissButton = {
                             androidx.compose.material3.TextButton(onClick = { cmpDeleteAsk.value = false }) {
-                                Text("Cancel")
+                                Text("Cancel", color = Gt.text)   // IOSDLGCOLOR-2026-11-30: the role the title and body already use
                             }
                         },
                         containerColor = Gt.panel,
@@ -3294,13 +3327,29 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     )
                 }
                 if (myRidesOpen.value) {
-                    // IOSMYRIDES-2026-11-22: the screen's ONE GtIosCommConfig (:965) is passed in, so
-                    // the apply path and the check-in path cannot diverge.
-                    GtIosMyRides(
-                        config = commConfig,
-                        onEdit = { id -> myRidesOpen.value = false; rideFormFor.value = id },
+                    // MYRIDESCOLLAPSE-2026-11-26: the SHARED RidesScreen, the same code the Droid
+                    // draws. GtIosMyRides.kt (356 ln) is retired -- it was a private copy of this
+                    // screen, so a change to one never reached the other.
+                    // ⚠ APPLY TO RADIO is not here, and is not missing: the private copy drew a
+                    //   fourth button that neither this screen nor any Android build has
+                    //   (LaunchModules:139's row text is the stale part). Apply lives in check-in and
+                    //   in RADIO SETUP -> Configure radio for rides, on BOTH platforms. It could not
+                    //   be carried anyway -- GtRadioApply.write is suspend (:110) and this screen has
+                    //   no coroutine scope.
+                    // The env guard is GtIosPanels:3324's, for the same reason: RidesScreen:134 loads
+                    // at COMPOSITION, and an uncaught throw on Native aborts the process.
+                    val ridesEnvReady = remember {
+                        runCatching { com.grouptrack.shared.platform.installIosRideEnv() }.isSuccess
+                    }
+                    if (!ridesEnvReady) {
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            onMessage("rides.mine", "My rides needs the ride store, which did not open")
+                            myRidesOpen.value = false
+                        }
+                    } else
+                    com.geeksville.mesh.convoy.RidesScreen(
+                        b = iosRidesBridge(onMessage = onMessage),
                         onClose = { myRidesOpen.value = false },
-                        onMessage = onMessage,
                     )
                 }
                 if (ridePickOpen.value) {
@@ -3416,9 +3465,19 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onCancel = { profileOpen.value = false },
                         load = { IosProfile.store.load() },
                         save = { p: GtRiderProfile -> IosProfile.store.save(p) },
-                        help = {},
+                        // HELPSTUBS-2026-11-26: this seam has NO default (GtRiderProfilePanel.kt:84), so
+                        // the {} here was a deliberate stub, not an omission -- its own comment said
+                        // "HELP is the stub" until the link table arrived. It has arrived.
+                        // id menu.account, as the onProfile row above says: "straight into the profile
+                        // panel that menu.account opens".
+                        help = { iosHelp("menu.account") },
                     )
                 }
+                // CHROMEFIX-2026-11-26: THE DOCUMENT VIEWER, LAST, so it is the top of the z-stack and
+                // HELP works on every screen rather than only the early-drawn ones. Moved from :2319.
+                // ⚠ KEEP IT LAST. Anything composed after it paints over it and HELP goes dead again
+                //   on that screen only, which is exactly how this was missed for a week.
+                if (docView.value.isNotEmpty()) IosDocView(docView.value) { docView.value = "" }
             }
         }
     }

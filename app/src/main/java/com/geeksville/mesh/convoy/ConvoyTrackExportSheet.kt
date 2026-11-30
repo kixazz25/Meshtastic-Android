@@ -312,7 +312,7 @@ private fun TrackRow(
         Surface(
             modifier = Modifier.size(8.dp),
             shape = RoundedCornerShape(4.dp),
-            color = if (isInProgress) Gt.warn.copy(alpha = 0.18f) else Gt.good.copy(alpha = 0.18f)
+            color = if (isInProgress) Gt.warnFill(0.18f) else Gt.goodFill(0.18f)
         ) {}
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {

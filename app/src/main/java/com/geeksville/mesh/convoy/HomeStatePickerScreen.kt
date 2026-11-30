@@ -273,7 +273,7 @@ fun HomeStatePickerScreen(
         if (killedArea != null && (phase == "detecting" || phase == "confirm" || phase == "list")) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                color = Gt.warn.copy(alpha = 0.18f), shape = RoundedCornerShape(6.dp)
+                color = Gt.warnFill(0.18f), shape = RoundedCornerShape(6.dp)
             ) {
                 Text(
                     "The $killedArea state import did not finish and was removed. Select a state and process again.",
