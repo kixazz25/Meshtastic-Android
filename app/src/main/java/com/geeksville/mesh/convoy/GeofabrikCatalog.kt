@@ -2,7 +2,6 @@
 package com.geeksville.mesh.convoy
 
 import android.content.Context
-import org.json.JSONObject
 import com.grouptrack.shared.log.gtLogger
 import com.geeksville.mesh.grouptrack.GtAssetsAndroid
 
@@ -36,172 +35,60 @@ private const val ASSET_FILE = "geofabrik_states.json"
 // BODIES-2026-11-19: the GeofabrikState data class moved to grouptrack-shared commonMain,
 // same package, so every reference here and elsewhere is unchanged. Only load() is platform-bound.
 
-object GeofabrikCatalog {
+// GEOCATSHARE-2026-11-30: the object and its pure members moved to grouptrack-shared commonMain (GeofabrikStates.kt), same
+// package. What stays here is what needs Android: the asset read and the location lookup, as extensions on
+// the same object, so GeofabrikCatalog.load(context) / .detectHomeState(context) resolve unchanged.
 
-    private var cached: List<GeofabrikState>? = null
-
-    /**
-     * Load states from the shipped JSON asset. Cached after first load.
-     * Returns an empty list on parse failure (logged, never crashes).
-     */
-    fun load(context: Context): List<GeofabrikState> {
-        cached?.let { return it }
-        return try {
-            val json = GtAssetsAndroid.text(context, ASSET_FILE)
-            val root = JSONObject(json)
-            val arr = root.getJSONArray("states")
-            val result = mutableListOf<GeofabrikState>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val bbox = obj.getJSONArray("bbox")
-                result.add(
-                    GeofabrikState(
-                        name = obj.getString("name"),
-                        slug = obj.getString("slug"),
-                        bboxWest = bbox.getDouble(0),
-                        bboxSouth = bbox.getDouble(1),
-                        bboxEast = bbox.getDouble(2),
-                        bboxNorth = bbox.getDouble(3),
-                        gpkgUrl = obj.getString("gpkg_url"),
-                        pbfUrl = obj.getString("pbf_url"),  // PBFURL-2026-08-30
-                        landCode = obj.optString("land_code", ""),   // FETCHFIRST-2026-11-02: "" = no PAD-US file for this row
-                        landUrl = obj.optString("land_url", ""),
-                        description = obj.optString("description", null),
-                        parentState = obj.optString("parent_state", null),
-                    )
-                )
-            }
-            log.i { "Loaded ${result.size} states from $ASSET_FILE" }
-            cached = result
-            result
-        } catch (e: Exception) {
-            log.e(e) { "Failed to load $ASSET_FILE" }
-            emptyList()
-        }
-    }
-
-    /**
-     * Find the state whose bbox contains the given GPS point.
-     * For California sub-regions, returns the specific sub-region
-     * (California North or California South), not the parent.
-     * Returns null if no state matches (e.g. outside the US).
-     */
-    fun findByLocation(states: List<GeofabrikState>, lat: Double, lon: Double): GeofabrikState? {
-        // Prefer sub-regions (California North/South) over parent entries
-        // by checking all and returning the smallest bbox match
-        val matches = states.filter { it.containsPoint(lat, lon) }
-        return when {
-            matches.isEmpty() -> null
-            matches.size == 1 -> matches.first()
-            else -> {
-                // Multiple matches (e.g. overlapping bboxes at state borders)
-                // Prefer sub-region (has parentState) over parent
-                matches.firstOrNull { it.parentState != null }
-                    ?: matches.first()
-            }
-        }
-    }
-
-    /**
-     * Find all states whose bbox intersects the given area.
-     * Used for the "Import Trails by Area" flow with drawn bbox.
-     */
-    fun findByBbox(
-        states: List<GeofabrikState>,
-        south: Double, west: Double, north: Double, east: Double
-    ): List<GeofabrikState> =
-        states.filter { it.intersectsBbox(south, west, north, east) }
-
-    /**
-     * For the state picker UI: group California sub-regions under
-     * "California" for display, but return both when selected.
-     * All other states return as-is.
-     */
-    fun displayList(states: List<GeofabrikState>): List<StatePickerItem> {
-        val result = mutableListOf<StatePickerItem>()
-        val caSubs = states.filter { it.parentState == "California" }
-        val others = states.filter { it.parentState == null }
-
-        for (s in others) {
-            if (s.slug == "california") continue // skip if somehow present
-            result.add(StatePickerItem(s.displayName, listOf(s)))
-        }
-
-        if (caSubs.isNotEmpty()) {
-            // Insert California in alphabetical position
-            val caItem = StatePickerItem("California", caSubs)
-            val idx = result.indexOfFirst { it.displayName > "California" }
-            if (idx >= 0) result.add(idx, caItem) else result.add(caItem)
-        }
-
-        return result.sortedBy { it.displayName }
-    }
-
-
-    /**
-     * Detect the user's home state from the device's last known GPS position.
-     * Uses LocationManager: GPS_PROVIDER → NETWORK_PROVIDER fallback.
-     * Returns null if no fix is available or the location is outside the US.
-     *
-     * Caller must hold ACCESS_FINE_LOCATION or ACCESS_COARSE_LOCATION
-     * (the authority gate grants this before this is ever called).
-     */
-    @Suppress("MissingPermission")
-    fun detectHomeState(context: Context): GeofabrikState? {
-        val states = load(context)
-        if (states.isEmpty()) return null
-
-        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE)
-                as? android.location.LocationManager ?: return null
-
-        val loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
-            ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
-
-        if (loc == null || (loc.latitude == 0.0 && loc.longitude == 0.0)) {
-            log.w { "detectHomeState: no usable location (loc=${loc != null})" }
-            return null
-        }
-
-        // Use Geocoder for accurate state detection (bbox overlaps at borders)
-        try {
-            val geocoder = android.location.Geocoder(context)
-            @Suppress("DEPRECATION")
-            val addresses = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)
-            val adminArea = addresses?.firstOrNull()?.adminArea
-            if (adminArea != null) {
-                val match = states.firstOrNull { it.name.equals(adminArea, ignoreCase = true) }
-                    ?: states.firstOrNull { it.parentState?.equals(adminArea, ignoreCase = true) == true }
-                if (match != null) {
-                    log.i { "detectHomeState: geocoder → $adminArea → ${match.name}" }
-                    return match
-                }
-                log.w { "detectHomeState: geocoder returned '$adminArea' but no state match" }
-            }
-        } catch (e: Exception) {
-            log.w(e) { "detectHomeState: geocoder failed, falling back to bbox" }
-        }
-
-        // Fallback to bbox matching
-        val result = findByLocation(states, loc.latitude, loc.longitude)
-        log.i { ("detectHomeState: bbox fallback lat=%.4f lon=%.4f → %s".format(
-            loc.latitude, loc.longitude, result?.name ?: "outside US")) }
-        return result
-    }
-
-    /** Clear the cache (e.g. after a live refresh). */
-    fun invalidate() { cached = null }
-}
+/** Load states from the shipped JSON asset (GtAssetsAndroid). Cached by the shared load. */
+fun GeofabrikCatalog.load(context: Context): List<GeofabrikState> = load { GtAssetsAndroid.text(context, ASSET_FILE) }
 
 /**
- * One row in the state picker. For most states, entries has one item.
- * For California, it has two (North + South) — both get processed.
+ * Detect the user's home state from the device's last known GPS position.
+ * Uses LocationManager: GPS_PROVIDER → NETWORK_PROVIDER fallback.
+ * Returns null if no fix is available or the location is outside the US.
+ *
+ * Caller must hold ACCESS_FINE_LOCATION or ACCESS_COARSE_LOCATION
+ * (the authority gate grants this before this is ever called).
  */
-data class StatePickerItem(
-    val displayName: String,
-    val entries: List<GeofabrikState>,
-) {
-    /** Total estimated bbox area across all entries. */
-    val description: String?
-        get() = entries.firstOrNull()?.description
-                ?: if (entries.size > 1) "${entries.size} regions" else null
+@Suppress("MissingPermission")
+fun GeofabrikCatalog.detectHomeState(context: Context): GeofabrikState? {
+    val states = load(context)
+    if (states.isEmpty()) return null
+
+    val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE)
+            as? android.location.LocationManager ?: return null
+
+    val loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+        ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+
+    if (loc == null || (loc.latitude == 0.0 && loc.longitude == 0.0)) {
+        log.w { "detectHomeState: no usable location (loc=${loc != null})" }
+        return null
+    }
+
+    // Use Geocoder for accurate state detection (bbox overlaps at borders)
+    try {
+        val geocoder = android.location.Geocoder(context)
+        @Suppress("DEPRECATION")
+        val addresses = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)
+        val adminArea = addresses?.firstOrNull()?.adminArea
+        if (adminArea != null) {
+            val match = states.firstOrNull { it.name.equals(adminArea, ignoreCase = true) }
+                ?: states.firstOrNull { it.parentState?.equals(adminArea, ignoreCase = true) == true }
+            if (match != null) {
+                log.i { "detectHomeState: geocoder → $adminArea → ${match.name}" }
+                return match
+            }
+            log.w { "detectHomeState: geocoder returned '$adminArea' but no state match" }
+        }
+    } catch (e: Exception) {
+        log.w(e) { "detectHomeState: geocoder failed, falling back to bbox" }
+    }
+
+    // Fallback to bbox matching
+    val result = findByLocation(states, loc.latitude, loc.longitude)
+    log.i { ("detectHomeState: bbox fallback lat=%.4f lon=%.4f → %s".format(
+        loc.latitude, loc.longitude, result?.name ?: "outside US")) }
+    return result
 }
+

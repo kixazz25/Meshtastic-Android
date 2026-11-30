@@ -50,3 +50,103 @@ fun parseGeofabrikStates(json: String): List<GeofabrikState> = try {
     gtLogger("GeofabrikStates").e(e) { "GEOSTATES-2026-11-19: catalogue parse failed -- no states" }
     emptyList()
 }
+
+// GEOCATSHARE-2026-11-30: GeofabrikCatalog moved here from app/ -- same package, so every call site is unchanged.
+// Android keeps load(context) and detectHomeState(context) as extensions on this object (GeofabrikCatalog.kt):
+// the asset read and LocationManager/Geocoder are the platform's. The parse is parseGeofabrikStates above.
+private const val GEOCAT_ASSET = "geofabrik_states.json"
+private val geocatLog = gtLogger("GeofabrikCatalog")
+
+object GeofabrikCatalog {
+
+    private var cached: List<GeofabrikState>? = null
+
+    /** Load states from the shipped JSON asset, read by the platform. Cached after the first good load;
+     *  an empty list on a failed read or parse (logged, never crashes) and nothing cached -- as before. */
+    fun load(readAsset: () -> String): List<GeofabrikState> {
+        cached?.let { return it }
+        val text = try { readAsset() } catch (e: Throwable) {
+            geocatLog.e(e) { "Failed to load $GEOCAT_ASSET" }; return emptyList()
+        }
+        val result = parseGeofabrikStates(text)
+        if (result.isEmpty()) return result
+        geocatLog.i { "Loaded ${result.size} states from $GEOCAT_ASSET" }
+        cached = result
+        return result
+    }
+
+    /**
+     * Find the state whose bbox contains the given GPS point.
+     * For California sub-regions, returns the specific sub-region
+     * (California North or California South), not the parent.
+     * Returns null if no state matches (e.g. outside the US).
+     */
+    fun findByLocation(states: List<GeofabrikState>, lat: Double, lon: Double): GeofabrikState? {
+        // Prefer sub-regions (California North/South) over parent entries
+        // by checking all and returning the smallest bbox match
+        val matches = states.filter { it.containsPoint(lat, lon) }
+        return when {
+            matches.isEmpty() -> null
+            matches.size == 1 -> matches.first()
+            else -> {
+                // Multiple matches (e.g. overlapping bboxes at state borders)
+                // Prefer sub-region (has parentState) over parent
+                matches.firstOrNull { it.parentState != null }
+                    ?: matches.first()
+            }
+        }
+    }
+
+    /**
+     * Find all states whose bbox intersects the given area.
+     * Used for the "Import Trails by Area" flow with drawn bbox.
+     */
+    fun findByBbox(
+        states: List<GeofabrikState>,
+        south: Double, west: Double, north: Double, east: Double
+    ): List<GeofabrikState> =
+        states.filter { it.intersectsBbox(south, west, north, east) }
+
+    /**
+     * For the state picker UI: group California sub-regions under
+     * "California" for display, but return both when selected.
+     * All other states return as-is.
+     */
+    fun displayList(states: List<GeofabrikState>): List<StatePickerItem> {
+        val result = mutableListOf<StatePickerItem>()
+        val caSubs = states.filter { it.parentState == "California" }
+        val others = states.filter { it.parentState == null }
+
+        for (s in others) {
+            if (s.slug == "california") continue // skip if somehow present
+            result.add(StatePickerItem(s.displayName, listOf(s)))
+        }
+
+        if (caSubs.isNotEmpty()) {
+            // Insert California in alphabetical position
+            val caItem = StatePickerItem("California", caSubs)
+            val idx = result.indexOfFirst { it.displayName > "California" }
+            if (idx >= 0) result.add(idx, caItem) else result.add(caItem)
+        }
+
+        return result.sortedBy { it.displayName }
+    }
+
+
+    /** Clear the cache (e.g. after a live refresh). */
+    fun invalidate() { cached = null }
+}
+
+/**
+ * One row in the state picker. For most states, entries has one item.
+ * For California, it has two (North + South) — both get processed.
+ */
+data class StatePickerItem(
+    val displayName: String,
+    val entries: List<GeofabrikState>,
+) {
+    /** Total estimated bbox area across all entries. */
+    val description: String?
+        get() = entries.firstOrNull()?.description
+                ?: if (entries.size > 1) "${entries.size} regions" else null
+}

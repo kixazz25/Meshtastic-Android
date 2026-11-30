@@ -1,3 +1,4 @@
+// CLASSSHARE-2026-11-30: moved byte for byte from app/src/main/java/com/geeksville/mesh/convoy/TrailClassifier.kt (same package).
 package com.geeksville.mesh.convoy
 
 /**

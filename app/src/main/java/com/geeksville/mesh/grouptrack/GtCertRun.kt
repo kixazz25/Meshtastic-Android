@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.geeksville.mesh.convoy.ImportConverter
 import com.geeksville.mesh.convoy.LandAreas
+import com.geeksville.mesh.convoy.createTables   // LANDSHARE-2026-11-30
 import com.geeksville.mesh.convoy.GroupTrackStorage
 import com.geeksville.mesh.convoy.SpatialDbManager
 import com.grouptrack.shared.cert.GtCert

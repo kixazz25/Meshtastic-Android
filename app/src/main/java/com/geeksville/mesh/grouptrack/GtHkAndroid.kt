@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import com.geeksville.mesh.convoy.ConvoyTrackOps
 import com.geeksville.mesh.convoy.HomeStateImportController
 import com.geeksville.mesh.convoy.OwnershipReclass
+import com.geeksville.mesh.convoy.ownershipFile   // OWNSHARE-2026-11-30
 import com.geeksville.mesh.convoy.SpatialDbManager
 import com.geeksville.mesh.convoy.TrailClassifier
 import com.geeksville.mesh.convoy.TrailFilterState

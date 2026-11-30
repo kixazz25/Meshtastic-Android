@@ -11,10 +11,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import com.grouptrack.shared.log.gtLogger
+import okio.Path.Companion.toOkioPath   // FILEHTTPROUTE-2026-11-30
 
 /**
  * HomeStateImportController — orchestrates the full home state import.
@@ -1093,12 +1091,12 @@ object HomeStateImportController {
     }
 
     /** STOPNOW-2026-11-02: each downloading row's open connection (rows are compared by identity -- JSONObject has no equals). */
-    private val liveConns = java.util.concurrent.ConcurrentHashMap<JSONObject, HttpURLConnection>()
+    private val liveConns = java.util.concurrent.ConcurrentHashMap<JSONObject, com.grouptrack.shared.imports.GtAbort>()   // FILEHTTPROUTE-2026-11-30: the transfer's abort
 
     /** STOPNOW-2026-11-02: close [row]'s connection -- a read waiting on a slow or dead network ends at once. */
     fun abortDownload(row: JSONObject) {
-        val c = liveConns.remove(row) ?: return
-        try { c.disconnect() } catch (_: Exception) { }
+        val a = liveConns.remove(row) ?: return   // FILEHTTPROUTE-2026-11-30
+        try { a.abort() } catch (_: Exception) { }
     }
 
     /** DATAQUEUE-2026-11-02: the file passes the check its kind gets when it is downloaded. */
@@ -1190,61 +1188,38 @@ object HomeStateImportController {
         return downloadFile(urlStr, dest, activeSrc, attempt + 1, depth)
     }
 
+    // FILEHTTPROUTE-2026-11-30: the transfer is the shared GtHttpFile primitive -- Android's actual is
+    // GtHttpFileAndroid, a mechanical lift of the body that stood here (.tmp then rename, 64 KB reads,
+    // 301/302 reported not followed, the abort handed over at open). Policy stays HERE, as the primitive's
+    // header requires: redirect depth, retry (downloadFile), the "n MB of m MB" wording, the stop flag.
+    // User-Agent is the import stack's own value (GtHttp / IosHttp send the same).
     private fun downloadOnce(
         urlStr: String, dest: File, activeSrc: JSONObject?, depth: Int,
     ): Boolean {
-        return try {
-            dest.parentFile?.mkdirs()
-            val conn = URL(urlStr).openConnection() as HttpURLConnection
-            if (activeSrc != null) liveConns[activeSrc] = conn   // STOPNOW-2026-11-02: so STOP can close it
-            conn.connectTimeout = 30_000
-            conn.readTimeout = 60_000
-            conn.connect()
-            conn.instanceFollowRedirects = true
-            if (conn.responseCode == 302 || conn.responseCode == 301) {
-                val redirect = conn.getHeaderField("Location")
-                conn.disconnect()
-                // ⚠ Depth carried through so a redirect LOOP terminates.
-                if (redirect != null)
-                    return downloadFile(redirect, dest, activeSrc, 1, depth + 1)
-                return false
-            }
-            if (conn.responseCode != 200) {
-                log.e { "Download HTTP ${conn.responseCode} for $urlStr" }
-                conn.disconnect()
-                return false
-            }
-            val totalBytes = conn.contentLength.toLong()
-            var downloaded = 0L
-            val tmp = File(dest.parent, dest.name + ".tmp")
-            FileOutputStream(tmp).use { out ->
-                conn.inputStream.use { inp ->
-                    val buf = ByteArray(1 shl 16)
-                    var n: Int
-                    while (inp.read(buf).also { n = it } > 0) {
-                        if (activeSrc != null && activeSrc.optBoolean("_stop")) throw java.io.InterruptedIOException("stopped by the rider")   // DATAQUEUE-2026-11-02
-                        out.write(buf, 0, n)
-                        downloaded += n
-                        if (activeSrc != null && totalBytes > 0) {
-                            val dlMB = downloaded / 1_048_576
-                            val totMB = totalBytes / 1_048_576
-                            val detail = "$dlMB MB of $totMB MB"
-                            activeSrc.put("step_detail", detail)
-                            downloadDetailFlow.value = detail
-                        }
-                    }
+        val r = com.geeksville.mesh.grouptrack.GtHttpFileAndroid.getToFile(
+            url = urlStr,
+            dest = dest.toOkioPath(),
+            userAgent = "GroupTrack/2.5",
+            connectTimeoutMs = 30_000,
+            readTimeoutMs = 60_000,
+            onOpen = { a -> if (activeSrc != null) liveConns[activeSrc] = a },   // STOPNOW-2026-11-02: so STOP can end it
+            isStopped = { activeSrc != null && activeSrc.optBoolean("_stop") },   // DATAQUEUE-2026-11-02
+            onProgress = { got, expected ->
+                if (activeSrc != null && expected > 0) {
+                    val detail = "${got / 1_048_576} MB of ${expected / 1_048_576} MB"
+                    activeSrc.put("step_detail", detail)
+                    downloadDetailFlow.value = detail
                 }
-            }
-            conn.disconnect()
-            if (activeSrc != null) liveConns.remove(activeSrc)   // STOPNOW-2026-11-02
-            tmp.renameTo(dest)
-            true
-        } catch (e: Exception) {
-            if (activeSrc != null) liveConns.remove(activeSrc)   // STOPNOW-2026-11-02
-            if (activeSrc != null && activeSrc.optBoolean("_stop")) { log.i { "Download stopped by the rider: $urlStr" }; return false }
-            log.e(e) { "Download failed: $urlStr" }
-            false
+            },
+        )
+        if (activeSrc != null) liveConns.remove(activeSrc)   // STOPNOW-2026-11-02
+        if (r.stopped) return false
+        if (r.code == 301 || r.code == 302) {
+            val loc = r.location
+            // Depth carried through so a redirect LOOP terminates.
+            return if (loc != null) downloadFile(loc, dest, activeSrc, 1, depth + 1) else false
         }
+        return r.code == 200 && r.failure == null
     }
 
     // DEADWORK-2026-11-30: awaitWorker and workerDetail removed -- NEVER CALLED. The extract and

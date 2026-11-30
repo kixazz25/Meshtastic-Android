@@ -30,10 +30,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.geeksville.mesh.convoy.DownloadQueueManager
 import com.geeksville.mesh.convoy.GeofabrikCatalog
+import com.geeksville.mesh.convoy.load   // GEOCATSHARE-2026-11-30: the Android extension load(context)
 import com.geeksville.mesh.convoy.GeofabrikState
 import com.geeksville.mesh.convoy.HomeStateImportController
 import com.geeksville.mesh.convoy.LandAreas
+import com.geeksville.mesh.convoy.ensure   // LANDSHARE-2026-11-30
+import com.geeksville.mesh.convoy.fetchState   // LANDSHARE-2026-11-30
 import com.geeksville.mesh.convoy.OwnershipReclass
+import com.geeksville.mesh.convoy.run   // OWNSHARE-2026-11-30
 import com.geeksville.mesh.convoy.QueueStatus
 import com.geeksville.mesh.convoy.SpatialDbManager
 import com.geeksville.mesh.convoy.StateData
