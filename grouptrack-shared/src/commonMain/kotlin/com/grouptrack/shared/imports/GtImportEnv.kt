@@ -90,6 +90,71 @@ interface GtHttpBytes {
  */
 class GtBytesResponse(val code: Int, val bytes: ByteArray?, val retryAfterSec: Long?, val failure: String?)
 
+/**
+ * FILEHTTP-2026-11-30: the THIRD HTTP service -- a file STREAMED to disk, with byte progress and cancel.
+ *
+ * ⛔ WHY A THIRD ONE. Neither existing service can carry a state import. GtHttp.get returns TEXT.
+ * GtHttpBytes.getBytes returns the whole body as a ByteArray, and its own header says what it is
+ * for -- "the BINARY GET map tiles need (PBF, PNG)". Tiles are small. The state import pulls
+ * 167 MB and 332 MB files (HomeStateImportController:724); a 332 MB ByteArray on a 256 MB heap is
+ * the same failure measured on Droid 1 this morning at 116 MB.
+ * ⭐ A SECOND SERVICE RATHER THAN A MEMBER (Fred 11-21: "build a second service for that use case
+ * rather than retouching all existing service consumers") -- GtImportEnv is NOT widened, so no
+ * existing implementer changes. Same shape BYTESHTTP-2026-11-25 used for tiles.
+ * BLOCKING: call it from the host's io dispatcher, never the main thread.
+ * POLICY IS THE CALLER'S -- retry, backoff, redirect DEPTH and the "n MB of m MB" wording all
+ * stay where they are today (HomeStateImportController.downloadFile).
+ */
+interface GtHttpFile {
+    /**
+     * GET [url] into [dest], streaming -- never into memory.
+     *
+     * The implementation writes "<dest>.tmp" and renames on success, so [dest] exists only when
+     * the file is COMPLETE. ⛔ That is load-bearing: the callers skip a download when dest.exists()
+     * and its kind-check passes (verifyPbf / verifyZip / length), so a partial file left at [dest]
+     * would be read as a finished download for ever.
+     *
+     * @param onOpen     handed the live transfer as soon as it starts, so the caller can kill a read
+     *                   blocked on a dead network. ⛔ Polling [isStopped] CANNOT do this -- it is
+     *                   only read between reads, which is why STOPNOW-2026-11-02 keeps the open
+     *                   connection per row.
+     * @param isStopped  polled inside the read loop; true ends the transfer and leaves no file.
+     * @param onProgress (bytes written, bytes expected). expected is -1 when the server sent no
+     *                   Content-Length. The caller does the formatting.
+     * @return what the server said. A 301/302 is REPORTED, never followed: the caller carries the
+     *         redirect depth so a loop terminates.
+     */
+    fun getToFile(
+        url: String,
+        dest: Path,
+        userAgent: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        onOpen: (GtAbort) -> Unit,
+        isStopped: () -> Boolean,
+        onProgress: (got: Long, expected: Long) -> Unit,
+    ): GtFileResponse
+}
+
+/** FILEHTTP-2026-11-30: a transfer in flight. abort() ends it at once -- Android disconnect(), iPad task.cancel(). */
+fun interface GtAbort {
+    fun abort()
+}
+
+/**
+ * FILEHTTP-2026-11-30: one file transfer's outcome, shaped as GtBytesResponse is.
+ * [code] the HTTP status, 0 when the server never answered. [bytes] written to disk.
+ * [location] the Location header on a 301/302, else null -- the caller follows it, carrying its depth.
+ * [stopped] the rider stopped it. [failure] transport failure text, null when the server answered.
+ */
+class GtFileResponse(
+    val code: Int,
+    val bytes: Long,
+    val location: String?,
+    val stopped: Boolean,
+    val failure: String?,
+)
+
 /** TrailClassifier.useOf(category) (owner decision 9: injected now, ported with step 8 in step 16). */
 interface GtTrailClass {
     fun useOf(category: String): String

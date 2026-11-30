@@ -1,8 +1,6 @@
 package com.geeksville.mesh.convoy
 
 import android.content.Context
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async   // OVERLAP-2026-11-02
 import kotlinx.coroutines.delay
@@ -1249,46 +1247,13 @@ object HomeStateImportController {
         }
     }
 
-    // ── Wait for a WorkManager unique work to finish ─────────────
+    // DEADWORK-2026-11-30: awaitWorker and workerDetail removed -- NEVER CALLED. The extract and
+    // import are invoked directly (OsmExtractWorker(...).doWork() / OsmImportWorker(...).doWork()
+    // above), so WorkManager was never on this path. Do not reintroduce a WorkManager wait here:
+    // GtOsmExtract / GtOsmImport are shared (STEP15G-2026-11-10) and are called, not enqueued.
+    // ⚠ Android's WorkManager DID give the import survival across backgrounding. Nothing here
+    //   relied on it, and iOS has no equivalent -- a backgrounded import stops on the iPad.
 
-    private suspend fun awaitWorker(context: Context, uniqueName: String): Boolean {
-        val wm = WorkManager.getInstance(context)
-        try {
-            while (true) {
-                val infos = wm.getWorkInfosForUniqueWork(uniqueName).get()
-                val wi = infos.firstOrNull() ?: break
-                when (wi.state) {
-                    WorkInfo.State.SUCCEEDED -> return true
-                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> return false
-                    else -> {
-                        // WORKERPROGRESS-2026-09-07: say what the worker is
-                        // doing. Ten minutes of an unchanging "Processing" is
-                        // the shape of a hung app, and a rider who believes it
-                        // has hung force-quits mid-parse.
-                        workerDetail(wi)?.let { downloadDetailFlow.value = it }
-                        delay(2_000)
-                    }
-                }
-            }
-            return false
-        } finally {
-            // ⚠ A stale count left under the NEXT stage reads as frozen, which
-            // is the problem this patch exists to fix, one stage later.
-            downloadDetailFlow.value = null
-        }
-    }
-
-    /**
-     * WORKERPROGRESS-2026-09-07: the worker's progress as one line, or null if
-     * it has not published anything yet.
-     *
-     * ⚠ PARSED HERE, not through OsmExtractProgress, and defensively -- the
-     * same stance OsmImportPanel takes on the same string. A format change must
-     * degrade this label; it must never crash a running import. Every failure
-     * path returns null, which leaves the previous line in place.
-     *
-     * The label is the FIRST INCOMPLETE ITEM, which is the one being serviced.
-     */
     /** INPROCESS-2026-10-02: the running step's progress JSON (OsmExtractProgress) as one line, or null. Same reading
      *  as workerDetail, from the string the step now hands over directly. Defensive: never crashes an import. */
     private fun progressDetail(raw: String): String? = try {
@@ -1306,35 +1271,6 @@ object HomeStateImportController {
         }
         line
     } catch (_: Exception) { null }
-
-    private fun workerDetail(wi: WorkInfo): String? {
-        return try {
-            val raw = wi.progress.getString("osm_extract_progress")
-            if (raw.isNullOrBlank()) return null
-            val arr = org.json.JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                if (o.optBoolean("complete", false)) continue
-                val label = o.optString("label", o.optString("id", "Working"))
-                val done = o.optInt("done", 0)
-                val total = o.optInt("total", 0)
-                val eta = o.optInt("eta_sec", -1)
-                val sb = StringBuilder(label)
-                if (total > 0) {
-                    sb.append(" - ").append(done).append(" of ").append(total)
-                } else if (done > 0) {
-                    sb.append(" - ").append(done)
-                }
-                // Only when the worker offers one. A made-up ETA is worse than
-                // none, because a rider plans around it.
-                if (eta > 0) sb.append(" (~").append(eta).append("s)")
-                return sb.toString()
-            }
-            null
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     // ── Progress publishing ──────────────────────────────────────
 

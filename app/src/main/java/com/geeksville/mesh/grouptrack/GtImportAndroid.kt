@@ -10,6 +10,9 @@ import com.geeksville.mesh.convoy.TrailClassifier
 import com.grouptrack.shared.imports.GtClock
 import com.grouptrack.shared.imports.GtFiles
 import com.grouptrack.shared.imports.GtHttp
+import com.grouptrack.shared.imports.GtHttpFile        // FILEHTTP-2026-11-30
+import com.grouptrack.shared.imports.GtAbort           // FILEHTTP-2026-11-30
+import com.grouptrack.shared.imports.GtFileResponse    // FILEHTTP-2026-11-30
 import com.grouptrack.shared.imports.GtIds
 import com.grouptrack.shared.imports.GtImportEnv
 import com.grouptrack.shared.imports.GtImportPaths
@@ -80,6 +83,92 @@ class GtImportAndroid(context: Context) : GtImportEnv {
  * STEP15A-2026-11-08: TrailImporter.httpGet (2.7e lines 476-518) VERBATIM, as the shared code's GtHttp. In 15f TrailImporter's own
  * httpGet is replaced by a call to this (one copy again); until then the two are identical by construction -- do not edit one alone.
  */
+/**
+ * FILEHTTP-2026-11-30: Android's FILE download. A MECHANICAL LIFT of
+ * HomeStateImportController.downloadOnce (:1195-1248) -- behaviour for behaviour, per the mantra
+ * "the code runs as it did before". Nothing here is new or improved:
+ *   - parent dirs created; connect 30 s / read 60 s come from the caller; 64 KB buffer
+ *   - writes "<dest>.tmp" then renameTo(dest), so dest appears only when COMPLETE -- the
+ *     existence checks that skip a download (dest.exists() + verifyPbf / verifyZip / length)
+ *     depend on that
+ *   - 301/302 REPORTED with their Location, never followed: the caller carries the redirect depth
+ *   - the stop flag polled inside the read loop, and the connection handed to onOpen so a read
+ *     blocked on a dead network dies at once (STOPNOW-2026-11-02)
+ */
+object GtHttpFileAndroid : GtHttpFile {
+    private val log = gtLogger("TrailImporter")
+
+    override fun getToFile(
+        url: String,
+        dest: Path,
+        userAgent: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        onOpen: (GtAbort) -> Unit,
+        isStopped: () -> Boolean,
+        onProgress: (got: Long, expected: Long) -> Unit,
+    ): GtFileResponse {
+        val destFile = java.io.File(dest.toString())
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            destFile.parentFile?.mkdirs()
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            conn = c
+            onOpen(GtAbort { try { c.disconnect() } catch (_: Exception) { } })
+            c.setRequestProperty("User-Agent", userAgent)
+            c.connectTimeout = connectTimeoutMs
+            c.readTimeout = readTimeoutMs
+            c.connect()
+            val code = c.responseCode
+            if (code == 301 || code == 302) {
+                val loc = c.getHeaderField("Location")
+                c.disconnect()
+                return GtFileResponse(code, 0L, loc, false, null)
+            }
+            if (code != 200) {
+                log.e { "Download HTTP " + code + " for " + url }
+                c.disconnect()
+                return GtFileResponse(code, 0L, null, false, null)
+            }
+            val expected = c.contentLength.toLong()
+            var got = 0L
+            val tmp = java.io.File(destFile.parent, destFile.name + ".tmp")
+            var wasStopped = false
+            java.io.FileOutputStream(tmp).use { out ->
+                c.inputStream.use { inp ->
+                    val buf = ByteArray(1 shl 16)
+                    var n: Int
+                    while (inp.read(buf).also { n = it } > 0) {
+                        if (isStopped()) { wasStopped = true; break }
+                        out.write(buf, 0, n)
+                        got += n
+                        onProgress(got, if (expected > 0) expected else -1L)
+                    }
+                }
+            }
+            c.disconnect()
+            if (wasStopped) {
+                tmp.delete()
+                log.i { "Download stopped by the rider: " + url }
+                return GtFileResponse(code, 0L, null, true, null)
+            }
+            if (!tmp.renameTo(destFile))
+                return GtFileResponse(code, got, null, false, "could not rename the completed file")
+            log.i { "Download complete: " + destFile.name + " (" + (got / 1_048_576) + " MB)" }
+            GtFileResponse(code, got, null, false, null)
+        } catch (e: Exception) {
+            try { conn?.disconnect() } catch (_: Exception) { }
+            if (isStopped()) {
+                log.i { "Download stopped by the rider: " + url }
+                GtFileResponse(0, 0L, null, true, null)
+            } else {
+                log.e(e) { "Download failed: " + url }
+                GtFileResponse(0, 0L, null, false, e.message ?: "unknown")
+            }
+        }
+    }
+}
+
 object GtHttpAndroid : GtHttp {
     private const val TAG = "TrailImporter"   // the 2.7e tag, so logcat recordings read the same
     private val log = gtLogger(TAG)   // GTLOGKERMIT-2026-11-16: android.util.Log(TAG, ..) -- same tag, so the logs read as 2.7e's

@@ -28,6 +28,13 @@ import platform.darwin.DISPATCH_TIME_NOW
 import platform.darwin.dispatch_semaphore_create
 import platform.darwin.dispatch_semaphore_signal
 import platform.darwin.dispatch_semaphore_wait
+import okio.Path                                      // FILEHTTP-2026-11-30: dest is an okio Path, as GtIosOsmPlatform:8 and GtIosArtifactSink:23 already do
+import com.grouptrack.shared.imports.GtHttpFile        // FILEHTTP-2026-11-30
+import com.grouptrack.shared.imports.GtAbort           // FILEHTTP-2026-11-30
+import com.grouptrack.shared.imports.GtFileResponse    // FILEHTTP-2026-11-30
+import platform.Foundation.NSFileManager               // FILEHTTP-2026-11-30
+import platform.Foundation.downloadTaskWithRequest     // FILEHTTP-2026-11-30
+import platform.darwin.DISPATCH_TIME_FOREVER           // FILEHTTP-2026-11-30
 import platform.darwin.dispatch_time
 
 /**
@@ -205,6 +212,115 @@ object IosHttpBytes : GtHttpBytes {
         val code = r.code.toInt()
         val bytes = if (code in 200..299) (r.data?.toByteArray() ?: ByteArray(0)) else null
         return GtBytesResponse(code, bytes, r.retryAfter?.trim()?.toLongOrNull(), null)
+    }
+}
+
+/**
+ * FILEHTTP-2026-11-30: the iPad's FILE download -- NSURLSession downloadTaskWithRequest, which streams to
+ * disk. ⛔ NOT dataTaskWithRequest (what fetch() above uses): that buffers the whole body in memory
+ * and a 332 MB state file would reproduce the OOM this service exists to avoid.
+ *
+ * ⚠ PROGRESS BY POLLING, not by NSURLSessionDownloadDelegate. There is no delegate-based session
+ *   anywhere in this module, and polling NSURLSessionTask.progress keeps the dispatch_semaphore
+ *   shape every other member here uses. The trade: progress ticks at the poll interval rather than
+ *   per chunk, which the caller's "n MB of m MB" display cannot tell apart.
+ * ⚠ The main-thread check THROWS, per GTIOSHTTP-2026-11-16 -- this member is synchronous and iOS
+ *   has no NetworkOnMainThreadException to catch the mistake for us.
+ */
+@OptIn(ExperimentalForeignApi::class)
+object IosHttpFile : GtHttpFile {
+    private val log = gtLogger("TrailImporter")
+    private const val POLL_MS = 250L   // DOWNLOAD_PROGRESS_INTERVAL's 250, so both platforms tick alike
+
+    override fun getToFile(
+        url: String,
+        dest: Path,
+        userAgent: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        onOpen: (GtAbort) -> Unit,
+        isStopped: () -> Boolean,
+        onProgress: (got: Long, expected: Long) -> Unit,
+    ): GtFileResponse {
+        if (NSThread.isMainThread()) {
+            throw IllegalStateException(
+                "FILEHTTP-2026-11-30: getToFile called on the MAIN THREAD for " + url +
+                    " -- it blocks; call it from a background queue."
+            )
+        }
+        val nsurl = NSURL.URLWithString(url)
+            ?: return GtFileResponse(0, 0L, null, false, "malformed URL")
+        val req = NSMutableURLRequest.requestWithURL(nsurl)
+        req.setValue(userAgent, forHTTPHeaderField = "User-Agent")
+        val cfg = NSURLSessionConfiguration.defaultSessionConfiguration()
+        cfg.timeoutIntervalForRequest = readTimeoutMs / 1000.0
+        // Android's connect timeout sits on TOP of the read budget; NSURLSession has no separate
+        // connect timeout, so the whole transfer gets the same headroom (as IosHttp.get does).
+        cfg.timeoutIntervalForResource = (readTimeoutMs + connectTimeoutMs) / 1000.0
+        val session = NSURLSession.sessionWithConfiguration(cfg)
+
+        var code = 0
+        var location: String? = null
+        var failure: String? = null
+        var tmpPath: String? = null
+        val sem = dispatch_semaphore_create(0)
+        val task = session.downloadTaskWithRequest(req) { loc: NSURL?, response: NSURLResponse?, error: NSError? ->
+            val http = response as? NSHTTPURLResponse
+            code = (http?.statusCode ?: 0L).toInt()
+            location = http?.valueForHTTPHeaderField("Location")
+            if (error != null) failure = error.localizedDescription
+            // ⚠ The downloaded file is deleted when this handler returns, so it is MOVED here.
+            tmpPath = loc?.path
+            if (tmpPath != null && code in 200..299) {
+                val target = dest.toString() + ".tmp"
+                val fm = NSFileManager.defaultManager
+                fm.removeItemAtPath(target, null)
+                if (!fm.moveItemAtPath(tmpPath!!, toPath = target, error = null))
+                    failure = "could not move the downloaded file into place"
+            }
+            dispatch_semaphore_signal(sem)
+        }
+        onOpen(GtAbort { task.cancel() })
+        task.resume()
+
+        // Poll: report progress, and end the transfer the moment the rider stops it.
+        var stopped = false
+        while (true) {
+            val done = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, POLL_MS * 1_000_000L)) == 0L
+            if (done) break
+            if (isStopped()) { stopped = true; task.cancel(); dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); break }
+            // countOfBytesReceived/Expected rather than NSProgress: bound since iOS 7, and
+            // it needs no NSNumber unwrap. Expected is NSURLSessionTransferSizeUnknown (-1)
+            // when the server sent no Content-Length -- which is the contract already.
+            val exp = task.countOfBytesExpectedToReceive
+            onProgress(task.countOfBytesReceived, if (exp > 0L) exp else -1L)
+        }
+        session.finishTasksAndInvalidate()
+
+        if (stopped) {
+            NSFileManager.defaultManager.removeItemAtPath(dest.toString() + ".tmp", null)
+            log.i { "Download stopped by the rider: " + url }
+            return GtFileResponse(code, 0L, null, true, null)
+        }
+        if (failure != null) {
+            log.e { "Download failed: " + url + " -- " + failure }
+            return GtFileResponse(code, 0L, null, false, failure)
+        }
+        if (code == 301 || code == 302) return GtFileResponse(code, 0L, location, false, null)
+        if (code !in 200..299) {
+            log.e { "Download HTTP " + code + " for " + url }
+            return GtFileResponse(code, 0L, null, false, null)
+        }
+        // the .tmp is in place -- rename it, so dest appears only when COMPLETE
+        val fm = NSFileManager.defaultManager
+        val tmp = dest.toString() + ".tmp"
+        val size = task.countOfBytesReceived
+        fm.removeItemAtPath(dest.toString(), null)
+        if (!fm.moveItemAtPath(tmp, toPath = dest.toString(), error = null))
+            return GtFileResponse(code, 0L, null, false, "could not rename the completed file")
+        onProgress(size, size)
+        log.i { "Download complete: " + dest.name + " (" + (size / 1_048_576) + " MB)" }
+        return GtFileResponse(code, size, null, false, null)
     }
 }
 

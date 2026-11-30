@@ -1522,6 +1522,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "map.dl_tracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "tracks" },
         // MAPRECIPESHARE-2026-11-25: Android is "map.recipes" to { GtArea.ready.value = "recipes" } (GroupTrackScreen.kt) -- no box.
         "map.recipes" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "recipes" },
+        // IOSSTATEIMPORT-2026-11-30: Android is "map.trails_state" to { GtArea.ready.value = "state" }
+        // (GroupTrackScreen.kt:3097, GTIMPORTS-2026-10-23) -- no box. GtArea is commonMain
+        // (GtAreaDraw.kt:41), so the action is the SAME LINE on both platforms.
+        "map.trails_state" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "state" },
         // IOSMYRIDES-2026-11-22: Android is "rides.mine" to { RidesLauncher.open() }
         // (GroupTrackScreen.kt:3089). Same row, same id.
         "rides.mine" to { myRidesOpen.value = true },
