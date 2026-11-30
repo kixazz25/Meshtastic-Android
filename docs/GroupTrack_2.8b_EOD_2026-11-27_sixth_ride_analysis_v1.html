@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack 2.8b -- the sixth ride: analysis and predicted impact -- 2026-11-27</title>
+<style>
+body{font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1020px;margin:24px auto;padding:0 18px;color:#111}
+h1{font-size:25px;border-bottom:3px solid #1b4f8a;padding-bottom:8px}
+h2{font-size:19px;margin-top:30px;color:#1b4f8a;border-bottom:1px solid #ccd}
+table{border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid #bbc;padding:5px 9px;text-align:left}
+th{background:#eef2f7}
+code{background:#f3f4f6;padding:1px 4px;border-radius:3px;font-size:13px}
+pre{background:#f7f8fa;border-left:3px solid #1b4f8a;padding:9px 12px;overflow-x:auto;font-size:13px}
+.box{background:#f7f8fa;border-left:4px solid #1b4f8a;padding:10px 14px;margin:12px 0}
+.red{background:#fdf3f3;border-left:4px solid #b03030;padding:10px 14px;margin:12px 0}
+.amb{background:#fffbf0;border-left:4px solid #c08020;padding:10px 14px;margin:12px 0}
+.ok{background:#f2faf4;border-left:4px solid #2e7d4f;padding:10px 14px;margin:12px 0}
+.q{font-style:italic;color:#444}
+</style></head><body>
+
+<h1>GroupTrack 2.8b -- the sixth ride: analysis and predicted impact</h1>
+<p><b>2026-11-27, 07:07-08:00.</b> Third doc in the AI route sequence, after
+<code>..._EOD_2026-11-26_ai_route_divergence_SOLVED_v1.html</code> (the divergence) and
+<code>..._EOD_2026-11-27_routefix_first_measurement_v1.html</code> (ROUTEFIX measured).
+This one answers why the iPad presents five rides and the Droid six, and what the repair
+costs. <b>No code was changed and nothing was built in this session.</b></p>
+
+<div class="red"><b>STATE ON DISK.</b> <code>GtRoute.kt</code> carries ROUTEFIX-2026-11-27
+plus ROUTESTAGE / ROUTESTAGE2 / AIDUMP diagnostics, all UNCOMMITTED. Droid 1 still runs the
+11-26 13:52 APK (pre-ROUTEFIX). Droid 2 untouched, not connected (correct -- control device).
+Last docs commit <code>0100d095f</code> 01:32. <b>A recommit is owed</b> -- AllDocs_2 is
+older than today's <code>completed_activity</code> doc.</div>
+
+<h2>1. The answer, in one paragraph</h2>
+<div class="ok">The iPad admitted <b>8 of 16</b> features and the Droid <b>16</b>. This ground
+has exactly <b>two</b> ride families (maximal cliques of 7), differing by one feature:
+clique A holds <b>Iron Mountain</b>, clique B holds <b>The Tetons</b>. The Tetons is rank 9
+in the admission order, and admission stopped at 8. <b>The iPad explored one family; the
+Droid explored two.</b> All ten rides the Droid produced that the iPad did not require a
+feature from ranks 9-16. The dedupe, the scoring and the mileage band are all innocent.</div>
+
+<h2>2. The mechanism -- a batch size wired in as a search-is-finished test</h2>
+<pre>for (feat in ranked) {
+    if (working.size >= workingMax) { ... break }        // 40 FEATURES -- never fires
+    if (survivorsOf(found..., maxOverlap) >= enrichN) {   // 20 CANDIDATES -- fires at 8
+        stage.add("stage13_stop|enrichN_survivors|..."); break
+    }
+    working.add(feat)</pre>
+<p>The break is tested BEFORE admitting the next feature, and asks "do the candidates so far
+already hold 20 distinct rides?" <code>survivorsOf</code> runs the same Jaccard-on-leg-sets
+dedupe as PASS 3, over RAW pre-enrichment candidates.</p>
+<div class="amb"><b>[stated] Fred 07:55: "the survivors should be the 20 feature[s] not the
+20 feature combos."</b> Exactly the defect. <code>working</code> IS the feature array and
+<code>workingMax = 40</code> is its cap -- documented as "on good ground this never binds."
+<code>enrichN = 20</code> is the enrichment BATCH SIZE. One constant, two unrelated jobs.
+Fred's model (a 20-feature array) and the code's behaviour (a 20-candidate batch) were never
+the same quantity. Decision 07:58: <b>workingMax stays at 40</b>, and speed is measured.</div>
+<p>Three things are wrong with the break on its own terms:</p>
+<table>
+<tr><th>claim</th><th>measured</th></tr>
+<tr><td>"20 distinct candidates is enough"</td><td>those 20 became <b>6</b> distinct rides after
+enrichment and 5 after the dedupe -- four times fewer than the number it trusted</td></tr>
+<tr><td>quantity implies coverage</td><td>8 features never evaluated; all 10 missing rides needed one</td></tr>
+<tr><td>enrichN belongs in admission</td><td>it is a batch size. The OVERLAP3 / ENRICH join of 08-26</td></tr>
+</table>
+<div class="box"><b>IT FIRES EARLIER THE BETTER THE POOL GETS.</b> The Droid admitted 16 with
+hash ordering; the iPad only 8 once ROUTEFIX ordered the pool well, because a better order
+accumulates candidates faster. <b>A constant calibrated against a weak search misfires when
+the search improves.</b> Same pathology hit <code>take(20)</code>: Droid found=29 so the
+slice was 69% of the list and gave 13 distinct; iPad found=94 so the slice was 21% and gave 5.</div>
+
+<h2>3. Two ride families -- proven from the pair tables, no build needed</h2>
+<table>
+<tr><th></th><th>Droid 1 (pre-fix)</th><th>iPad (post-ROUTEFIX)</th></tr>
+<tr><td>usable features</td><td>15</td><td>16</td></tr>
+<tr><td>pairs that can share a ride</td><td>54 of 105 (51%)</td><td>55 of 120 (46%)</td></tr>
+<tr><td>maximum cliques</td><td><b>2, size 7</b></td><td><b>2, size 7 -- same members</b></td></tr>
+<tr><td>feasible 4 / 5 / 6-feature groups</td><td><b>84 / 47 / 15</b></td><td><b>84 / 47 / 15</b></td></tr>
+</table>
+<pre>A:  Blawn, Broze, <b>Iron Mountain</b>, Mtn Spring, Observation, Pink Knolls, Red Hill
+B:  Blawn, Broze, <b>The Tetons</b>,    Mtn Spring, Observation, Pink Knolls, Red Hill</pre>
+<div class="ok"><b>PARITY IS STRUCTURAL, NOT HOPEFUL.</b> Both platforms compute the same pair
+table, so the same <b>309</b> feasible combinations exist on both and <code>scoreSet</code> is
+pure arithmetic over them. The divergence is not in what each platform can see -- it is
+entirely in where each one stops looking. Remove the truncation and they must agree.</div>
+<p>The one surviving asymmetry: the Droid has 15 usable to the iPad's 16, and the difference is
+<b>Desert Spring</b> (14 bad pairs, in almost no feasible group). The Droid's MAXPOI cap dropped
+a reachable feature by score before reachability was measured; ROUTEFIX's screen-before-cap
+removes that, and both platforms should land on the same 16.</p>
+
+<h2>4. The top 20 combos by point score -- the engine delivered 3 of them</h2>
+<p>All 309 pair-feasible groups, scored with the engine's own <code>scoreSet</code>:</p>
+<table>
+<tr><th>#</th><th>score</th><th>n</th><th>features</th></tr>
+<tr><td>1</td><td><b>13.667</b></td><td>7</td><td>Blawn, Broze, <b>Iron Mtn</b>, Mtn Spring, Observation, Pink Knolls, Red Hill</td></tr>
+<tr><td>2</td><td><b>13.667</b></td><td>7</td><td>Blawn, Broze, <b>The Tetons</b>, Mtn Spring, Observation, Pink Knolls, Red Hill</td></tr>
+<tr><td>3-17</td><td>12.374</td><td>6</td><td>fifteen six-feature groups</td></tr>
+<tr><td>18</td><td>11.350</td><td>5</td><td>Mtn Spring, Rock Spring, Table Butte, The Point, Upper Point <b>(see &sect;6 -- unreliable)</b></td></tr>
+<tr><td>19-20</td><td>10.945</td><td>5</td><td>two five-feature groups</td></tr>
+</table>
+<div class="red"><b>The engine produced 6 distinct combos. Three are in this top 20; three are
+not in it at all</b> (two 5f at 10.945, one 4f at 9.350). It missed 17 of the top 20 --
+including BOTH 7-feature cliques, the two highest-scoring rides this ground offers, and 12 of
+the 15 six-feature groups. <b>146 feasible groups at sizes 4-6; the engine explored 6.</b></div>
+
+<h2>5. Where the waste is -- 70% of the expensive step</h2>
+<table>
+<tr><th>copies</th><th>verdict</th><th>miles</th><th>feature set</th></tr>
+<tr><td><b>6</b></td><td>1 kept, 5 killed</td><td>79.574882</td><td>Broze, Iron Mtn, Mtn Spring, Observation, Pink Knolls, Red Hill</td></tr>
+<tr><td><b>6</b></td><td>1 kept, 5 killed</td><td>78.514506</td><td>Blawn, Broze, Mtn Spring, Observation, Pink Knolls, Red Hill</td></tr>
+<tr><td>3</td><td>1 kept, 2 killed</td><td>79.791159</td><td>Blawn, Iron Mtn, Mtn Spring, Observation, Red Hill</td></tr>
+<tr><td>2</td><td>1 kept, 1 killed</td><td>78.667311</td><td>Broze, Bumblebee, Iron Mtn, Mtn Spring, Pink Knolls, Red Hill</td></tr>
+<tr><td>2</td><td>both killed</td><td>77.767363</td><td>Blawn, Broze, Mtn Spring, Observation, Pink Knolls</td></tr>
+<tr><td>1</td><td>kept</td><td>78.267053</td><td>Blawn, Broze, Pink Knolls, Red Hill</td></tr>
+</table>
+<p><b>20 candidates reached PASS 3; only 6 distinct feature sets.</b> Mileage is identical to
+six decimals within every group -- the same ride recomputed, up to six times. 14 of 20
+RETURN_AND_FILL runs were on a feature set already done.
+[stated] Fred 07:38: <span class="q">"the key compoenent is comment [common] feture combos
+being analized."</span></p>
+<p>The ride killed at 0.7887 was <b>kept ride #3 minus Red Hill</b> -- a strict subset. That
+kill was CORRECT. There was no sixth ride being wrongly rejected; there was no sixth ride
+generated, because the second family was never reachable.</p>
+
+<h2>6. Two features share one name -- a defect in the capture AND in scoring</h2>
+<pre>stage5_raw rows : 30     distinct nodes : 30     distinct names : 29
+Rock Spring  spring  node=2364027307476264  lat=37.7704185 lon=-113.4638839
+Rock Spring  spring  node=2380339593258147  lat=38.0317326 lon=-114.0343369</pre>
+<p>Two places about 36 miles apart, same name. One is unreachable, the other usable at 23.42 mi
+out. This resolves the "30 rows / 29 names" oddity noted on 11-26 and left unexplained.</p>
+<div class="red"><b>CONSEQUENCE 1 -- THE ANALYSIS.</b> The &sect;4 top-20 was built with
+name-keyed sets, so the two Rock Springs merged and their bad-pair sets unioned.
+<b>Combo #18 is unreliable</b>; #1-17 and #19-20 are all-peak with unique names and stand.</div>
+<div class="amb"><b>CONSEQUENCE 2 -- THE ENGINE.</b> <code>scoreSet</code> dedupes by name
+(<code>if (!seen.add(p.name)) continue</code>), so a combination holding both Rock Springs scores
+ONE of them. Two destinations, credit for one. Sensible as a guard against duplicate imported
+rows; wrong for genuinely distinct places. Harmless here (one is unreachable), latent elsewhere.
+<b>Open card, not a fix today.</b></div>
+<div class="amb"><b>CONSEQUENCE 3 -- THE INSTRUMENTATION.</b> <code>stNm()</code> emits the POI
+name, so the capture is ambiguous wherever a name repeats. Stage lines should carry the node id.
+<b>Open card.</b></div>
+
+<h2>7. Scoring: the diminishing return is PER CLASS, so variety beats quantity</h2>
+<pre>#18  4 peaks + 1 spring            #19  5 peaks
+  peak   #1  3.00000                  peak #1  3.00000
+  spring #1  <b>2.00000</b>  fresh bucket     peak #2  2.45902
+  peak   #2  2.45902                  peak #3  2.08333
+  peak   #3  2.08333                  peak #4  1.80723
+  peak   #4  1.80723                  peak #5  <b>1.59574</b>
+  total     11.34958                  total   10.94532</pre>
+<p>Bases, confirmed at <code>GtRoute.kt:495-531</code>: <b>pin 60.0 / peak-cliff-volcano 3.0 /
+spring 2.0 / anything else 1.0</b>, with <code>JUNK</code> classes dropped before scoring.
+<code>byClass[p.fclass]</code> counts WITHIN a class, so a spring opens a fresh bucket at full
+value while a fifth peak has been discounted four times. Crossover:
+<code>3.0/(1+0.22(k-1)) &lt; 2.0</code> from <b>k = 4</b>.</p>
+<div class="box"><b>Once a ride holds three peaks, a spring is worth more than another peak.</b>
+Deliberate, and defensible as a recommendation principle -- but it is a PRODUCT decision in
+force on every ranking, and Fred should know it is there. Note also that cliff and volcano are
+separate fclass strings, so mixing peak/cliff/volcano scores each at full 3.0. All 14 features
+here are <code>peak</code>, so it does not bite at Broken Ridge.</div>
+
+<h2>8. Timing baseline, measured -- and the predicted cost of the repair</h2>
+<p>Droid 1, 11-26 23:12:17.483 to 23:12:20.224, from the logcat timestamps:</p>
+<table>
+<tr><th>step</th><th>elapsed</th><th>work</th></tr>
+<tr><td>distance matrix + out-and-back + pair table + clique</td><td>729 ms</td><td>26 Dijkstra tables</td></tr>
+<tr><td>admission + enumeration</td><td><b>73 ms</b></td><td>339 combos, 95 killed, 244 solved</td></tr>
+<tr><td><b>enrichment</b></td><td><b>78 ms</b></td><td><b>108 solves -- 0.7 ms each</b></td></tr>
+<tr><td>RETURN_AND_FILL + dedupe</td><td><b>1,860 ms</b></td><td>20 fills, ~93 ms each</td></tr>
+<tr><td><b>total</b></td><td><b>2,740 ms</b></td><td></td></tr>
+</table>
+<p>[stated] Fred 07:58: <span class="q">"we know enrichmnet flies becasue al the points are
+known."</span> Confirmed -- enrichment is <b>3%</b> of the run. The fill is <b>68%</b>.</p>
+<table>
+<tr><th>change</th><th>predicted</th></tr>
+<tr><td>ROUTEFIX screen before the cap</td><td><b>-250 ms</b> (17 Dijkstra tables, not 26)</td></tr>
+<tr><td>seen-set dedupe before the fill</td><td><b>-1,300 ms</b> (14 of 20 fills do not run)</td></tr>
+<tr><td>enrich all of <code>pre</code>, not 20</td><td><b>+300 ms</b> (~500 cheap solves)</td></tr>
+<tr><td>remove the break (16 features at ceiling 4)</td><td><b>+2,000 ms</b> (~9,400 combos, ~6,800 solved)</td></tr>
+<tr><td><b>net</b></td><td><b>&asymp; +750 ms on a 2,740 ms baseline</b></td></tr>
+</table>
+<div class="box"><b>THE EXPENSIVE AXIS IS COMBINATIONS, NOT FEATURES.</b> If 3.5 s ever becomes
+a problem, the lever is <code>testedCeil</code> -- the combination SIZE -- not the feature cap.
+Which is the opposite of where the current code put its guard.</div>
+
+<h2>9. ROUTEFIX2-2026-11-27 -- written, --check clean, NOT APPLIED</h2>
+<p><code>~/Downloads/gt_routefix2_2026-11-27_v2.py</code>, five anchors, +76 lines, braces and
+parens balanced. v1 renamed <code>_DO_NOT_RUN_superseded_batch_cap</code>.</p>
+<table>
+<tr><th>#</th><th>change</th></tr>
+<tr><td>0</td><td><b>no batch cap</b> -- all of <code>pre</code> is enriched, so the score ranking covers the whole field. <code>enrichSafetyMax = 400</code> is a hang guard and logs when it binds</td></tr>
+<tr><td>1</td><td><b>seen-set on the enriched combo</b> -- a repeat is discarded BEFORE the fill</td></tr>
+<tr><td>2</td><td><b>the admission break is LOG-ONLY</b> -- <code>stage13_would_have_stopped</code> keeps the counterfactual measurable; <code>workingMax</code> (40) remains the only real stop, acting on features</td></tr>
+</table>
+<div class="red"><b>PLATFORMS AND WITNESS (ROE 11-25).</b> This is
+<code>grouptrack-shared/commonMain</code> -- <b>Android runs it too</b>. Not done until Droid 1
+says so; "both Kotlin builds pass" is not a witness. <b>Droid 2 gates any shared-code change.</b></div>
+
+<h2>10. Test plan on return -- correct AND repeatable</h2>
+<p>[stated] Fred 07:39: <span class="q">"test in sim befor we committ resulys have to be correct
+and repatable."</span></p>
+<ol>
+<li><b>Apply</b> <code>gt_routefix2_2026-11-27_v2.py</code>, build the sim.</li>
+<li><b>Sim run A</b>, then <b>sim run B with identical inputs</b>. <code>diff</code> the two
+captures -- byte-identical means repeatable on one device. If they differ, stop; nothing else
+matters until that is clean.</li>
+<li><b>Droid 1 run C.</b> Compare against A -- that is parity, and the ROE witness.</li>
+<li>Only then consider committing.</li>
+</ol>
+<p>What correct looks like in capture A:</p>
+<table>
+<tr><th>line</th><th>expect</th></tr>
+<tr><td><code>stage13_admit</code> count</td><td><b>16</b>, not 8</td></tr>
+<tr><td><code>stage13_would_have_stopped</code></td><td><code>admitted=8</code> -- the old break recorded, not obeyed</td></tr>
+<tr><td><code>stage14_enrich_summary</code></td><td><code>distinct=</code> well above 6, <code>dup_skipped=</code> showing the fills avoided</td></tr>
+<tr><td><code>stage14_safety_bound</code></td><td><b>absent</b>. If present, <code>pre</code> is bigger than expected</td></tr>
+<tr><td><code>stage17_pass3</code></td><td>no two kills at <code>max_overlap=1.000</code> with identical mileage</td></tr>
+<tr><td>rides presented</td><td><b>6</b>, and The Tetons or a clique-B ride among them</td></tr>
+</table>
+<p>Open cards from this session: the Rock Spring name collision in <code>scoreSet</code>
+(&sect;6); node ids in the stage lines instead of names (&sect;6); the per-class scoring
+principle for Fred's product review (&sect;7); the latent count-versus-points sort, which only
+misbehaves once a pin or a spring is in the set (&sect;7).</p>
+<p><b>Still owed:</b> the recommit; the route blueprint doc (<code>gt_routeblueprint</code> v3,
+to carry the SETTLED 08-26 ordering passage and the seven-item Phase 1 audit); the 11-26 EOD
+set. <b>Standing order:</b> MAP RECOVERY rows 2 and 3 -- <code>map.backup</code> and
+<code>map.imported</code> -- come first unless reordered.</p>
+
+</body></html>

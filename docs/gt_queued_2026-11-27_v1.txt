@@ -1,0 +1,64 @@
+QUEUED FOR FRED'S RETURN -- 2026-11-27, four fixes applied 19:32-19:33 UTC
+=========================================================================
+GtRoute.kt now carries ROUTEFIX, ROUTEFIX2, ROUTEFIX3, ROUTEFIX4 plus the
+ROUTESTAGE / ROUTESTAGE2 / AIDUMP diagnostics. +402 lines vs HEAD. Braces,
+parens and brackets all balance against HEAD. Backups beside the file:
+  .bak_routefix_20261127_010038    .bak_routefix3_20261127_193243
+  .bak_routefix2_20261127_193253   .bak_routefix4_20261127_193337
+NOTHING IS COMMITTED. Droid 2 untouched.
+
+ONE AT A TIME -- paste each result before the next.
+
+ 0.  bash "$GT_CMDS/recommit_v26.sh"
+     (three docs owed since 0100d095f 01:32; pathspec-limited to docs/)
+
+ 1.  bash "$GT_CMDS/gt_build_v2.sh"
+     First real compile of all four fixes. If Kotlin errors, STOP and paste --
+     ROUTEFIX3 and ROUTEFIX4 have never been through a compiler.
+
+ 2.  bash "$GT_CMDS/deploy_v4.sh" latest 8624SBCEDF00001789
+
+ 3.  On Droid 1, run the recipe:  Broken Ridge trailhead, Beryl
+     band 55-80 mi, 12-18 mph, NO pins   (the real 'great ride' recipe)
+
+ 4.  Pull the capture to a NEW filename -- keep the baselines:
+     find the aistage file and copy it to ~/Downloads/aistage_droid1_4fix.txt
+
+ 5.  bash "$GT_CMDS/gt_iosbuild_2026-11-22_v2.sh"
+ 6.  Same recipe on the iPad sim, then pull to ~/Downloads/aistage_ios_4fix.txt
+
+ 7.  python3 -I ~/Downloads/gt_watchdiff_2026-11-26_v1.py
+     (point it at the two _4fix captures)
+
+WHAT CORRECT LOOKS LIKE -- predictions on record, so the run can refute them
+----------------------------------------------------------------------------
+  stage12_ceil_remove     ONE line, drop=Iron Mountain, best_tour_after=78.51
+  tested_ceiling          6        (was 4)
+  stage13_admit count     16       (was 8)
+  stage13_would_have_stopped  admitted=8 -- recorded, not obeyed
+  stage14_enrich_summary  distinct well above 6, dup_skipped > 0
+  stage14_safety_bound    ABSENT. If present, pre is bigger than predicted
+  stage17_pass3           no two kills at max_overlap=1.000 with equal mileage
+  rides presented         6, and a clique-B ride (The Tetons) among them
+  DROID vs iPAD           byte-identical stages 5-13. THIS is the parity test,
+                          and it has never been run on identical code.
+  run time                ~3.5 s against a measured 2,740 ms baseline
+
+IF THE DROID DROPS TO 5 RIDES TOO, that is parity achieved at a lower count,
+and the sixth ride question is then about leg-overlap, not about the pool.
+
+STILL OPEN
+  - FIX: scoreSet dedupes by p.name; two places called "Rock Spring" 36 mi apart
+    score as one. Key it on coordinates. Zero effect at Beryl, latent elsewhere.
+  - Stage lines emit stNm() (a name), so the capture is ambiguous wherever a
+    name repeats. They should carry the node id.
+  - VARIATIONS = 2 produces ZERO alternates: the attempt penalises EVERY edge of
+    the first route, the detour busts 80 mi, finishRide returns null at :2500 and
+    the loop breaks. Settle this before choosing the dedupe key -- deduping by
+    feature set is only safe while variations do not work.
+  - ROUTETRACE4 (gt_routetrace3_2026-11-27_v2.py) adds leg ids. Three separate
+    questions today stalled for want of them.
+  - REMOVE all four fixes' diagnostics + AIDUMP before 2.8b closes, or carry
+    ROUTEFIX forward deliberately with Droid 2 certification.
+
+STANDING ORDER: MAP RECOVERY rows 2 and 3 (map.backup, map.imported) come first.

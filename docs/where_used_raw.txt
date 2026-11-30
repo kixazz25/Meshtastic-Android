@@ -49160,518 +49160,609 @@ SHARED:route/GtRoute.kt:2249:                    grp.map { stNm(it) }.joinToStri
 SHARED:route/GtRoute.kt:2250:                while (grp.isNotEmpty()) {
 SHARED:route/GtRoute.kt:2252:                    val t = orderTour(grp, ok) { a, b -> dist(a, b) }
 SHARED:route/GtRoute.kt:2253:                    if (t != null && t.second <= req.milesHigh) break
-SHARED:route/GtRoute.kt:2254:                    grp.sortBy { n -> scoreSet(listOf(n), poiAt) }
-SHARED:route/GtRoute.kt:2255:                    stage.add("stage12_ceil_remove|" + onm + "|drop=" + stNm(grp[0]) +
-SHARED:route/GtRoute.kt:2256:                        "|solo=" + scoreSet(listOf(grp[0]), poiAt) +
-SHARED:route/GtRoute.kt:2257:                        "|size_before=" + grp.size + "|order_after_sort=" +
-SHARED:route/GtRoute.kt:2258:                        grp.map { stNm(it) }.joinToString(", "))
-SHARED:route/GtRoute.kt:2261:                if (grp.size < ceilingSize) ceilingSize = grp.size
-SHARED:route/GtRoute.kt:2262:                testedCeil[ok] = grp.size   // AIFEATFLOOR-2026-11-10
-SHARED:route/GtRoute.kt:2263:                log.i { "$onm: clique $cliqueWas -> tested ceiling ${grp.size}" }
-SHARED:route/GtRoute.kt:2265:            log.i { "ceiling tested in $tested solve(s) -> $ceilingSize" }
-SHARED:route/GtRoute.kt:2270:         * features without knowing what they are is a better solution than
-SHARED:route/GtRoute.kt:2271:         * knowing which features remain." He was right -- the pre-cap dropped
-SHARED:route/GtRoute.kt:2272:         * features BY SCORE before anything about them was measured.
-SHARED:route/GtRoute.kt:2273:         * ⭐ Measured: 23 rides found at 15 features, 41 never needed.
-SHARED:route/GtRoute.kt:2277:         * scoreSet on a SINGLE feature takes exactly two values on this ground
-SHARED:route/GtRoute.kt:2278:         * -- 2.0 for a spring, 3.0 for a peak -- so sorting 29 features by it
-SHARED:route/GtRoute.kt:2279:         * yields two buckets and the order inside each was whatever the pool
-SHARED:route/GtRoute.kt:2280:         * handed over. A two-value key cannot rank a 29-member pool.
-SHARED:route/GtRoute.kt:2282:         * Measured 11-26: bad-pair count correlates -0.951 with rides produced.
-SHARED:route/GtRoute.kt:2283:         * Straight-line distance correlates only -0.372, and the most
-SHARED:route/GtRoute.kt:2284:         * productive feature on this ground was the NEAREST one (Mountain
-SHARED:route/GtRoute.kt:2285:         * Spring Peak, 26.2 mi, 14 rides) -- which is why the farthest-first
-SHARED:route/GtRoute.kt:2286:         * ordering that was queued for this slot is not what went in. The
-SHARED:route/GtRoute.kt:2287:         * feature that can still share a ride with the most others goes first.
-SHARED:route/GtRoute.kt:2289:         * [stated] Fred 11-27 00:05: "i would would move that the higher score
-SHARED:route/GtRoute.kt:2290:         * features get loaded in teh table first." Score stays the primary key;
-SHARED:route/GtRoute.kt:2291:         * this only decides the order WITHIN a score.
-SHARED:route/GtRoute.kt:2293:         * The pair table is already built 80-odd lines above, so this is a
-SHARED:route/GtRoute.kt:2294:         * count over a set that exists -- no new distance work.
-SHARED:route/GtRoute.kt:2298:        val badHere = HashMap<Long, Int>()
-SHARED:route/GtRoute.kt:2299:        for (p in poiNodes) {
-SHARED:route/GtRoute.kt:2301:            for ((ok, _, _) in liveOrigins) {
-SHARED:route/GtRoute.kt:2302:                val bp = badPair[ok] ?: continue
-SHARED:route/GtRoute.kt:2303:                for (q in poiNodes) if (q != p && (p xor q) in bp) n++
-SHARED:route/GtRoute.kt:2305:            badHere[p] = n
-SHARED:route/GtRoute.kt:2307:        stage.add("stage13_badpairs|" +
-SHARED:route/GtRoute.kt:2308:            poiNodes.sortedBy { stNm(it) }
-SHARED:route/GtRoute.kt:2309:                .map { stNm(it) + "(" + (badHere[it] ?: 0) + ")" }.joinToString(", "))
-SHARED:route/GtRoute.kt:2310:        val ranked = poiNodes.sortedWith(
-SHARED:route/GtRoute.kt:2311:            compareByDescending<Long> { scoreSet(listOf(it), poiAt) }
-SHARED:route/GtRoute.kt:2312:                .thenBy { badHere[it] ?: 0 }
-SHARED:route/GtRoute.kt:2314:        stage.add("stage13_ranked|" + ranked.size + "|" +
-SHARED:route/GtRoute.kt:2315:            ranked.map { stNm(it) + "(" + scoreSet(listOf(it), poiAt) + ")" }.joinToString(", "))
-SHARED:route/GtRoute.kt:2316:        val working = ArrayList<Long>()
-SHARED:route/GtRoute.kt:2317:        val found = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2319:        var killed = 0L
-SHARED:route/GtRoute.kt:2320:        var solved = 0L
-SHARED:route/GtRoute.kt:2321:        for (feat in ranked) {
-SHARED:route/GtRoute.kt:2322:            if (working.size >= workingMax) {
-SHARED:route/GtRoute.kt:2323:                stage.add("stage13_stop|workingMax|admitted=" + working.size +
-SHARED:route/GtRoute.kt:2324:                    "|limit=" + workingMax + "|not_evaluated=" + (ranked.size - working.size)); break
-SHARED:route/GtRoute.kt:2326:            if (survivorsOf(found.map { Triple(it.combo.size, it.miles, it.eids) },
-SHARED:route/GtRoute.kt:2327:                    maxOverlap) >= enrichN) {
-SHARED:route/GtRoute.kt:2328:                stage.add("stage13_stop|enrichN_survivors|admitted=" + working.size +
-SHARED:route/GtRoute.kt:2329:                    "|limit=" + enrichN + "|found=" + found.size +
-SHARED:route/GtRoute.kt:2330:                    "|not_evaluated=" + (ranked.size - working.size) +
-SHARED:route/GtRoute.kt:2331:                    "|next_would_have_been=" + stNm(feat)); break
-SHARED:route/GtRoute.kt:2333:            working.add(feat)
-SHARED:route/GtRoute.kt:2334:            stage.add("stage13_admit|" + working.size + "|" + stNm(feat) +
-SHARED:route/GtRoute.kt:2335:                "|solo=" + scoreSet(listOf(feat), poiAt))
-SHARED:route/GtRoute.kt:2336:            if (working.isEmpty()) continue   // AIFEATFLOOR-2026-11-10: one feature is enough for a ride (was: 2)
-SHARED:route/GtRoute.kt:2337:            for ((ok, _, onm) in liveOrigins) {
-SHARED:route/GtRoute.kt:2338:                val pool = working.filter { it in (perOrigin[ok] ?: emptyList()) }
-SHARED:route/GtRoute.kt:2339:                if (pool.isEmpty()) continue   // AIFEATFLOOR-2026-11-10
-SHARED:route/GtRoute.kt:2340:                val bad = badPair[ok] ?: HashSet()
-SHARED:route/GtRoute.kt:2341:                var size = minOf(pool.size, testedCeil[ok] ?: ceilingSize)   // AIFEATFLOOR-2026-11-10: this start's own ceiling
-SHARED:route/GtRoute.kt:2342:                while (size >= 1) {   // AIFEATFLOOR-2026-11-10: down to ONE feature (start -> feature -> start)
-SHARED:route/GtRoute.kt:2343:                    forEachCombo(pool, size) { combo ->
-SHARED:route/GtRoute.kt:2345:                        var bad2 = false
-SHARED:route/GtRoute.kt:2346:                        outer@ for (i in combo.indices)
-SHARED:route/GtRoute.kt:2347:                            for (j in i + 1 until combo.size)
-SHARED:route/GtRoute.kt:2348:                                if ((combo[i] xor combo[j]) in bad) { bad2 = true; break@outer }
-SHARED:route/GtRoute.kt:2349:                        if (bad2) { killed++ } else {
-SHARED:route/GtRoute.kt:2350:                            solved++
-SHARED:route/GtRoute.kt:2351:                            val ord = orderTour(combo, ok) { a, b -> dist(a, b) }
-SHARED:route/GtRoute.kt:2352:                            if (ord != null && ord.second <= req.milesHigh && ord.second > st.longestMiles) {   // AIFAILLONGEST-2026-11-11
-SHARED:route/GtRoute.kt:2353:                                st.longestMiles = ord.second; st.longestFeatures = combo.size
-SHARED:route/GtRoute.kt:2356:                            if (ord != null && (ord.second >= req.milesLow || RETURN_AND_FILL) &&
-SHARED:route/GtRoute.kt:2357:                                ord.second <= req.milesHigh) {
-SHARED:route/GtRoute.kt:2358:                                val eids = pathOf(dij, listOf(ok) + ord.first + listOf(ok))
-SHARED:route/GtRoute.kt:2359:                                if (eids != null && found.none { it.combo.toSet() == combo.toSet() }) {
-SHARED:route/GtRoute.kt:2360:                                    found.add(Cand(scoreSet(combo, poiAt), ord.second,
-SHARED:route/GtRoute.kt:2361:                                        combo, onm, eids))
-SHARED:route/GtRoute.kt:2366:                    size--
-SHARED:route/GtRoute.kt:2370:        log.i { "working array ${working.size} feature(s) of ${ranked.size}; " +
-SHARED:route/GtRoute.kt:2371:            "$gen combos, $killed killed by the pair table, $solved solved" }
-SHARED:route/GtRoute.kt:2373:        stage.add("stage13_found_count|" + found.size)
-SHARED:route/GtRoute.kt:2374:        for ((sfi, sfc) in found.withIndex())
-SHARED:route/GtRoute.kt:2375:            stage.add("stage13_found|" + sfi + "|" + sfc.combo.size + "f|score=" + sfc.score +
-SHARED:route/GtRoute.kt:2376:                "|mi=" + sfc.miles + "|legs=" + sfc.eids.size + "|origin=" + sfc.origin +
-SHARED:route/GtRoute.kt:2377:                "|" + sfc.combo.map { stNm(it) }.sorted().joinToString(", "))
-SHARED:route/GtRoute.kt:2379:        if (found.isEmpty()) {
-SHARED:route/GtRoute.kt:2380:            st.stop = "${poiNodes.size} features here, but no ride of ${req.milesLow.toInt()}-${req.milesHigh.toInt()} miles fits them"   // AIFAIL-2026-11-03
-SHARED:route/GtRoute.kt:2381:            onProgress?.invoke(Progress("No rides found",
-SHARED:route/GtRoute.kt:2382:                "There are ${poiNodes.size} features here but none fit that distance. " +
-SHARED:route/GtRoute.kt:2383:                    "Try a wider range."))
-SHARED:route/GtRoute.kt:2389:         * 36,000 for no reason." RIDES x FEATURES, not combinations.
-SHARED:route/GtRoute.kt:2390:         * ⭐ Measured: 36 features added, best ride 6 -> 8, every ride between
-SHARED:route/GtRoute.kt:2392:         * ⚠ TWENTY, not ten: two of the presented six came from ranks 15 and
-SHARED:route/GtRoute.kt:2393:         * 17. Enrichment rewards headroom, so short rides overtake long ones.
-SHARED:route/GtRoute.kt:2395:        onProgress?.invoke(Progress("Adding what fits"))
-SHARED:route/GtRoute.kt:2396:        val pre = found.sortedWith(compareByDescending<Cand> { it.combo.size }
-SHARED:route/GtRoute.kt:2397:            .thenByDescending { it.miles })
-SHARED:route/GtRoute.kt:2398:        val enriched = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2399:        var added = 0
-SHARED:route/GtRoute.kt:2400:        var screened = 0L
-SHARED:route/GtRoute.kt:2401:        var tried = 0L
-SHARED:route/GtRoute.kt:2402:        for (c in pre.take(enrichN)) {
-SHARED:route/GtRoute.kt:2403:            var combo = ArrayList(c.combo)
-SHARED:route/GtRoute.kt:2404:            var miles = c.miles
-SHARED:route/GtRoute.kt:2405:            var eids = c.eids
-SHARED:route/GtRoute.kt:2406:            var origin = c.origin
-SHARED:route/GtRoute.kt:2407:            val ok = liveOrigins.firstOrNull { it.third == origin }?.first
-SHARED:route/GtRoute.kt:2409:                var improving = true
-SHARED:route/GtRoute.kt:2410:                while (improving && combo.size < 8) {
-SHARED:route/GtRoute.kt:2411:                    improving = false
-SHARED:route/GtRoute.kt:2412:                    val headroom = req.milesHigh - miles
-SHARED:route/GtRoute.kt:2413:                    /* ⭐ THE DETOUR SCREEN, and it is EXACT here. Adding a
-SHARED:route/GtRoute.kt:2414:                     * feature means leaving the route and coming back, so it
-SHARED:route/GtRoute.kt:2415:                     * costs at least twice the distance from the ROUTE to it.
-SHARED:route/GtRoute.kt:2416:                     * ⚠ The POC could only measure from feature nodes, because
-SHARED:route/GtRoute.kt:2417:                     * Python kept terminal-to-terminal distances only -- and it
-SHARED:route/GtRoute.kt:2418:                     * under-enriched as a result. Dij holds distances to EVERY
-SHARED:route/GtRoute.kt:2419:                     * node, so this measures from the real path.
-SHARED:route/GtRoute.kt:2421:                    val onRoute = HashSet<Long>()
-SHARED:route/GtRoute.kt:2422:                    for (ei in eids) { onRoute.add(g.edges[ei].u); onRoute.add(g.edges[ei].v) }
-SHARED:route/GtRoute.kt:2423:                    var best: Triple<Double, Long, Pair<List<Long>, Double>>? = null
-SHARED:route/GtRoute.kt:2424:                    for (p in poiNodes) {
-SHARED:route/GtRoute.kt:2425:                        if (p in combo) continue
-SHARED:route/GtRoute.kt:2426:                        if (p !in (perOrigin[ok] ?: emptyList())) continue
-SHARED:route/GtRoute.kt:2427:                        val bad = badPair[ok] ?: HashSet()
-SHARED:route/GtRoute.kt:2428:                        if (combo.any { (p xor it) in bad }) continue
-SHARED:route/GtRoute.kt:2429:                        val dp = dij[p]?.dist
-SHARED:route/GtRoute.kt:2430:                        var near = Double.MAX_VALUE
-SHARED:route/GtRoute.kt:2431:                        if (dp != null) for (n in onRoute) {
-SHARED:route/GtRoute.kt:2433:                            if (d < near) near = d
-SHARED:route/GtRoute.kt:2435:                        if (near * 2.0 > headroom) { screened++; continue }
-SHARED:route/GtRoute.kt:2436:                        tried++
-SHARED:route/GtRoute.kt:2437:                        val trial = ArrayList(combo); trial.add(p)
-SHARED:route/GtRoute.kt:2438:                        val ord = orderTour(trial, ok) { a, b -> dist(a, b) } ?: continue
-SHARED:route/GtRoute.kt:2439:                        if (ord.second > req.milesHigh) continue
-SHARED:route/GtRoute.kt:2440:                        val gain = scoreSet(trial, poiAt) - scoreSet(combo, poiAt)
-SHARED:route/GtRoute.kt:2441:                        if (gain <= 0.0) continue
-SHARED:route/GtRoute.kt:2442:                        if (best == null || gain > best!!.first) best = Triple(gain, p, ord)
-SHARED:route/GtRoute.kt:2444:                    val b = best
-SHARED:route/GtRoute.kt:2446:                        combo.add(b.second)
-SHARED:route/GtRoute.kt:2447:                        val seq = listOf(ok) + b.third.first + listOf(ok)
-SHARED:route/GtRoute.kt:2448:                        val pe = pathOf(dij, seq)
-SHARED:route/GtRoute.kt:2450:                            eids = pe; miles = b.third.second; added++; improving = true
-SHARED:route/GtRoute.kt:2455:            enriched.add(Cand(scoreSet(combo, poiAt), miles, combo, origin, eids))
-SHARED:route/GtRoute.kt:2457:        log.i { "enriched ${enriched.size} ride(s), $added feature(s) added; " +
-SHARED:route/GtRoute.kt:2458:            "$screened screened by detour, $tried solved" }
-SHARED:route/GtRoute.kt:2459:        found.clear(); found.addAll(enriched)
-SHARED:route/GtRoute.kt:2461:        /* ── AIRETURNFILL-2026-11-11: FINISH EACH RIDE -- come back by another trail, fill toward the ceiling ───────────────
-SHARED:route/GtRoute.kt:2462:         * ⭐ The 08-24 design: "ceiling - tour is the surplus, and the existing engine spends it backfilling features and
-SHARED:route/GtRoute.kt:2463:         * avoiding retrace." The 08-26 engine kept the SHORTEST tour per combination as the ride (it was meant as the filter:
-SHARED:route/GtRoute.kt:2464:         * "the answer only has to be good enough to FILTER on"), so a far pin came back as a straight line in and out and a
-SHARED:route/GtRoute.kt:2465:         * sparse network never reached the floor. Fred 11-11: "the scenic route not the fastest". Scores are untouched.
-SHARED:route/GtRoute.kt:2467:        if (RETURN_AND_FILL) {
-SHARED:route/GtRoute.kt:2468:            onProgress?.invoke(Progress("Filling the distance"))
-SHARED:route/GtRoute.kt:2469:            fun routeLegs(st: List<Long>, base: Map<Int, Double>): List<Int>? {   // AIVARIATIONS-2026-11-11: base = earlier variations' trails
-SHARED:route/GtRoute.kt:2470:                val pen = HashMap<Int, Double>(base); val out = ArrayList<Int>()
-SHARED:route/GtRoute.kt:2471:                for (i in 0 until st.size - 1) {
-SHARED:route/GtRoute.kt:2472:                    val d = dijkstra(st[i], g, pen)
-SHARED:route/GtRoute.kt:2473:                    val pe = pathEdges(d, st[i], st[i + 1]) ?: return null
-SHARED:route/GtRoute.kt:2474:                    out.addAll(pe); for (e in pe) pen[e] = PENALTY
-SHARED:route/GtRoute.kt:2478:            fun milesOf(e: List<Int>): Double { var m = 0.0; for (x in e) m += g.edges[x].miles; return m }
-SHARED:route/GtRoute.kt:2479:            fun retraceOf(e: List<Int>): Double {
-SHARED:route/GtRoute.kt:2480:                val seenE = HashSet<Int>(); var rep = 0.0; var tot = 0.0
-SHARED:route/GtRoute.kt:2481:                for (x in e) { val m = g.edges[x].miles; tot += m; if (!seenE.add(x)) rep += m }
-SHARED:route/GtRoute.kt:2484:            val finished = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2485:            var filledN = 0
-SHARED:route/GtRoute.kt:2487:            for (c in found) {
-SHARED:route/GtRoute.kt:2488:                val ok = liveOrigins.firstOrNull { it.third == c.origin }?.first
-SHARED:route/GtRoute.kt:2489:                val ord = if (ok == null) null else orderTour(c.combo, ok) { a, b -> dist(a, b) }
-SHARED:route/GtRoute.kt:2490:                if (ok == null || ord == null) { finished.add(c); continue }
-SHARED:route/GtRoute.kt:2491:                val stops = ArrayList<Long>(); stops.add(ok); stops.addAll(ord.first); stops.add(ok)
-SHARED:route/GtRoute.kt:2492:                val dFrom = HashMap<Long, Map<Long, Double>>()
-SHARED:route/GtRoute.kt:2493:                for (s in stops) dij[s]?.let { dFrom[s] = it.dist }
-SHARED:route/GtRoute.kt:2494:                val comp = dij[ok]?.dist?.keys ?: emptySet<Long>()
-SHARED:route/GtRoute.kt:2495:                val junc = comp.filter { (g.lAdj[it]?.size ?: 0) != 2 }.sorted()
-SHARED:route/GtRoute.kt:2496:                val vias = if (junc.size <= FILL_VIAS) junc else { val step = junc.size / FILL_VIAS; junc.filterIndexed { i, _ -> i % step == 0 }.take(FILL_VIAS) }
-SHARED:route/GtRoute.kt:2498:                fun finishRide(base: Map<Int, Double>): List<Int>? {
-SHARED:route/GtRoute.kt:2499:                    val pe0 = routeLegs(stops, base) ?: return null
-SHARED:route/GtRoute.kt:2500:                    if (milesOf(pe0) > req.milesHigh) return null
-SHARED:route/GtRoute.kt:2501:                    var curE: List<Int> = pe0
-SHARED:route/GtRoute.kt:2502:                    var curM = milesOf(curE)
-SHARED:route/GtRoute.kt:2503:                    var cur: List<Long> = stops
-SHARED:route/GtRoute.kt:2504:                    val triedV = HashSet<Long>()
-SHARED:route/GtRoute.kt:2505:                    var steps = 0
-SHARED:route/GtRoute.kt:2506:                    while (steps < FILL_STEPS) {
-SHARED:route/GtRoute.kt:2507:                        steps++
-SHARED:route/GtRoute.kt:2508:                        var pickAdd = 0.0; var pickI = -1; var pickV = 0L
-SHARED:route/GtRoute.kt:2509:                        for (v in vias) {
-SHARED:route/GtRoute.kt:2510:                            if (v in triedV || v in cur) continue
-SHARED:route/GtRoute.kt:2511:                            for (i in 0 until cur.size - 1) {
-SHARED:route/GtRoute.kt:2513:                                val da = dFrom[a]?.get(v) ?: continue
-SHARED:route/GtRoute.kt:2514:                                val db = dFrom[b]?.get(v) ?: continue
-SHARED:route/GtRoute.kt:2515:                                val dab = dFrom[a]?.get(b) ?: continue
-SHARED:route/GtRoute.kt:2517:                                if (add < 1.0 || curM + add > req.milesHigh) continue
-SHARED:route/GtRoute.kt:2518:                                if (add > pickAdd) { pickAdd = add; pickI = i; pickV = v }
-SHARED:route/GtRoute.kt:2521:                        if (pickI < 0) break
-SHARED:route/GtRoute.kt:2522:                        triedV.add(pickV)
-SHARED:route/GtRoute.kt:2523:                        val trial = ArrayList(cur); trial.add(pickI + 1, pickV)
-SHARED:route/GtRoute.kt:2524:                        val te = routeLegs(trial, base) ?: continue
-SHARED:route/GtRoute.kt:2525:                        val tm = milesOf(te)
-SHARED:route/GtRoute.kt:2526:                        if (tm > req.milesHigh || retraceOf(te) > MAX_RETRACE_PCT) continue
-SHARED:route/GtRoute.kt:2527:                        if (!dFrom.containsKey(pickV)) dFrom[pickV] = dijkstra(pickV, g, emptyMap()).dist
-SHARED:route/GtRoute.kt:2528:                        cur = trial; curE = te; curM = tm
-SHARED:route/GtRoute.kt:2530:                    return curE
-SHARED:route/GtRoute.kt:2532:                val first = finishRide(emptyMap()) ?: c.eids
-SHARED:route/GtRoute.kt:2533:                val fm = milesOf(first)
-SHARED:route/GtRoute.kt:2534:                if (fm > c.miles + 0.05) filledN++
-SHARED:route/GtRoute.kt:2535:                finished.add(Cand(c.score, fm, c.combo, c.origin, first))
-SHARED:route/GtRoute.kt:2536:                if (first !== c.eids) {
-SHARED:route/GtRoute.kt:2537:                    val used = HashMap<Int, Double>(); for (e in first) used[e] = PENALTY
-SHARED:route/GtRoute.kt:2539:                        val ve = finishRide(used) ?: break
-SHARED:route/GtRoute.kt:2540:                        finished.add(Cand(c.score, milesOf(ve), c.combo, c.origin, ve)); varN++
-SHARED:route/GtRoute.kt:2541:                        for (e in ve) used[e] = PENALTY
-SHARED:route/GtRoute.kt:2546:            val belowFloor = finished.count { it.miles < req.milesLow }
-SHARED:route/GtRoute.kt:2547:            found.clear(); found.addAll(finished.filter { it.miles >= req.milesLow })
-SHARED:route/GtRoute.kt:2548:            if (belowFloor > 0) log.i { "AIBANDAFTERFILL-2026-11-11: " + belowFloor + " finished ride(s) still under " + req.milesLow.toInt() + " mi -- dropped" }
-SHARED:route/GtRoute.kt:2549:            log.i { "AIRETURNFILL-2026-11-11: finished " + finished.size + " ride(s), " + filledN + " lengthened, " + varN + " variation(s) (return by another trail, fill toward " + req.milesHigh.toInt() + " mi)" }
-SHARED:route/GtRoute.kt:2552:        val p1 = HashMap<String, ArrayList<Cand>>()
-SHARED:route/GtRoute.kt:2553:        for (c in found) p1.getOrPut(c.origin + "|" + c.combo.sorted().joinToString(",")) {
-SHARED:route/GtRoute.kt:2555:        val afterP1 = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2557:            lst.sortByDescending { it.miles }
-SHARED:route/GtRoute.kt:2558:            val keep = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2559:            for (c in lst) if (keep.all { abs(c.miles - it.miles) >= minApart }) keep.add(c)
-SHARED:route/GtRoute.kt:2560:            afterP1.addAll(keep)
-SHARED:route/GtRoute.kt:2562:        val p2 = HashMap<String, ArrayList<Cand>>()
-SHARED:route/GtRoute.kt:2563:        for (c in afterP1) p2.getOrPut(c.combo.sorted().joinToString(",")) { ArrayList() }.add(c)
-SHARED:route/GtRoute.kt:2564:        val afterP2 = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2566:            lst.sortByDescending { it.miles }
-SHARED:route/GtRoute.kt:2567:            val keep = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2568:            for (c in lst) if (keep.all { abs(c.miles - it.miles) >= minApart }) keep.add(c)
-SHARED:route/GtRoute.kt:2569:            afterP2.addAll(keep)
-SHARED:route/GtRoute.kt:2573:        if (RETURN_AND_FILL) { afterP2.clear(); afterP2.addAll(found) }
-SHARED:route/GtRoute.kt:2575:         * ⛔ Measured: ride 6 was ride 4 with one knoll dropped -- the knoll
-SHARED:route/GtRoute.kt:2576:         * sat close to the line already taken, so 80% of the trails were the
-SHARED:route/GtRoute.kt:2577:         * same. Same ground, one fewer feature, 9.7 fewer miles. DOMINATED.
-SHARED:route/GtRoute.kt:2578:         * ⚠ "Better" is unambiguous: more features, then more miles.
-SHARED:route/GtRoute.kt:2580:        afterP2.sortWith(compareByDescending<Cand> { it.combo.size }
-SHARED:route/GtRoute.kt:2581:            .thenByDescending { it.miles })
-SHARED:route/GtRoute.kt:2582:        val finalC = ArrayList<Cand>()
-SHARED:route/GtRoute.kt:2583:        val kept = ArrayList<Set<Int>>()
-SHARED:route/GtRoute.kt:2584:        for (c in afterP2) {
-SHARED:route/GtRoute.kt:2585:            val es = c.eids.toSet()
-SHARED:route/GtRoute.kt:2587:            for (k in kept) {
-SHARED:route/GtRoute.kt:2588:                val u = (es + k).size
-SHARED:route/GtRoute.kt:2589:                if (u > 0 && (es intersect k).size.toDouble() / u >= maxOverlap) {
-SHARED:route/GtRoute.kt:2594:            var stMax = 0.0
-SHARED:route/GtRoute.kt:2595:            var stKill = -1
-SHARED:route/GtRoute.kt:2596:            for ((sdi, sdk) in kept.withIndex()) {
-SHARED:route/GtRoute.kt:2597:                val sdu = (es + sdk).size
-SHARED:route/GtRoute.kt:2598:                val sdv = if (sdu > 0) (es intersect sdk).size.toDouble() / sdu else 0.0
-SHARED:route/GtRoute.kt:2599:                if (sdv > stMax) stMax = sdv
-SHARED:route/GtRoute.kt:2600:                if (stKill < 0 && sdv >= maxOverlap) stKill = sdi
-SHARED:route/GtRoute.kt:2602:            stage.add("stage17_pass3|" + (if (dup) "KILLED" else "KEPT") + "|" +
-SHARED:route/GtRoute.kt:2603:                c.combo.size + "f|score=" + c.score + "|mi=" + c.miles + "|legs=" + es.size +
-SHARED:route/GtRoute.kt:2604:                "|max_overlap=" + stMax + "|threshold=" + maxOverlap +
-SHARED:route/GtRoute.kt:2605:                "|killed_by_kept_index=" + stKill + "|kept_so_far=" + kept.size +
-SHARED:route/GtRoute.kt:2606:                "|" + c.combo.map { stNm(it) }.sorted().joinToString(", "))
-SHARED:route/GtRoute.kt:2607:            if (!dup) { finalC.add(c); kept.add(es) }
-SHARED:route/GtRoute.kt:2609:        log.i { "dedupe: ${found.size} raw -> ${afterP2.size} -> ${finalC.size} distinct" }
-SHARED:route/GtRoute.kt:2610:        if (finalC.size < wantRides) {
-SHARED:route/GtRoute.kt:2611:            log.i { "only ${finalC.size} genuinely different ride(s) here — " +
-SHARED:route/GtRoute.kt:2612:                "padding would mean offering rides sharing most of their trails " +
-SHARED:route/GtRoute.kt:2613:                "with one already shown" }
-SHARED:route/GtRoute.kt:2616:        /* AIDUMP-2026-11-24: the WHOLE ranked candidate array plus the POI universe, written
-SHARED:route/GtRoute.kt:2617:         * beside the drafts as a .txt so a Droid run and an iPad run can be diffed file to
-SHARED:route/GtRoute.kt:2618:         * file. The iPad cannot emit log.i (Kermit's platformLogWriter is dark there), so this
-SHARED:route/GtRoute.kt:2619:         * is the only way these numbers leave that device. .txt, not .json, because both
-SHARED:route/GtRoute.kt:2620:         * listDrafts() implementations would otherwise show it as a draft.
-SHARED:route/GtRoute.kt:2621:         * Nothing here computes anything new -- every value is already in scope.
-SHARED:route/GtRoute.kt:2624:            fun bits(d: Double) = JsonPrimitive(d.toRawBits().toString())
-SHARED:route/GtRoute.kt:2626:            for (k in poiAt.keys.sorted())
-SHARED:route/GtRoute.kt:2627:                for (p in (poiAt[k] ?: emptyList()).sortedBy { it.name })
-SHARED:route/GtRoute.kt:2629:                        put("node", JsonPrimitive(k.toString()))
-SHARED:route/GtRoute.kt:2630:                        put("name", JsonPrimitive(p.name))
-SHARED:route/GtRoute.kt:2631:                        put("fclass", JsonPrimitive(p.fclass))
-SHARED:route/GtRoute.kt:2633:                        put("off_mi", JsonPrimitive(p.offMi))
-SHARED:route/GtRoute.kt:2634:                        put("off_mi_bits", bits(p.offMi))
-SHARED:route/GtRoute.kt:2635:                        put("score_alone", JsonPrimitive(scoreSet(listOf(k), poiAt)))
-SHARED:route/GtRoute.kt:2636:                        put("score_alone_bits", bits(scoreSet(listOf(k), poiAt)))
-SHARED:route/GtRoute.kt:2638:            val orig = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2639:            for ((ok, _, onm) in origins)
-SHARED:route/GtRoute.kt:2640:                orig.add(buildJsonObject {
-SHARED:route/GtRoute.kt:2641:                    put("origin", JsonPrimitive(onm))
-SHARED:route/GtRoute.kt:2642:                    put("usable_features", JsonPrimitive((perOrigin[ok] ?: emptyList()).size))
-SHARED:route/GtRoute.kt:2643:                    put("tested_ceiling", JsonPrimitive(testedCeil[ok] ?: ceilingSize))
-SHARED:route/GtRoute.kt:2644:                    put("bad_pairs", JsonPrimitive((badPair[ok] ?: HashSet()).size))
-SHARED:route/GtRoute.kt:2646:            val cands = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2647:            finalC.forEachIndexed { i, c ->
-SHARED:route/GtRoute.kt:2648:                val nms = c.combo.flatMap { n -> (poiAt[n] ?: emptyList()).map { it.name } }
-SHARED:route/GtRoute.kt:2649:                    .distinct().sorted()
-SHARED:route/GtRoute.kt:2650:                cands.add(buildJsonObject {
-SHARED:route/GtRoute.kt:2651:                    put("rank", JsonPrimitive(i + 1))
-SHARED:route/GtRoute.kt:2652:                    put("shown_to_rider", JsonPrimitive(i < wantRides))
-SHARED:route/GtRoute.kt:2653:                    put("score", JsonPrimitive(c.score))
-SHARED:route/GtRoute.kt:2654:                    put("score_bits", bits(c.score))
-SHARED:route/GtRoute.kt:2655:                    put("miles", JsonPrimitive(c.miles))
-SHARED:route/GtRoute.kt:2656:                    put("miles_bits", bits(c.miles))
-SHARED:route/GtRoute.kt:2657:                    put("feature_count", JsonPrimitive(c.combo.size))
-SHARED:route/GtRoute.kt:2659:                    put("nodes", JsonArray(c.combo.sorted().map { JsonPrimitive(it.toString()) }))
-SHARED:route/GtRoute.kt:2660:                    put("origin", JsonPrimitive(c.origin))
-SHARED:route/GtRoute.kt:2661:                    put("leg_count", JsonPrimitive(c.eids.size))
-SHARED:route/GtRoute.kt:2662:                    put("leg_ids", JsonArray(c.eids.sorted().map { JsonPrimitive(it) }))
-SHARED:route/GtRoute.kt:2665:            val dump = buildJsonObject {
-SHARED:route/GtRoute.kt:2667:                put("generated", JsonPrimitive(env.nowIso()))
-SHARED:route/GtRoute.kt:2668:                put("request", buildJsonObject {
-SHARED:route/GtRoute.kt:2669:                    put("anchor", JsonPrimitive(req.name))
-SHARED:route/GtRoute.kt:2670:                    put("lat", JsonPrimitive(req.anchorLat))
-SHARED:route/GtRoute.kt:2671:                    put("lon", JsonPrimitive(req.anchorLon))
-SHARED:route/GtRoute.kt:2672:                    put("miles_low", JsonPrimitive(req.milesLow))
-SHARED:route/GtRoute.kt:2673:                    put("miles_high", JsonPrimitive(req.milesHigh))
-SHARED:route/GtRoute.kt:2674:                    put("mph_low", JsonPrimitive(req.mphLow))
-SHARED:route/GtRoute.kt:2675:                    put("mph_high", JsonPrimitive(req.mphHigh))
-SHARED:route/GtRoute.kt:2678:                    put("poi_nodes", JsonPrimitive(poiNodes.size))
-SHARED:route/GtRoute.kt:2679:                    put("usable_nodes", JsonPrimitive(usable.size))
-SHARED:route/GtRoute.kt:2680:                    put("max_poi", JsonPrimitive(maxPoi))
-SHARED:route/GtRoute.kt:2681:                    put("ranked", JsonPrimitive(ranked.size))
-SHARED:route/GtRoute.kt:2682:                    put("ceiling_size", JsonPrimitive(ceilingSize))
-SHARED:route/GtRoute.kt:2683:                    put("working", JsonPrimitive(working.size))
-SHARED:route/GtRoute.kt:2684:                    put("working_max", JsonPrimitive(workingMax))
-SHARED:route/GtRoute.kt:2685:                    put("enrich_n", JsonPrimitive(enrichN))
-SHARED:route/GtRoute.kt:2687:                    put("killed_by_pair_table", JsonPrimitive(killed))
-SHARED:route/GtRoute.kt:2688:                    put("solved", JsonPrimitive(solved))
-SHARED:route/GtRoute.kt:2689:                    put("raw_candidates", JsonPrimitive(found.size))
-SHARED:route/GtRoute.kt:2690:                    put("distinct_candidates", JsonPrimitive(finalC.size))
-SHARED:route/GtRoute.kt:2691:                    put("want_rides", JsonPrimitive(wantRides))
-SHARED:route/GtRoute.kt:2693:                put("origins", JsonArray(orig))
-SHARED:route/GtRoute.kt:2695:                put("candidates", JsonArray(cands))
-SHARED:route/GtRoute.kt:2697:            val stOk = env.jsonWrite("aistage_2026-11-26.txt",
-SHARED:route/GtRoute.kt:2698:                stage.joinToString("\n") + "\n")
-SHARED:route/GtRoute.kt:2699:            log.i { "ROUTESTAGE-2026-11-26: wrote=" + stOk + " aistage_2026-11-26.txt -- " +
-SHARED:route/GtRoute.kt:2700:                stage.size + " stage line(s)" }
-SHARED:route/GtRoute.kt:2701:            val ok = env.jsonWrite("aidump_2026-11-24.txt", dump.toString())
-SHARED:route/GtRoute.kt:2703:                uni.size + " poi row(s), " + cands.size + " candidate(s)" }
-SHARED:route/GtRoute.kt:2706:        val picks = ArrayList<Triple<List<Int>, Double, List<Long>>>()
-SHARED:route/GtRoute.kt:2707:        for (c in finalC.take(wantRides)) {
-SHARED:route/GtRoute.kt:2708:            val pins = c.combo.count { n -> poiAt[n]?.any { it.fclass == USERPIN } == true }
-SHARED:route/GtRoute.kt:2709:            log.i { "ride: ${GtFmt.f(c.miles, 1)} mi, ${c.combo.size} features" +
-SHARED:route/GtRoute.kt:2710:                (if (req.includePoints.isNotEmpty()) ", $pins of your places" else "") +
-SHARED:route/GtRoute.kt:2711:                ", from ${c.origin}" }
-SHARED:route/GtRoute.kt:2712:            picks.add(Triple(c.eids, c.miles, c.combo))
-SHARED:route/GtRoute.kt:2714:        if (picks.isEmpty()) {
-SHARED:route/GtRoute.kt:2715:            st.stop = "no ride fits ${req.milesLow.toInt()}-${req.milesHigh.toInt()} miles"   // AIFAIL-2026-11-03
-SHARED:route/GtRoute.kt:2716:            onProgress?.invoke(Progress("No rides found", "Try a wider range."))
-SHARED:route/GtRoute.kt:2721:        val label = req.name.ifBlank { "Ride" }
-SHARED:route/GtRoute.kt:2723:        picks.forEachIndexed { i, (eids, miles, _) ->
-SHARED:route/GtRoute.kt:2724:            val draftName = "$label Route ${i + 1}"
-SHARED:route/GtRoute.kt:2725:            val built = buildDraft(g, poiAt, eids, miles, req, draftName)
-SHARED:route/GtRoute.kt:2726:            out.add(built)
-SHARED:route/GtRoute.kt:2728:        onProgress?.invoke(Progress("Done", "${out.size} routes"))
-SHARED:route/GtRoute.kt:2736:    private fun buildDraft(
-SHARED:route/GtRoute.kt:2737:        g: Graph, poiAt: Map<Long, List<Poi>>, eids: List<Int>,
-SHARED:route/GtRoute.kt:2738:        miles: Double, req: Request, draftName: String,
-SHARED:route/GtRoute.kt:2740:        val verts = ArrayList<JsonElement>()   // STEP13: JSONArray -- made a JsonArray when the draft is built
-SHARED:route/GtRoute.kt:2741:        val legs = ArrayList<Triple<String, Double, Double>>()   // trail, from, to
-SHARED:route/GtRoute.kt:2742:        val cautions = LinkedHashMap<Long, JsonObject>()
-SHARED:route/GtRoute.kt:2743:        val seenPoi = LinkedHashSet<String>()
-SHARED:route/GtRoute.kt:2744:        val poiOrder = ArrayList<Poi>()
-SHARED:route/GtRoute.kt:2745:        val poiMile = HashMap<String, Double>()
-SHARED:route/GtRoute.kt:2748:        var prevName: String? = null
-SHARED:route/GtRoute.kt:2749:        var legStart = 0.0
-SHARED:route/GtRoute.kt:2750:        var prevTid: String? = null
-SHARED:route/GtRoute.kt:2751:        var lastLat = 0.0; var lastLon = 0.0
-SHARED:route/GtRoute.kt:2752:        var first = true
-SHARED:route/GtRoute.kt:2754:        for (e in eids) {
-SHARED:route/GtRoute.kt:2755:            val ed = g.edges[e]
-SHARED:route/GtRoute.kt:2757:            if (!first) {
-SHARED:route/GtRoute.kt:2758:                val dFirst = hav(lastLat, lastLon, seg[0][0], seg[0][1])
-SHARED:route/GtRoute.kt:2759:                val dLast = hav(lastLat, lastLon, seg[seg.size - 1][0], seg[seg.size - 1][1])
-SHARED:route/GtRoute.kt:2760:                if (dFirst > dLast) seg = seg.reversed()
-SHARED:route/GtRoute.kt:2772:            if (prevTid != null && ed.trailId != prevTid && !first) {
-SHARED:route/GtRoute.kt:2773:                val jk = cellKey(seg[0][0], seg[0][1])
-SHARED:route/GtRoute.kt:2774:                val ctr = g.jCentre[jk] ?: seg[0]
-SHARED:route/GtRoute.kt:2775:                verts.add(vertex(ctr[0], ctr[1], prevTid!!))
-SHARED:route/GtRoute.kt:2776:                val out10 = alongPolyline(seg, 10.0 / 5280.0)
-SHARED:route/GtRoute.kt:2777:                verts.add(vertex(out10[0], out10[1], ed.trailId))
-SHARED:route/GtRoute.kt:2781:                if (!first && j == 0) continue
-SHARED:route/GtRoute.kt:2782:                verts.add(vertex(p[0], p[1], ed.trailId))
-SHARED:route/GtRoute.kt:2783:                first = false
-SHARED:route/GtRoute.kt:2785:            lastLat = seg[seg.size - 1][0]; lastLon = seg[seg.size - 1][1]
-SHARED:route/GtRoute.kt:2787:            val lbl = ed.name ?: "unnamed track"
-SHARED:route/GtRoute.kt:2788:            if (lbl != prevName) {
-SHARED:route/GtRoute.kt:2789:                if (prevName != null) legs.add(Triple(prevName!!, legStart, cum))
-SHARED:route/GtRoute.kt:2790:                prevName = lbl; legStart = cum
-SHARED:route/GtRoute.kt:2792:            cum += ed.miles
-SHARED:route/GtRoute.kt:2795:                for (p in poiAt[k] ?: emptyList()) {
-SHARED:route/GtRoute.kt:2796:                    if (seenPoi.add(p.name)) { poiOrder.add(p); poiMile[p.name] = cum }
-SHARED:route/GtRoute.kt:2798:                val gp = g.gapFt[k] ?: 0.0
-SHARED:route/GtRoute.kt:2799:                if (gp > CAUTION_FT && k !in cautions) {
-SHARED:route/GtRoute.kt:2800:                    val n = g.nodes[k] ?: continue
-SHARED:route/GtRoute.kt:2801:                    cautions[k] = buildJsonObject {
-SHARED:route/GtRoute.kt:2802:                        put("at_mi", num(round2(cum))); put("gap_ft", num(round1(gp)))
-SHARED:route/GtRoute.kt:2806:            prevTid = ed.trailId
-SHARED:route/GtRoute.kt:2808:        if (prevName != null) legs.add(Triple(prevName!!, legStart, cum))
-SHARED:route/GtRoute.kt:2810:        val hoursLow = miles / req.mphHigh
-SHARED:route/GtRoute.kt:2811:        val hoursHigh = miles / req.mphLow
-SHARED:route/GtRoute.kt:2812:        val mix = poiOrder.groupingBy { it.fclass }.eachCount()
-SHARED:route/GtRoute.kt:2813:        val mixStr = mix.entries.sortedByDescending { it.value }
-SHARED:route/GtRoute.kt:2814:            .joinToString(", ") { "${it.value} ${plural(it.key, it.value)}" }
-SHARED:route/GtRoute.kt:2816:        val notes = narrative(poiOrder, poiMile, legs, cautions.values.toList(),
-SHARED:route/GtRoute.kt:2817:            miles, hoursLow, hoursHigh, mix, req)
-SHARED:route/GtRoute.kt:2819:        val draft = buildJsonObject {
-SHARED:route/GtRoute.kt:2821:            put("name", JsonPrimitive(draftName))
-SHARED:route/GtRoute.kt:2822:            put("createdAt", JsonPrimitive(nowIso()))
-SHARED:route/GtRoute.kt:2823:            put("updatedAt", JsonPrimitive(nowIso()))
-SHARED:route/GtRoute.kt:2824:            put("method", JsonPrimitive("suggest"))
-SHARED:route/GtRoute.kt:2825:            put("vertices", JsonArray(verts))
-SHARED:route/GtRoute.kt:2826:            put("notes", notes)
-SHARED:route/GtRoute.kt:2831:        env.jsonWrite(draftName + ".json", draft.toString())
-SHARED:route/GtRoute.kt:2834:            draftName, miles, hoursLow, hoursHigh, poiOrder.size, mixStr, draftName
-SHARED:route/GtRoute.kt:2838:    private fun vertex(lat: Double, lon: Double, trailId: String) = buildJsonObject {
-SHARED:route/GtRoute.kt:2839:        put("lat", num(round6(lat))); put("lon", num(round6(lon)))
-SHARED:route/GtRoute.kt:2840:        put("lineId", JsonPrimitive(trailId)); put("lineType", JsonPrimitive("trail"))
-SHARED:route/GtRoute.kt:2841:        put("segmentIndex", JsonPrimitive(-1)); put("t", num(0.0))
-SHARED:route/GtRoute.kt:2844:        put("snapped", JsonPrimitive(true))
-SHARED:route/GtRoute.kt:2847:    /** A point `wantMi` ALONG a polyline -- not on a straight bearing, so a
-SHARED:route/GtRoute.kt:2848:     *  sharp turn still lands on the trail. */
-SHARED:route/GtRoute.kt:2849:    private fun alongPolyline(pts: List<DoubleArray>, wantMi: Double): DoubleArray {
-SHARED:route/GtRoute.kt:2851:        for (i in 0 until pts.size - 1) {
-SHARED:route/GtRoute.kt:2862:        return pts[pts.size - 1]
-SHARED:route/GtRoute.kt:2866:     * The narrative a RIDER reads. Fred, 08-22: "nothing human readable here
-SHARED:route/GtRoute.kt:2867:     * about feature and poi on this route -- needs to point to what's in this
-SHARED:route/GtRoute.kt:2868:     * ride." Structured data stays underneath for the panel and for route_notes.
-SHARED:route/GtRoute.kt:2870:    private fun narrative(
-SHARED:route/GtRoute.kt:2871:        pois: List<Poi>, poiMile: Map<String, Double>,
-SHARED:route/GtRoute.kt:2872:        legs: List<Triple<String, Double, Double>>,
-SHARED:route/GtRoute.kt:2873:        cautions: List<JsonObject>,
-SHARED:route/GtRoute.kt:2874:        miles: Double, hLow: Double, hHigh: Double,
-SHARED:route/GtRoute.kt:2875:        mix: Map<String, Int>, req: Request,
-SHARED:route/GtRoute.kt:2876:    ): JsonObject {
-SHARED:route/GtRoute.kt:2877:        val plainNames = mapOf(
-SHARED:route/GtRoute.kt:2881:        val bits = mix.entries.sortedByDescending { it.value }
-SHARED:route/GtRoute.kt:2882:            .map { "${it.value} ${plural(plainNames[it.key] ?: it.key, it.value)}" }
-SHARED:route/GtRoute.kt:2884:        val headline = GtFmt.f(miles, 0) + " miles, roughly " + GtFmt.f(hLow, 0) + " to " + GtFmt.f(hHigh, 0) + " hours. " +
-SHARED:route/GtRoute.kt:2885:                (if (bits.isEmpty()) "No named features on this one"
-SHARED:route/GtRoute.kt:2886:                else joinList(bits).replaceFirstChar { it.uppercase() } + " along the way") + "."
-SHARED:route/GtRoute.kt:2888:        val seeArr = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2889:        val stopArr = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2891:        while (i < pois.size) {
-SHARED:route/GtRoute.kt:2892:            val p = pois[i]
-SHARED:route/GtRoute.kt:2893:            val m = poiMile[p.name] ?: 0.0
-SHARED:route/GtRoute.kt:2894:            seeArr.add(JsonPrimitive("${p.name} \u2014 ${plainNames[p.fclass] ?: p.fclass}"))
-SHARED:route/GtRoute.kt:2896:            val same = arrayListOf(p)
-SHARED:route/GtRoute.kt:2897:            while (i + 1 < pois.size && abs((poiMile[pois[i + 1].name] ?: 0.0) - m) < 0.15) {
-SHARED:route/GtRoute.kt:2898:                i++; same.add(pois[i]); seeArr.add(JsonPrimitive(
-SHARED:route/GtRoute.kt:2899:                    "${pois[i].name} \u2014 ${plainNames[pois[i].fclass] ?: pois[i].fclass}"))
-SHARED:route/GtRoute.kt:2901:            stopArr.add(JsonPrimitive(
-SHARED:route/GtRoute.kt:2902:                if (same.size == 1)
-SHARED:route/GtRoute.kt:2903:                    "mile " + GtFmt.f(m, 0) + "  " + p.name + " \u2014 " + (plainNames[p.fclass] ?: p.fclass)
-SHARED:route/GtRoute.kt:2905:                    "mile " + GtFmt.f(m, 0) + "  " + joinList(same.map { it.name }) + " \u2014 together at the same spot"
-SHARED:route/GtRoute.kt:2910:        val named = LinkedHashMap<String, Double>()
-SHARED:route/GtRoute.kt:2911:        var unnamedMi = 0.0
-SHARED:route/GtRoute.kt:2912:        for ((t, f, to) in legs) {
-SHARED:route/GtRoute.kt:2913:            if (t == "unnamed track") unnamedMi += (to - f)
-SHARED:route/GtRoute.kt:2914:            else named[t] = (named[t] ?: 0.0) + (to - f)
-SHARED:route/GtRoute.kt:2916:        val namedTxt = joinList(named.entries.sortedByDescending { it.value }.take(5)
-SHARED:route/GtRoute.kt:2917:            .map { it.key + " (" + GtFmt.f(it.value, 0) + " mi)" })
-SHARED:route/GtRoute.kt:2918:        val ground = if (named.isEmpty())
-SHARED:route/GtRoute.kt:2919:            "All " + GtFmt.f(miles, 0) + " miles are on tracks with no name in the data."
-SHARED:route/GtRoute.kt:2921:            "Named trail: " + namedTxt + ". The rest \u2014 " + GtFmt.f(unnamedMi, 0) + " of " + GtFmt.f(miles, 0) +
-SHARED:route/GtRoute.kt:2922:                " miles \u2014 is unnamed track."
-SHARED:route/GtRoute.kt:2924:        val warn = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2925:        if (cautions.isNotEmpty()) {
-SHARED:route/GtRoute.kt:2927:            val worst = cautions.maxOf { (it["gap_ft"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0 }
-SHARED:route/GtRoute.kt:2928:            warn.add(JsonPrimitive(
-SHARED:route/GtRoute.kt:2929:                "" + cautions.size + " junctions on this route are not confirmed in the map data. The two trails " +
-SHARED:route/GtRoute.kt:2930:                    "are drawn between 10 and " + GtFmt.f(worst, 0) + " feet apart, which usually means they meet " +
-SHARED:route/GtRoute.kt:2931:                    "\u2014 but check the satellite view before relying on the turn."
-SHARED:route/GtRoute.kt:2934:        val pctUnnamed = 100.0 * unnamedMi / max(miles, 1.0)
-SHARED:route/GtRoute.kt:2935:        if (pctUnnamed > 50) warn.add(JsonPrimitive(
-SHARED:route/GtRoute.kt:2936:            GtFmt.f(pctUnnamed, 0) + "% of the distance is on tracks with no name in the data. They are real tracks; " +
-SHARED:route/GtRoute.kt:2937:                "nobody has recorded what they are called."
-SHARED:route/GtRoute.kt:2940:        val legsArr = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2941:        for ((t, f, to) in legs) {
-SHARED:route/GtRoute.kt:2943:            legsArr.add(buildJsonObject { put("trail", JsonPrimitive(t))
-SHARED:route/GtRoute.kt:2944:                put("from_mi", num(round2(f))); put("to_mi", num(round2(to)))
-SHARED:route/GtRoute.kt:2945:                put("miles", num(round2(to - f))) })
-SHARED:route/GtRoute.kt:2947:        val featArr = ArrayList<JsonElement>()
-SHARED:route/GtRoute.kt:2948:        for (p in pois) featArr.add(buildJsonObject {
-SHARED:route/GtRoute.kt:2949:            put("name", JsonPrimitive(p.name)); put("fclass", JsonPrimitive(p.fclass))
-SHARED:route/GtRoute.kt:2951:            put("at_mi", num(round2(poiMile[p.name] ?: 0.0)))
-SHARED:route/GtRoute.kt:2952:            put("off_mi", num(round2(p.offMi))) })
-SHARED:route/GtRoute.kt:2953:        val cautArr = ArrayList<JsonElement>(); cautions.forEach { cautArr.add(it) }
-SHARED:route/GtRoute.kt:2956:            put("generated", JsonPrimitive(nowIso()))
-SHARED:route/GtRoute.kt:2957:            put("summary", buildJsonObject {
-SHARED:route/GtRoute.kt:2958:                put("total_miles", num(round2(miles)))
-SHARED:route/GtRoute.kt:2959:                put("est_hours", JsonArray(listOf(num(round2(hLow)), num(round2(hHigh)))))
-SHARED:route/GtRoute.kt:2960:                put("speed_mph", JsonArray(listOf(num(req.mphLow), num(req.mphHigh))))
-SHARED:route/GtRoute.kt:2961:                put("features", JsonPrimitive(pois.size))
-SHARED:route/GtRoute.kt:2962:                put("unconfirmed_junctions", JsonPrimitive(cautions.size)) })
-SHARED:route/GtRoute.kt:2963:            put("narrative", buildJsonObject {
-SHARED:route/GtRoute.kt:2964:                put("headline", JsonPrimitive(headline))
-SHARED:route/GtRoute.kt:2965:                put("what_you_will_see", JsonArray(seeArr))
-SHARED:route/GtRoute.kt:2966:                put("stops_in_order", JsonArray(stopArr))
-SHARED:route/GtRoute.kt:2967:                put("ground_covered", JsonPrimitive(ground))
-SHARED:route/GtRoute.kt:2968:                put("before_you_go", JsonArray(warn)) })
-SHARED:route/GtRoute.kt:2969:            put("legs", JsonArray(legsArr))
-SHARED:route/GtRoute.kt:2970:            put("features", JsonArray(featArr))
-SHARED:route/GtRoute.kt:2971:            put("cautions", JsonArray(cautArr))
-SHARED:route/GtRoute.kt:2976:    private fun plural(w: String, n: Int) = if (n > 1 && !w.endsWith("s")) "${w}s" else w
-SHARED:route/GtRoute.kt:2977:    private fun joinList(items: List<String>): String = when (items.size) {
-SHARED:route/GtRoute.kt:2979:        1 -> items[0]
-SHARED:route/GtRoute.kt:2980:        else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
-SHARED:route/GtRoute.kt:2982:    private fun round1(v: Double) = jRound(v * 10.0) / 10.0
-SHARED:route/GtRoute.kt:2983:    private fun round2(v: Double) = jRound(v * 100.0) / 100.0
-SHARED:route/GtRoute.kt:2984:    private fun round6(v: Double) = jRound(v * 1e6) / 1e6
-SHARED:route/GtRoute.kt:2985:    private fun nowIso(): String =
-SHARED:route/GtRoute.kt:2986:        env.nowIso()   // STEP13: was java.time.Instant.now().toString()
+SHARED:route/GtRoute.kt:2254:                    /* ROUTEFIX3-2026-11-27: TEST EVERY REMOVAL, KEEP THE BEST ONE.
+SHARED:route/GtRoute.kt:2256:                     * This loop used to sort by the solo score and drop grp[0]. Every
+SHARED:route/GtRoute.kt:2258:                     * capture proves it, with order_after_sort identical to the order
+SHARED:route/GtRoute.kt:2259:                     * before it on every removal line. The ceiling was therefore decided
+SHARED:route/GtRoute.kt:2260:                     * by whichever member happened to be first in a list that inherited
+SHARED:route/GtRoute.kt:2261:                     * HashMap iteration order, which is also how the Droid and the iPad
+SHARED:route/GtRoute.kt:2262:                     * came to disagree (2 versus 4) from the same database.
+SHARED:route/GtRoute.kt:2265:                     * and of its seven single removals TWO fit -- drop Blawn (79.57) or
+SHARED:route/GtRoute.kt:2266:                     * drop Iron Mountain (78.51). The engine dropped Pink Knolls (81.83),
+SHARED:route/GtRoute.kt:2268:                     * ceiling 4, when 6 was one removal away.
+SHARED:route/GtRoute.kt:2271:                     * then measured the cost: ceiling 4 yields ZERO candidates scoring
+SHARED:route/GtRoute.kt:2272:                     * >= 10.945; ceiling 6 yields FOURTEEN, including both six-feature
+SHARED:route/GtRoute.kt:2273:                     * rides at 12.37389 -- found by ENUMERATION rather than reached by
+SHARED:route/GtRoute.kt:2274:                     * greedy enrichment growth, which is where the convergence came from.
+SHARED:route/GtRoute.kt:2276:                     * The guard is repaired, not removed: the 08-26 note records 55
+SHARED:route/GtRoute.kt:2277:                     * features giving a clique of 22 where C(55,22) never finished.
+SHARED:route/GtRoute.kt:2278:                     * Cost: grp.size solves per step instead of 1. Measured 4 -> 8.
+SHARED:route/GtRoute.kt:2280:                    var bestDrop = -1
+SHARED:route/GtRoute.kt:2281:                    var bestTour = Double.MAX_VALUE
+SHARED:route/GtRoute.kt:2286:                        val tt = orderTour(sub, ok) { a, b -> dist(a, b) } ?: continue
+SHARED:route/GtRoute.kt:2287:                        if (tt.second < bestTour) { bestTour = tt.second; bestDrop = i }
+SHARED:route/GtRoute.kt:2289:                    if (bestDrop < 0) bestDrop = 0   // size 1, or no sub-tour solvable
+SHARED:route/GtRoute.kt:2290:                    stage.add("stage12_ceil_remove|" + onm + "|drop=" + stNm(grp[bestDrop]) +
+SHARED:route/GtRoute.kt:2291:                        "|solo=" + scoreSet(listOf(grp[bestDrop]), poiAt) +
+SHARED:route/GtRoute.kt:2292:                        "|size_before=" + grp.size +
+SHARED:route/GtRoute.kt:2293:                        "|best_tour_after=" + bestTour +
+SHARED:route/GtRoute.kt:2294:                        "|removals_tested=" + grp.size +
+SHARED:route/GtRoute.kt:2295:                        "|ceiling=" + req.milesHigh)
+SHARED:route/GtRoute.kt:2296:                    grp.removeAt(bestDrop)
+SHARED:route/GtRoute.kt:2298:                if (grp.size < ceilingSize) ceilingSize = grp.size
+SHARED:route/GtRoute.kt:2299:                testedCeil[ok] = grp.size   // AIFEATFLOOR-2026-11-10
+SHARED:route/GtRoute.kt:2300:                log.i { "$onm: clique $cliqueWas -> tested ceiling ${grp.size}" }
+SHARED:route/GtRoute.kt:2302:            log.i { "ceiling tested in $tested solve(s) -> $ceilingSize" }
+SHARED:route/GtRoute.kt:2307:         * features without knowing what they are is a better solution than
+SHARED:route/GtRoute.kt:2308:         * knowing which features remain." He was right -- the pre-cap dropped
+SHARED:route/GtRoute.kt:2309:         * features BY SCORE before anything about them was measured.
+SHARED:route/GtRoute.kt:2310:         * ⭐ Measured: 23 rides found at 15 features, 41 never needed.
+SHARED:route/GtRoute.kt:2314:         * scoreSet on a SINGLE feature takes exactly two values on this ground
+SHARED:route/GtRoute.kt:2315:         * -- 2.0 for a spring, 3.0 for a peak -- so sorting 29 features by it
+SHARED:route/GtRoute.kt:2316:         * yields two buckets and the order inside each was whatever the pool
+SHARED:route/GtRoute.kt:2317:         * handed over. A two-value key cannot rank a 29-member pool.
+SHARED:route/GtRoute.kt:2319:         * Measured 11-26: bad-pair count correlates -0.951 with rides produced.
+SHARED:route/GtRoute.kt:2320:         * Straight-line distance correlates only -0.372, and the most
+SHARED:route/GtRoute.kt:2321:         * productive feature on this ground was the NEAREST one (Mountain
+SHARED:route/GtRoute.kt:2322:         * Spring Peak, 26.2 mi, 14 rides) -- which is why the farthest-first
+SHARED:route/GtRoute.kt:2323:         * ordering that was queued for this slot is not what went in. The
+SHARED:route/GtRoute.kt:2324:         * feature that can still share a ride with the most others goes first.
+SHARED:route/GtRoute.kt:2326:         * [stated] Fred 11-27 00:05: "i would would move that the higher score
+SHARED:route/GtRoute.kt:2327:         * features get loaded in teh table first." Score stays the primary key;
+SHARED:route/GtRoute.kt:2328:         * this only decides the order WITHIN a score.
+SHARED:route/GtRoute.kt:2330:         * The pair table is already built 80-odd lines above, so this is a
+SHARED:route/GtRoute.kt:2331:         * count over a set that exists -- no new distance work.
+SHARED:route/GtRoute.kt:2335:        val badHere = HashMap<Long, Int>()
+SHARED:route/GtRoute.kt:2336:        for (p in poiNodes) {
+SHARED:route/GtRoute.kt:2338:            for ((ok, _, _) in liveOrigins) {
+SHARED:route/GtRoute.kt:2339:                val bp = badPair[ok] ?: continue
+SHARED:route/GtRoute.kt:2340:                for (q in poiNodes) if (q != p && (p xor q) in bp) n++
+SHARED:route/GtRoute.kt:2342:            badHere[p] = n
+SHARED:route/GtRoute.kt:2344:        stage.add("stage13_badpairs|" +
+SHARED:route/GtRoute.kt:2345:            poiNodes.sortedBy { stNm(it) }
+SHARED:route/GtRoute.kt:2346:                .map { stNm(it) + "(" + (badHere[it] ?: 0) + ")" }.joinToString(", "))
+SHARED:route/GtRoute.kt:2347:        val ranked = poiNodes.sortedWith(
+SHARED:route/GtRoute.kt:2348:            compareByDescending<Long> { scoreSet(listOf(it), poiAt) }
+SHARED:route/GtRoute.kt:2349:                .thenBy { badHere[it] ?: 0 }
+SHARED:route/GtRoute.kt:2351:        stage.add("stage13_ranked|" + ranked.size + "|" +
+SHARED:route/GtRoute.kt:2352:            ranked.map { stNm(it) + "(" + scoreSet(listOf(it), poiAt) + ")" }.joinToString(", "))
+SHARED:route/GtRoute.kt:2353:        val working = ArrayList<Long>()
+SHARED:route/GtRoute.kt:2354:        val found = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2356:        var killed = 0L
+SHARED:route/GtRoute.kt:2357:        var solved = 0L
+SHARED:route/GtRoute.kt:2359:        for (feat in ranked) {
+SHARED:route/GtRoute.kt:2360:            if (working.size >= workingMax) {
+SHARED:route/GtRoute.kt:2361:                stage.add("stage13_stop|workingMax|admitted=" + working.size +
+SHARED:route/GtRoute.kt:2362:                    "|limit=" + workingMax + "|not_evaluated=" + (ranked.size - working.size)); break
+SHARED:route/GtRoute.kt:2366:             * It asked "do the candidates so far already hold enrichN distinct rides?"
+SHARED:route/GtRoute.kt:2367:             * and concluded the SEARCH was finished. Three things were wrong with that:
+SHARED:route/GtRoute.kt:2368:             *   - it counted RAW pre-enrichment candidates. The 20 it stopped on became
+SHARED:route/GtRoute.kt:2369:             *     6 distinct rides after enrichment and 5 after the dedupe -- four times
+SHARED:route/GtRoute.kt:2370:             *     fewer than the number it trusted.
+SHARED:route/GtRoute.kt:2371:             *   - quantity is not coverage. Measured 11-27: admission stopped at 8 of 16
+SHARED:route/GtRoute.kt:2372:             *     features, and ALL TEN rides the Droid produced that the iPad did not
+SHARED:route/GtRoute.kt:2373:             *     require one of features 9-16 (The Tetons, Burns Knoll, Blue Knoll,
+SHARED:route/GtRoute.kt:2375:             *   - enrichN is the enrichment BATCH SIZE. Nothing about "20 candidates to
+SHARED:route/GtRoute.kt:2376:             *     enrich" implies "20 candidates is enough searching". One constant was
+SHARED:route/GtRoute.kt:2378:             *     08-26, found by archaeology 11-26.
+SHARED:route/GtRoute.kt:2379:             * It fired EARLIER the better the pool got: Droid admitted 16 with hash
+SHARED:route/GtRoute.kt:2380:             * ordering, the iPad only 8 once ROUTEFIX ordered the pool well, because a
+SHARED:route/GtRoute.kt:2381:             * better order accumulates candidates faster. A constant calibrated against
+SHARED:route/GtRoute.kt:2382:             * a weak search misfires when the search improves.
+SHARED:route/GtRoute.kt:2384:             * workingMax (40) remains the real stop. The line below records where the old
+SHARED:route/GtRoute.kt:2385:             * break WOULD have fired, so the counterfactual stays measurable.
+SHARED:route/GtRoute.kt:2387:            if (!wouldStop && survivorsOf(found.map { Triple(it.combo.size, it.miles, it.eids) },
+SHARED:route/GtRoute.kt:2388:                    maxOverlap) >= enrichN) {
+SHARED:route/GtRoute.kt:2390:                stage.add("stage13_would_have_stopped|admitted=" + working.size +
+SHARED:route/GtRoute.kt:2391:                    "|limit=" + enrichN + "|found=" + found.size +
+SHARED:route/GtRoute.kt:2392:                    "|not_evaluated=" + (ranked.size - working.size) +
+SHARED:route/GtRoute.kt:2393:                    "|next_would_have_been=" + stNm(feat))
+SHARED:route/GtRoute.kt:2395:            working.add(feat)
+SHARED:route/GtRoute.kt:2396:            stage.add("stage13_admit|" + working.size + "|" + stNm(feat) +
+SHARED:route/GtRoute.kt:2397:                "|solo=" + scoreSet(listOf(feat), poiAt))
+SHARED:route/GtRoute.kt:2398:            if (working.isEmpty()) continue   // AIFEATFLOOR-2026-11-10: one feature is enough for a ride (was: 2)
+SHARED:route/GtRoute.kt:2399:            for ((ok, _, onm) in liveOrigins) {
+SHARED:route/GtRoute.kt:2400:                val pool = working.filter { it in (perOrigin[ok] ?: emptyList()) }
+SHARED:route/GtRoute.kt:2401:                if (pool.isEmpty()) continue   // AIFEATFLOOR-2026-11-10
+SHARED:route/GtRoute.kt:2402:                val bad = badPair[ok] ?: HashSet()
+SHARED:route/GtRoute.kt:2403:                var size = minOf(pool.size, testedCeil[ok] ?: ceilingSize)   // AIFEATFLOOR-2026-11-10: this start's own ceiling
+SHARED:route/GtRoute.kt:2404:                while (size >= 1) {   // AIFEATFLOOR-2026-11-10: down to ONE feature (start -> feature -> start)
+SHARED:route/GtRoute.kt:2405:                    forEachCombo(pool, size) { combo ->
+SHARED:route/GtRoute.kt:2407:                        var bad2 = false
+SHARED:route/GtRoute.kt:2408:                        outer@ for (i in combo.indices)
+SHARED:route/GtRoute.kt:2409:                            for (j in i + 1 until combo.size)
+SHARED:route/GtRoute.kt:2410:                                if ((combo[i] xor combo[j]) in bad) { bad2 = true; break@outer }
+SHARED:route/GtRoute.kt:2411:                        if (bad2) { killed++ } else {
+SHARED:route/GtRoute.kt:2412:                            solved++
+SHARED:route/GtRoute.kt:2413:                            val ord = orderTour(combo, ok) { a, b -> dist(a, b) }
+SHARED:route/GtRoute.kt:2414:                            if (ord != null && ord.second <= req.milesHigh && ord.second > st.longestMiles) {   // AIFAILLONGEST-2026-11-11
+SHARED:route/GtRoute.kt:2415:                                st.longestMiles = ord.second; st.longestFeatures = combo.size
+SHARED:route/GtRoute.kt:2418:                            if (ord != null && (ord.second >= req.milesLow || RETURN_AND_FILL) &&
+SHARED:route/GtRoute.kt:2419:                                ord.second <= req.milesHigh) {
+SHARED:route/GtRoute.kt:2420:                                val eids = pathOf(dij, listOf(ok) + ord.first + listOf(ok))
+SHARED:route/GtRoute.kt:2421:                                if (eids != null && found.none { it.combo.toSet() == combo.toSet() }) {
+SHARED:route/GtRoute.kt:2422:                                    found.add(Cand(scoreSet(combo, poiAt), ord.second,
+SHARED:route/GtRoute.kt:2423:                                        combo, onm, eids))
+SHARED:route/GtRoute.kt:2428:                    size--
+SHARED:route/GtRoute.kt:2432:        log.i { "working array ${working.size} feature(s) of ${ranked.size}; " +
+SHARED:route/GtRoute.kt:2433:            "$gen combos, $killed killed by the pair table, $solved solved" }
+SHARED:route/GtRoute.kt:2435:        stage.add("stage13_found_count|" + found.size)
+SHARED:route/GtRoute.kt:2436:        for ((sfi, sfc) in found.withIndex())
+SHARED:route/GtRoute.kt:2437:            stage.add("stage13_found|" + sfi + "|" + sfc.combo.size + "f|score=" + sfc.score +
+SHARED:route/GtRoute.kt:2438:                "|mi=" + sfc.miles + "|legs=" + sfc.eids.size + "|origin=" + sfc.origin +
+SHARED:route/GtRoute.kt:2439:                "|" + sfc.combo.map { stNm(it) }.sorted().joinToString(", "))
+SHARED:route/GtRoute.kt:2441:        if (found.isEmpty()) {
+SHARED:route/GtRoute.kt:2442:            st.stop = "${poiNodes.size} features here, but no ride of ${req.milesLow.toInt()}-${req.milesHigh.toInt()} miles fits them"   // AIFAIL-2026-11-03
+SHARED:route/GtRoute.kt:2443:            onProgress?.invoke(Progress("No rides found",
+SHARED:route/GtRoute.kt:2444:                "There are ${poiNodes.size} features here but none fit that distance. " +
+SHARED:route/GtRoute.kt:2445:                    "Try a wider range."))
+SHARED:route/GtRoute.kt:2451:         * 36,000 for no reason." RIDES x FEATURES, not combinations.
+SHARED:route/GtRoute.kt:2452:         * ⭐ Measured: 36 features added, best ride 6 -> 8, every ride between
+SHARED:route/GtRoute.kt:2454:         * ⚠ TWENTY, not ten: two of the presented six came from ranks 15 and
+SHARED:route/GtRoute.kt:2455:         * 17. Enrichment rewards headroom, so short rides overtake long ones.
+SHARED:route/GtRoute.kt:2457:        onProgress?.invoke(Progress("Adding what fits"))
+SHARED:route/GtRoute.kt:2458:        /* ROUTEFIX4-2026-11-27: POINTS, NOT FEATURE COUNT. [score] is the group
+SHARED:route/GtRoute.kt:2459:         * points from scoreSet and was read by no comparator in this file. The
+SHARED:route/GtRoute.kt:2460:         * 08-26 design record: "solve in points-descending order". Measured 11-27:
+SHARED:route/GtRoute.kt:2461:         * a pin at USERPIN_BASE 60.0 can be absent from all six presented rides
+SHARED:route/GtRoute.kt:2462:         * because six pin-less rides hold more FEATURES -- 47.6 points lost at
+SHARED:route/GtRoute.kt:2463:         * Beryl, 54.0 at Panguitch. And wherever feature classes are mixed the
+SHARED:route/GtRoute.kt:2464:         * order is wrong with no pin at all, because scoreSet's diminishing
+SHARED:route/GtRoute.kt:2465:         * return is counted per fclass: 3 classes at Panguitch and 5 at the AI
+SHARED:route/GtRoute.kt:2466:         * juges anchor both reorder the top six. Miles stays the tiebreak. */
+SHARED:route/GtRoute.kt:2467:        val pre = found.sortedWith(compareByDescending<Cand> { it.score }
+SHARED:route/GtRoute.kt:2468:            .thenByDescending { it.miles })
+SHARED:route/GtRoute.kt:2469:        val enriched = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2470:        /* ROUTEFIX2-2026-11-27: enrichN DISTINCT FEATURE SETS, NOT enrichN ROWS.
+SHARED:route/GtRoute.kt:2472:         * Measured 11-27: of the 20 rows this loop produced, only SIX held distinct
+SHARED:route/GtRoute.kt:2473:         * feature sets. Within each duplicate group the mileage was identical to six
+SHARED:route/GtRoute.kt:2474:         * decimals -- the same ride, recomputed. Identical feature set in means
+SHARED:route/GtRoute.kt:2475:         * identical ride out, deterministically, so a repeat can only ever produce a
+SHARED:route/GtRoute.kt:2476:         * ride already held and discarding it loses nothing.
+SHARED:route/GtRoute.kt:2478:         * The discard happens BEFORE RETURN_AND_FILL, which is the expensive step
+SHARED:route/GtRoute.kt:2479:         * (FILL_STEPS 10, FILL_VIAS 160, VARIATIONS 2, a fresh dijkstra per leg). 14 of
+SHARED:route/GtRoute.kt:2480:         * 20 fills were on a feature set already done.
+SHARED:route/GtRoute.kt:2482:         * The loop now walks the whole of [pre] and stops when enrichN DISTINCT sets
+SHARED:route/GtRoute.kt:2483:         * have been built, so a discarded repeat is replaced by the next candidate
+SHARED:route/GtRoute.kt:2484:         * rather than leaving the batch short. [stated] Fred 07:32: "the dedupe has to
+SHARED:route/GtRoute.kt:2485:         * be processed befor e[the] tope 20 a[re] selcted" -- applied to the enriched
+SHARED:route/GtRoute.kt:2486:         * set, which is where the duplicates are created; [pre] itself holds 94
+SHARED:route/GtRoute.kt:2487:         * candidates with 94 DISTINCT feature sets and nothing to dedupe.
+SHARED:route/GtRoute.kt:2489:         * Deterministic: [pre] order decides everything, and [pre] is sorted on values
+SHARED:route/GtRoute.kt:2490:         * both platforms compute identically.
+SHARED:route/GtRoute.kt:2492:        val seenCombo = HashSet<String>()
+SHARED:route/GtRoute.kt:2493:        /* ROUTEFIX2-2026-11-27: NO BATCH CAP. Every candidate in [pre] is enriched, so
+SHARED:route/GtRoute.kt:2494:         * the score ranking below covers the WHOLE field instead of a slice of it.
+SHARED:route/GtRoute.kt:2495:         * [stated] Fred 07:50: "may be we should process the full ride set ... through
+SHARED:route/GtRoute.kt:2497:         * Affordable because enrichment is the CHEAP step: measured on Droid 1 at
+SHARED:route/GtRoute.kt:2498:         * 23:12:18, 108 tour solves in 78 ms (0.7 ms each) against RETURN_AND_FILL's
+SHARED:route/GtRoute.kt:2499:         * 1,860 ms for 20 fills. Enriching all 94 adds ~300 ms of solves; the seen-set
+SHARED:route/GtRoute.kt:2500:         * below removes 14 of 20 fills and saves ~1,300 ms.
+SHARED:route/GtRoute.kt:2501:         * 400 is a hang guard only, and it logs when it binds. */
+SHARED:route/GtRoute.kt:2502:        val enrichSafetyMax = 400
+SHARED:route/GtRoute.kt:2503:        var dupSkipped = 0
+SHARED:route/GtRoute.kt:2504:        var added = 0
+SHARED:route/GtRoute.kt:2505:        var screened = 0L
+SHARED:route/GtRoute.kt:2506:        var tried = 0L
+SHARED:route/GtRoute.kt:2508:            if (enriched.size >= enrichSafetyMax) {   // ROUTEFIX2-2026-11-27
+SHARED:route/GtRoute.kt:2509:                stage.add("stage14_safety_bound|distinct=" + enriched.size +
+SHARED:route/GtRoute.kt:2510:                    "|pre=" + pre.size + "|bound=" + enrichSafetyMax); break
+SHARED:route/GtRoute.kt:2512:            var combo = ArrayList(c.combo)
+SHARED:route/GtRoute.kt:2513:            var miles = c.miles
+SHARED:route/GtRoute.kt:2514:            var eids = c.eids
+SHARED:route/GtRoute.kt:2515:            var origin = c.origin
+SHARED:route/GtRoute.kt:2516:            val ok = liveOrigins.firstOrNull { it.third == origin }?.first
+SHARED:route/GtRoute.kt:2518:                var improving = true
+SHARED:route/GtRoute.kt:2519:                while (improving && combo.size < 8) {
+SHARED:route/GtRoute.kt:2520:                    improving = false
+SHARED:route/GtRoute.kt:2521:                    val headroom = req.milesHigh - miles
+SHARED:route/GtRoute.kt:2522:                    /* ⭐ THE DETOUR SCREEN, and it is EXACT here. Adding a
+SHARED:route/GtRoute.kt:2523:                     * feature means leaving the route and coming back, so it
+SHARED:route/GtRoute.kt:2524:                     * costs at least twice the distance from the ROUTE to it.
+SHARED:route/GtRoute.kt:2525:                     * ⚠ The POC could only measure from feature nodes, because
+SHARED:route/GtRoute.kt:2526:                     * Python kept terminal-to-terminal distances only -- and it
+SHARED:route/GtRoute.kt:2527:                     * under-enriched as a result. Dij holds distances to EVERY
+SHARED:route/GtRoute.kt:2528:                     * node, so this measures from the real path.
+SHARED:route/GtRoute.kt:2530:                    val onRoute = HashSet<Long>()
+SHARED:route/GtRoute.kt:2531:                    for (ei in eids) { onRoute.add(g.edges[ei].u); onRoute.add(g.edges[ei].v) }
+SHARED:route/GtRoute.kt:2532:                    var best: Triple<Double, Long, Pair<List<Long>, Double>>? = null
+SHARED:route/GtRoute.kt:2533:                    for (p in poiNodes) {
+SHARED:route/GtRoute.kt:2534:                        if (p in combo) continue
+SHARED:route/GtRoute.kt:2535:                        if (p !in (perOrigin[ok] ?: emptyList())) continue
+SHARED:route/GtRoute.kt:2536:                        val bad = badPair[ok] ?: HashSet()
+SHARED:route/GtRoute.kt:2537:                        if (combo.any { (p xor it) in bad }) continue
+SHARED:route/GtRoute.kt:2538:                        val dp = dij[p]?.dist
+SHARED:route/GtRoute.kt:2539:                        var near = Double.MAX_VALUE
+SHARED:route/GtRoute.kt:2540:                        if (dp != null) for (n in onRoute) {
+SHARED:route/GtRoute.kt:2542:                            if (d < near) near = d
+SHARED:route/GtRoute.kt:2544:                        if (near * 2.0 > headroom) { screened++; continue }
+SHARED:route/GtRoute.kt:2545:                        tried++
+SHARED:route/GtRoute.kt:2546:                        val trial = ArrayList(combo); trial.add(p)
+SHARED:route/GtRoute.kt:2547:                        val ord = orderTour(trial, ok) { a, b -> dist(a, b) } ?: continue
+SHARED:route/GtRoute.kt:2548:                        if (ord.second > req.milesHigh) continue
+SHARED:route/GtRoute.kt:2549:                        val gain = scoreSet(trial, poiAt) - scoreSet(combo, poiAt)
+SHARED:route/GtRoute.kt:2550:                        if (gain <= 0.0) continue
+SHARED:route/GtRoute.kt:2551:                        if (best == null || gain > best!!.first) best = Triple(gain, p, ord)
+SHARED:route/GtRoute.kt:2553:                    val b = best
+SHARED:route/GtRoute.kt:2555:                        combo.add(b.second)
+SHARED:route/GtRoute.kt:2556:                        val seq = listOf(ok) + b.third.first + listOf(ok)
+SHARED:route/GtRoute.kt:2557:                        val pe = pathOf(dij, seq)
+SHARED:route/GtRoute.kt:2559:                            eids = pe; miles = b.third.second; added++; improving = true
+SHARED:route/GtRoute.kt:2564:            /* ROUTEFIX2-2026-11-27: the seen-set gate. See the note at the loop head. */
+SHARED:route/GtRoute.kt:2565:            val eSig = combo.sorted().joinToString(",")
+SHARED:route/GtRoute.kt:2566:            if (!seenCombo.add(eSig)) {
+SHARED:route/GtRoute.kt:2567:                dupSkipped++
+SHARED:route/GtRoute.kt:2568:                stage.add("stage14_dup_skipped|" + dupSkipped + "|from=" +
+SHARED:route/GtRoute.kt:2569:                    c.combo.size + "f|grew_to=" + combo.size + "f|mi=" + miles +
+SHARED:route/GtRoute.kt:2570:                    "|" + combo.map { stNm(it) }.sorted().joinToString(", "))
+SHARED:route/GtRoute.kt:2573:            enriched.add(Cand(scoreSet(combo, poiAt), miles, combo, origin, eids))
+SHARED:route/GtRoute.kt:2575:        log.i { "enriched ${enriched.size} distinct ride(s) of ${pre.size} candidate(s), " +
+SHARED:route/GtRoute.kt:2576:            "$dupSkipped repeat(s) skipped before the fill, $added feature(s) added; " +
+SHARED:route/GtRoute.kt:2577:            "$screened screened by detour, $tried solved" }
+SHARED:route/GtRoute.kt:2578:        stage.add("stage14_enrich_summary|distinct=" + enriched.size +
+SHARED:route/GtRoute.kt:2579:            "|dup_skipped=" + dupSkipped + "|pre=" + pre.size +
+SHARED:route/GtRoute.kt:2580:            "|limit=" + enrichN + "|added=" + added + "|solved=" + tried)
+SHARED:route/GtRoute.kt:2581:        found.clear(); found.addAll(enriched)
+SHARED:route/GtRoute.kt:2583:        /* ── AIRETURNFILL-2026-11-11: FINISH EACH RIDE -- come back by another trail, fill toward the ceiling ───────────────
+SHARED:route/GtRoute.kt:2584:         * ⭐ The 08-24 design: "ceiling - tour is the surplus, and the existing engine spends it backfilling features and
+SHARED:route/GtRoute.kt:2585:         * avoiding retrace." The 08-26 engine kept the SHORTEST tour per combination as the ride (it was meant as the filter:
+SHARED:route/GtRoute.kt:2586:         * "the answer only has to be good enough to FILTER on"), so a far pin came back as a straight line in and out and a
+SHARED:route/GtRoute.kt:2587:         * sparse network never reached the floor. Fred 11-11: "the scenic route not the fastest". Scores are untouched.
+SHARED:route/GtRoute.kt:2589:        if (RETURN_AND_FILL) {
+SHARED:route/GtRoute.kt:2590:            onProgress?.invoke(Progress("Filling the distance"))
+SHARED:route/GtRoute.kt:2591:            fun routeLegs(st: List<Long>, base: Map<Int, Double>): List<Int>? {   // AIVARIATIONS-2026-11-11: base = earlier variations' trails
+SHARED:route/GtRoute.kt:2592:                val pen = HashMap<Int, Double>(base); val out = ArrayList<Int>()
+SHARED:route/GtRoute.kt:2593:                for (i in 0 until st.size - 1) {
+SHARED:route/GtRoute.kt:2594:                    val d = dijkstra(st[i], g, pen)
+SHARED:route/GtRoute.kt:2595:                    val pe = pathEdges(d, st[i], st[i + 1]) ?: return null
+SHARED:route/GtRoute.kt:2596:                    out.addAll(pe); for (e in pe) pen[e] = PENALTY
+SHARED:route/GtRoute.kt:2600:            fun milesOf(e: List<Int>): Double { var m = 0.0; for (x in e) m += g.edges[x].miles; return m }
+SHARED:route/GtRoute.kt:2601:            fun retraceOf(e: List<Int>): Double {
+SHARED:route/GtRoute.kt:2602:                val seenE = HashSet<Int>(); var rep = 0.0; var tot = 0.0
+SHARED:route/GtRoute.kt:2603:                for (x in e) { val m = g.edges[x].miles; tot += m; if (!seenE.add(x)) rep += m }
+SHARED:route/GtRoute.kt:2606:            val finished = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2607:            var filledN = 0
+SHARED:route/GtRoute.kt:2609:            for (c in found) {
+SHARED:route/GtRoute.kt:2610:                val ok = liveOrigins.firstOrNull { it.third == c.origin }?.first
+SHARED:route/GtRoute.kt:2611:                val ord = if (ok == null) null else orderTour(c.combo, ok) { a, b -> dist(a, b) }
+SHARED:route/GtRoute.kt:2612:                if (ok == null || ord == null) { finished.add(c); continue }
+SHARED:route/GtRoute.kt:2613:                val stops = ArrayList<Long>(); stops.add(ok); stops.addAll(ord.first); stops.add(ok)
+SHARED:route/GtRoute.kt:2614:                val dFrom = HashMap<Long, Map<Long, Double>>()
+SHARED:route/GtRoute.kt:2615:                for (s in stops) dij[s]?.let { dFrom[s] = it.dist }
+SHARED:route/GtRoute.kt:2616:                val comp = dij[ok]?.dist?.keys ?: emptySet<Long>()
+SHARED:route/GtRoute.kt:2617:                val junc = comp.filter { (g.lAdj[it]?.size ?: 0) != 2 }.sorted()
+SHARED:route/GtRoute.kt:2618:                val vias = if (junc.size <= FILL_VIAS) junc else { val step = junc.size / FILL_VIAS; junc.filterIndexed { i, _ -> i % step == 0 }.take(FILL_VIAS) }
+SHARED:route/GtRoute.kt:2620:                fun finishRide(base: Map<Int, Double>): List<Int>? {
+SHARED:route/GtRoute.kt:2621:                    val pe0 = routeLegs(stops, base) ?: return null
+SHARED:route/GtRoute.kt:2622:                    if (milesOf(pe0) > req.milesHigh) return null
+SHARED:route/GtRoute.kt:2623:                    var curE: List<Int> = pe0
+SHARED:route/GtRoute.kt:2624:                    var curM = milesOf(curE)
+SHARED:route/GtRoute.kt:2625:                    var cur: List<Long> = stops
+SHARED:route/GtRoute.kt:2626:                    val triedV = HashSet<Long>()
+SHARED:route/GtRoute.kt:2627:                    var steps = 0
+SHARED:route/GtRoute.kt:2628:                    while (steps < FILL_STEPS) {
+SHARED:route/GtRoute.kt:2629:                        steps++
+SHARED:route/GtRoute.kt:2630:                        var pickAdd = 0.0; var pickI = -1; var pickV = 0L
+SHARED:route/GtRoute.kt:2631:                        for (v in vias) {
+SHARED:route/GtRoute.kt:2632:                            if (v in triedV || v in cur) continue
+SHARED:route/GtRoute.kt:2633:                            for (i in 0 until cur.size - 1) {
+SHARED:route/GtRoute.kt:2635:                                val da = dFrom[a]?.get(v) ?: continue
+SHARED:route/GtRoute.kt:2636:                                val db = dFrom[b]?.get(v) ?: continue
+SHARED:route/GtRoute.kt:2637:                                val dab = dFrom[a]?.get(b) ?: continue
+SHARED:route/GtRoute.kt:2639:                                if (add < 1.0 || curM + add > req.milesHigh) continue
+SHARED:route/GtRoute.kt:2640:                                if (add > pickAdd) { pickAdd = add; pickI = i; pickV = v }
+SHARED:route/GtRoute.kt:2643:                        if (pickI < 0) break
+SHARED:route/GtRoute.kt:2644:                        triedV.add(pickV)
+SHARED:route/GtRoute.kt:2645:                        val trial = ArrayList(cur); trial.add(pickI + 1, pickV)
+SHARED:route/GtRoute.kt:2646:                        val te = routeLegs(trial, base) ?: continue
+SHARED:route/GtRoute.kt:2647:                        val tm = milesOf(te)
+SHARED:route/GtRoute.kt:2648:                        if (tm > req.milesHigh || retraceOf(te) > MAX_RETRACE_PCT) continue
+SHARED:route/GtRoute.kt:2649:                        if (!dFrom.containsKey(pickV)) dFrom[pickV] = dijkstra(pickV, g, emptyMap()).dist
+SHARED:route/GtRoute.kt:2650:                        cur = trial; curE = te; curM = tm
+SHARED:route/GtRoute.kt:2652:                    return curE
+SHARED:route/GtRoute.kt:2654:                val first = finishRide(emptyMap()) ?: c.eids
+SHARED:route/GtRoute.kt:2655:                val fm = milesOf(first)
+SHARED:route/GtRoute.kt:2656:                if (fm > c.miles + 0.05) filledN++
+SHARED:route/GtRoute.kt:2657:                finished.add(Cand(c.score, fm, c.combo, c.origin, first))
+SHARED:route/GtRoute.kt:2658:                if (first !== c.eids) {
+SHARED:route/GtRoute.kt:2659:                    val used = HashMap<Int, Double>(); for (e in first) used[e] = PENALTY
+SHARED:route/GtRoute.kt:2661:                        val ve = finishRide(used) ?: break
+SHARED:route/GtRoute.kt:2662:                        finished.add(Cand(c.score, milesOf(ve), c.combo, c.origin, ve)); varN++
+SHARED:route/GtRoute.kt:2663:                        for (e in ve) used[e] = PENALTY
+SHARED:route/GtRoute.kt:2668:            val belowFloor = finished.count { it.miles < req.milesLow }
+SHARED:route/GtRoute.kt:2669:            found.clear(); found.addAll(finished.filter { it.miles >= req.milesLow })
+SHARED:route/GtRoute.kt:2670:            if (belowFloor > 0) log.i { "AIBANDAFTERFILL-2026-11-11: " + belowFloor + " finished ride(s) still under " + req.milesLow.toInt() + " mi -- dropped" }
+SHARED:route/GtRoute.kt:2671:            log.i { "AIRETURNFILL-2026-11-11: finished " + finished.size + " ride(s), " + filledN + " lengthened, " + varN + " variation(s) (return by another trail, fill toward " + req.milesHigh.toInt() + " mi)" }
+SHARED:route/GtRoute.kt:2674:        val p1 = HashMap<String, ArrayList<Cand>>()
+SHARED:route/GtRoute.kt:2675:        for (c in found) p1.getOrPut(c.origin + "|" + c.combo.sorted().joinToString(",")) {
+SHARED:route/GtRoute.kt:2677:        val afterP1 = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2679:            lst.sortByDescending { it.miles }
+SHARED:route/GtRoute.kt:2680:            val keep = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2681:            for (c in lst) if (keep.all { abs(c.miles - it.miles) >= minApart }) keep.add(c)
+SHARED:route/GtRoute.kt:2682:            afterP1.addAll(keep)
+SHARED:route/GtRoute.kt:2684:        val p2 = HashMap<String, ArrayList<Cand>>()
+SHARED:route/GtRoute.kt:2685:        for (c in afterP1) p2.getOrPut(c.combo.sorted().joinToString(",")) { ArrayList() }.add(c)
+SHARED:route/GtRoute.kt:2686:        val afterP2 = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2688:            lst.sortByDescending { it.miles }
+SHARED:route/GtRoute.kt:2689:            val keep = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2690:            for (c in lst) if (keep.all { abs(c.miles - it.miles) >= minApart }) keep.add(c)
+SHARED:route/GtRoute.kt:2691:            afterP2.addAll(keep)
+SHARED:route/GtRoute.kt:2695:        if (RETURN_AND_FILL) { afterP2.clear(); afterP2.addAll(found) }
+SHARED:route/GtRoute.kt:2697:         * ⛔ Measured: ride 6 was ride 4 with one knoll dropped -- the knoll
+SHARED:route/GtRoute.kt:2698:         * sat close to the line already taken, so 80% of the trails were the
+SHARED:route/GtRoute.kt:2699:         * same. Same ground, one fewer feature, 9.7 fewer miles. DOMINATED.
+SHARED:route/GtRoute.kt:2700:         * ⚠ "Better" is unambiguous: more features, then more miles.
+SHARED:route/GtRoute.kt:2703:        afterP2.sortWith(compareByDescending<Cand> { it.score }
+SHARED:route/GtRoute.kt:2704:            .thenByDescending { it.miles })
+SHARED:route/GtRoute.kt:2705:        val finalC = ArrayList<Cand>()
+SHARED:route/GtRoute.kt:2706:        val kept = ArrayList<Set<Int>>()
+SHARED:route/GtRoute.kt:2707:        for (c in afterP2) {
+SHARED:route/GtRoute.kt:2708:            val es = c.eids.toSet()
+SHARED:route/GtRoute.kt:2710:            for (k in kept) {
+SHARED:route/GtRoute.kt:2711:                val u = (es + k).size
+SHARED:route/GtRoute.kt:2712:                if (u > 0 && (es intersect k).size.toDouble() / u >= maxOverlap) {
+SHARED:route/GtRoute.kt:2717:            var stMax = 0.0
+SHARED:route/GtRoute.kt:2718:            var stKill = -1
+SHARED:route/GtRoute.kt:2719:            for ((sdi, sdk) in kept.withIndex()) {
+SHARED:route/GtRoute.kt:2720:                val sdu = (es + sdk).size
+SHARED:route/GtRoute.kt:2721:                val sdv = if (sdu > 0) (es intersect sdk).size.toDouble() / sdu else 0.0
+SHARED:route/GtRoute.kt:2722:                if (sdv > stMax) stMax = sdv
+SHARED:route/GtRoute.kt:2723:                if (stKill < 0 && sdv >= maxOverlap) stKill = sdi
+SHARED:route/GtRoute.kt:2725:            stage.add("stage17_pass3|" + (if (dup) "KILLED" else "KEPT") + "|" +
+SHARED:route/GtRoute.kt:2726:                c.combo.size + "f|score=" + c.score + "|mi=" + c.miles + "|legs=" + es.size +
+SHARED:route/GtRoute.kt:2727:                "|max_overlap=" + stMax + "|threshold=" + maxOverlap +
+SHARED:route/GtRoute.kt:2728:                "|killed_by_kept_index=" + stKill + "|kept_so_far=" + kept.size +
+SHARED:route/GtRoute.kt:2729:                "|" + c.combo.map { stNm(it) }.sorted().joinToString(", "))
+SHARED:route/GtRoute.kt:2730:            if (!dup) { finalC.add(c); kept.add(es) }
+SHARED:route/GtRoute.kt:2732:        log.i { "dedupe: ${found.size} raw -> ${afterP2.size} -> ${finalC.size} distinct" }
+SHARED:route/GtRoute.kt:2733:        if (finalC.size < wantRides) {
+SHARED:route/GtRoute.kt:2734:            log.i { "only ${finalC.size} genuinely different ride(s) here — " +
+SHARED:route/GtRoute.kt:2735:                "padding would mean offering rides sharing most of their trails " +
+SHARED:route/GtRoute.kt:2736:                "with one already shown" }
+SHARED:route/GtRoute.kt:2739:        /* AIDUMP-2026-11-24: the WHOLE ranked candidate array plus the POI universe, written
+SHARED:route/GtRoute.kt:2740:         * beside the drafts as a .txt so a Droid run and an iPad run can be diffed file to
+SHARED:route/GtRoute.kt:2741:         * file. The iPad cannot emit log.i (Kermit's platformLogWriter is dark there), so this
+SHARED:route/GtRoute.kt:2742:         * is the only way these numbers leave that device. .txt, not .json, because both
+SHARED:route/GtRoute.kt:2743:         * listDrafts() implementations would otherwise show it as a draft.
+SHARED:route/GtRoute.kt:2744:         * Nothing here computes anything new -- every value is already in scope.
+SHARED:route/GtRoute.kt:2747:            fun bits(d: Double) = JsonPrimitive(d.toRawBits().toString())
+SHARED:route/GtRoute.kt:2749:            for (k in poiAt.keys.sorted())
+SHARED:route/GtRoute.kt:2750:                for (p in (poiAt[k] ?: emptyList()).sortedBy { it.name })
+SHARED:route/GtRoute.kt:2752:                        put("node", JsonPrimitive(k.toString()))
+SHARED:route/GtRoute.kt:2753:                        put("name", JsonPrimitive(p.name))
+SHARED:route/GtRoute.kt:2754:                        put("fclass", JsonPrimitive(p.fclass))
+SHARED:route/GtRoute.kt:2756:                        put("off_mi", JsonPrimitive(p.offMi))
+SHARED:route/GtRoute.kt:2757:                        put("off_mi_bits", bits(p.offMi))
+SHARED:route/GtRoute.kt:2758:                        put("score_alone", JsonPrimitive(scoreSet(listOf(k), poiAt)))
+SHARED:route/GtRoute.kt:2759:                        put("score_alone_bits", bits(scoreSet(listOf(k), poiAt)))
+SHARED:route/GtRoute.kt:2761:            val orig = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:2762:            for ((ok, _, onm) in origins)
+SHARED:route/GtRoute.kt:2763:                orig.add(buildJsonObject {
+SHARED:route/GtRoute.kt:2764:                    put("origin", JsonPrimitive(onm))
+SHARED:route/GtRoute.kt:2765:                    put("usable_features", JsonPrimitive((perOrigin[ok] ?: emptyList()).size))
+SHARED:route/GtRoute.kt:2766:                    put("tested_ceiling", JsonPrimitive(testedCeil[ok] ?: ceilingSize))
+SHARED:route/GtRoute.kt:2767:                    put("bad_pairs", JsonPrimitive((badPair[ok] ?: HashSet()).size))
+SHARED:route/GtRoute.kt:2769:            val cands = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:2770:            finalC.forEachIndexed { i, c ->
+SHARED:route/GtRoute.kt:2771:                val nms = c.combo.flatMap { n -> (poiAt[n] ?: emptyList()).map { it.name } }
+SHARED:route/GtRoute.kt:2772:                    .distinct().sorted()
+SHARED:route/GtRoute.kt:2773:                cands.add(buildJsonObject {
+SHARED:route/GtRoute.kt:2774:                    put("rank", JsonPrimitive(i + 1))
+SHARED:route/GtRoute.kt:2775:                    put("shown_to_rider", JsonPrimitive(i < wantRides))
+SHARED:route/GtRoute.kt:2776:                    put("score", JsonPrimitive(c.score))
+SHARED:route/GtRoute.kt:2777:                    put("score_bits", bits(c.score))
+SHARED:route/GtRoute.kt:2778:                    put("miles", JsonPrimitive(c.miles))
+SHARED:route/GtRoute.kt:2779:                    put("miles_bits", bits(c.miles))
+SHARED:route/GtRoute.kt:2780:                    put("feature_count", JsonPrimitive(c.combo.size))
+SHARED:route/GtRoute.kt:2782:                    put("nodes", JsonArray(c.combo.sorted().map { JsonPrimitive(it.toString()) }))
+SHARED:route/GtRoute.kt:2783:                    put("origin", JsonPrimitive(c.origin))
+SHARED:route/GtRoute.kt:2784:                    put("leg_count", JsonPrimitive(c.eids.size))
+SHARED:route/GtRoute.kt:2785:                    put("leg_ids", JsonArray(c.eids.sorted().map { JsonPrimitive(it) }))
+SHARED:route/GtRoute.kt:2788:            val dump = buildJsonObject {
+SHARED:route/GtRoute.kt:2790:                put("generated", JsonPrimitive(env.nowIso()))
+SHARED:route/GtRoute.kt:2791:                put("request", buildJsonObject {
+SHARED:route/GtRoute.kt:2792:                    put("anchor", JsonPrimitive(req.name))
+SHARED:route/GtRoute.kt:2793:                    put("lat", JsonPrimitive(req.anchorLat))
+SHARED:route/GtRoute.kt:2794:                    put("lon", JsonPrimitive(req.anchorLon))
+SHARED:route/GtRoute.kt:2795:                    put("miles_low", JsonPrimitive(req.milesLow))
+SHARED:route/GtRoute.kt:2796:                    put("miles_high", JsonPrimitive(req.milesHigh))
+SHARED:route/GtRoute.kt:2797:                    put("mph_low", JsonPrimitive(req.mphLow))
+SHARED:route/GtRoute.kt:2798:                    put("mph_high", JsonPrimitive(req.mphHigh))
+SHARED:route/GtRoute.kt:2801:                    put("poi_nodes", JsonPrimitive(poiNodes.size))
+SHARED:route/GtRoute.kt:2802:                    put("usable_nodes", JsonPrimitive(usable.size))
+SHARED:route/GtRoute.kt:2803:                    put("max_poi", JsonPrimitive(maxPoi))
+SHARED:route/GtRoute.kt:2804:                    put("ranked", JsonPrimitive(ranked.size))
+SHARED:route/GtRoute.kt:2805:                    put("ceiling_size", JsonPrimitive(ceilingSize))
+SHARED:route/GtRoute.kt:2806:                    put("working", JsonPrimitive(working.size))
+SHARED:route/GtRoute.kt:2807:                    put("working_max", JsonPrimitive(workingMax))
+SHARED:route/GtRoute.kt:2808:                    put("enrich_n", JsonPrimitive(enrichN))
+SHARED:route/GtRoute.kt:2810:                    put("killed_by_pair_table", JsonPrimitive(killed))
+SHARED:route/GtRoute.kt:2811:                    put("solved", JsonPrimitive(solved))
+SHARED:route/GtRoute.kt:2812:                    put("raw_candidates", JsonPrimitive(found.size))
+SHARED:route/GtRoute.kt:2813:                    put("distinct_candidates", JsonPrimitive(finalC.size))
+SHARED:route/GtRoute.kt:2814:                    put("want_rides", JsonPrimitive(wantRides))
+SHARED:route/GtRoute.kt:2816:                put("origins", JsonArray(orig))
+SHARED:route/GtRoute.kt:2818:                put("candidates", JsonArray(cands))
+SHARED:route/GtRoute.kt:2820:            val stOk = env.jsonWrite("aistage_2026-11-26.txt",
+SHARED:route/GtRoute.kt:2821:                stage.joinToString("\n") + "\n")
+SHARED:route/GtRoute.kt:2822:            log.i { "ROUTESTAGE-2026-11-26: wrote=" + stOk + " aistage_2026-11-26.txt -- " +
+SHARED:route/GtRoute.kt:2823:                stage.size + " stage line(s)" }
+SHARED:route/GtRoute.kt:2824:            val ok = env.jsonWrite("aidump_2026-11-24.txt", dump.toString())
+SHARED:route/GtRoute.kt:2826:                uni.size + " poi row(s), " + cands.size + " candidate(s)" }
+SHARED:route/GtRoute.kt:2829:        val picks = ArrayList<Triple<List<Int>, Double, List<Long>>>()
+SHARED:route/GtRoute.kt:2830:        for (c in finalC.take(wantRides)) {
+SHARED:route/GtRoute.kt:2831:            val pins = c.combo.count { n -> poiAt[n]?.any { it.fclass == USERPIN } == true }
+SHARED:route/GtRoute.kt:2832:            log.i { "ride: ${GtFmt.f(c.miles, 1)} mi, ${c.combo.size} features" +
+SHARED:route/GtRoute.kt:2833:                (if (req.includePoints.isNotEmpty()) ", $pins of your places" else "") +
+SHARED:route/GtRoute.kt:2834:                ", from ${c.origin}" }
+SHARED:route/GtRoute.kt:2835:            picks.add(Triple(c.eids, c.miles, c.combo))
+SHARED:route/GtRoute.kt:2837:        if (picks.isEmpty()) {
+SHARED:route/GtRoute.kt:2838:            st.stop = "no ride fits ${req.milesLow.toInt()}-${req.milesHigh.toInt()} miles"   // AIFAIL-2026-11-03
+SHARED:route/GtRoute.kt:2839:            onProgress?.invoke(Progress("No rides found", "Try a wider range."))
+SHARED:route/GtRoute.kt:2844:        val label = req.name.ifBlank { "Ride" }
+SHARED:route/GtRoute.kt:2846:        picks.forEachIndexed { i, (eids, miles, _) ->
+SHARED:route/GtRoute.kt:2847:            val draftName = "$label Route ${i + 1}"
+SHARED:route/GtRoute.kt:2848:            val built = buildDraft(g, poiAt, eids, miles, req, draftName)
+SHARED:route/GtRoute.kt:2849:            out.add(built)
+SHARED:route/GtRoute.kt:2851:        onProgress?.invoke(Progress("Done", "${out.size} routes"))
+SHARED:route/GtRoute.kt:2859:    private fun buildDraft(
+SHARED:route/GtRoute.kt:2860:        g: Graph, poiAt: Map<Long, List<Poi>>, eids: List<Int>,
+SHARED:route/GtRoute.kt:2861:        miles: Double, req: Request, draftName: String,
+SHARED:route/GtRoute.kt:2863:        val verts = ArrayList<JsonElement>()   // STEP13: JSONArray -- made a JsonArray when the draft is built
+SHARED:route/GtRoute.kt:2864:        val legs = ArrayList<Triple<String, Double, Double>>()   // trail, from, to
+SHARED:route/GtRoute.kt:2865:        val cautions = LinkedHashMap<Long, JsonObject>()
+SHARED:route/GtRoute.kt:2866:        val seenPoi = LinkedHashSet<String>()
+SHARED:route/GtRoute.kt:2867:        val poiOrder = ArrayList<Poi>()
+SHARED:route/GtRoute.kt:2868:        val poiMile = HashMap<String, Double>()
+SHARED:route/GtRoute.kt:2871:        var prevName: String? = null
+SHARED:route/GtRoute.kt:2872:        var legStart = 0.0
+SHARED:route/GtRoute.kt:2873:        var prevTid: String? = null
+SHARED:route/GtRoute.kt:2874:        var lastLat = 0.0; var lastLon = 0.0
+SHARED:route/GtRoute.kt:2875:        var first = true
+SHARED:route/GtRoute.kt:2877:        for (e in eids) {
+SHARED:route/GtRoute.kt:2878:            val ed = g.edges[e]
+SHARED:route/GtRoute.kt:2880:            if (!first) {
+SHARED:route/GtRoute.kt:2881:                val dFirst = hav(lastLat, lastLon, seg[0][0], seg[0][1])
+SHARED:route/GtRoute.kt:2882:                val dLast = hav(lastLat, lastLon, seg[seg.size - 1][0], seg[seg.size - 1][1])
+SHARED:route/GtRoute.kt:2883:                if (dFirst > dLast) seg = seg.reversed()
+SHARED:route/GtRoute.kt:2895:            if (prevTid != null && ed.trailId != prevTid && !first) {
+SHARED:route/GtRoute.kt:2896:                val jk = cellKey(seg[0][0], seg[0][1])
+SHARED:route/GtRoute.kt:2897:                val ctr = g.jCentre[jk] ?: seg[0]
+SHARED:route/GtRoute.kt:2898:                verts.add(vertex(ctr[0], ctr[1], prevTid!!))
+SHARED:route/GtRoute.kt:2899:                val out10 = alongPolyline(seg, 10.0 / 5280.0)
+SHARED:route/GtRoute.kt:2900:                verts.add(vertex(out10[0], out10[1], ed.trailId))
+SHARED:route/GtRoute.kt:2904:                if (!first && j == 0) continue
+SHARED:route/GtRoute.kt:2905:                verts.add(vertex(p[0], p[1], ed.trailId))
+SHARED:route/GtRoute.kt:2906:                first = false
+SHARED:route/GtRoute.kt:2908:            lastLat = seg[seg.size - 1][0]; lastLon = seg[seg.size - 1][1]
+SHARED:route/GtRoute.kt:2910:            val lbl = ed.name ?: "unnamed track"
+SHARED:route/GtRoute.kt:2911:            if (lbl != prevName) {
+SHARED:route/GtRoute.kt:2912:                if (prevName != null) legs.add(Triple(prevName!!, legStart, cum))
+SHARED:route/GtRoute.kt:2913:                prevName = lbl; legStart = cum
+SHARED:route/GtRoute.kt:2915:            cum += ed.miles
+SHARED:route/GtRoute.kt:2918:                for (p in poiAt[k] ?: emptyList()) {
+SHARED:route/GtRoute.kt:2919:                    if (seenPoi.add(p.name)) { poiOrder.add(p); poiMile[p.name] = cum }
+SHARED:route/GtRoute.kt:2921:                val gp = g.gapFt[k] ?: 0.0
+SHARED:route/GtRoute.kt:2922:                if (gp > CAUTION_FT && k !in cautions) {
+SHARED:route/GtRoute.kt:2923:                    val n = g.nodes[k] ?: continue
+SHARED:route/GtRoute.kt:2924:                    cautions[k] = buildJsonObject {
+SHARED:route/GtRoute.kt:2925:                        put("at_mi", num(round2(cum))); put("gap_ft", num(round1(gp)))
+SHARED:route/GtRoute.kt:2929:            prevTid = ed.trailId
+SHARED:route/GtRoute.kt:2931:        if (prevName != null) legs.add(Triple(prevName!!, legStart, cum))
+SHARED:route/GtRoute.kt:2933:        val hoursLow = miles / req.mphHigh
+SHARED:route/GtRoute.kt:2934:        val hoursHigh = miles / req.mphLow
+SHARED:route/GtRoute.kt:2935:        val mix = poiOrder.groupingBy { it.fclass }.eachCount()
+SHARED:route/GtRoute.kt:2936:        val mixStr = mix.entries.sortedByDescending { it.value }
+SHARED:route/GtRoute.kt:2937:            .joinToString(", ") { "${it.value} ${plural(it.key, it.value)}" }
+SHARED:route/GtRoute.kt:2939:        val notes = narrative(poiOrder, poiMile, legs, cautions.values.toList(),
+SHARED:route/GtRoute.kt:2940:            miles, hoursLow, hoursHigh, mix, req)
+SHARED:route/GtRoute.kt:2942:        val draft = buildJsonObject {
+SHARED:route/GtRoute.kt:2944:            put("name", JsonPrimitive(draftName))
+SHARED:route/GtRoute.kt:2945:            put("createdAt", JsonPrimitive(nowIso()))
+SHARED:route/GtRoute.kt:2946:            put("updatedAt", JsonPrimitive(nowIso()))
+SHARED:route/GtRoute.kt:2947:            put("method", JsonPrimitive("suggest"))
+SHARED:route/GtRoute.kt:2948:            put("vertices", JsonArray(verts))
+SHARED:route/GtRoute.kt:2949:            put("notes", notes)
+SHARED:route/GtRoute.kt:2954:        env.jsonWrite(draftName + ".json", draft.toString())
+SHARED:route/GtRoute.kt:2957:            draftName, miles, hoursLow, hoursHigh, poiOrder.size, mixStr, draftName
+SHARED:route/GtRoute.kt:2961:    private fun vertex(lat: Double, lon: Double, trailId: String) = buildJsonObject {
+SHARED:route/GtRoute.kt:2962:        put("lat", num(round6(lat))); put("lon", num(round6(lon)))
+SHARED:route/GtRoute.kt:2963:        put("lineId", JsonPrimitive(trailId)); put("lineType", JsonPrimitive("trail"))
+SHARED:route/GtRoute.kt:2964:        put("segmentIndex", JsonPrimitive(-1)); put("t", num(0.0))
+SHARED:route/GtRoute.kt:2967:        put("snapped", JsonPrimitive(true))
+SHARED:route/GtRoute.kt:2970:    /** A point `wantMi` ALONG a polyline -- not on a straight bearing, so a
+SHARED:route/GtRoute.kt:2971:     *  sharp turn still lands on the trail. */
+SHARED:route/GtRoute.kt:2972:    private fun alongPolyline(pts: List<DoubleArray>, wantMi: Double): DoubleArray {
+SHARED:route/GtRoute.kt:2974:        for (i in 0 until pts.size - 1) {
+SHARED:route/GtRoute.kt:2985:        return pts[pts.size - 1]
+SHARED:route/GtRoute.kt:2989:     * The narrative a RIDER reads. Fred, 08-22: "nothing human readable here
+SHARED:route/GtRoute.kt:2990:     * about feature and poi on this route -- needs to point to what's in this
+SHARED:route/GtRoute.kt:2991:     * ride." Structured data stays underneath for the panel and for route_notes.
+SHARED:route/GtRoute.kt:2993:    private fun narrative(
+SHARED:route/GtRoute.kt:2994:        pois: List<Poi>, poiMile: Map<String, Double>,
+SHARED:route/GtRoute.kt:2995:        legs: List<Triple<String, Double, Double>>,
+SHARED:route/GtRoute.kt:2996:        cautions: List<JsonObject>,
+SHARED:route/GtRoute.kt:2997:        miles: Double, hLow: Double, hHigh: Double,
+SHARED:route/GtRoute.kt:2998:        mix: Map<String, Int>, req: Request,
+SHARED:route/GtRoute.kt:2999:    ): JsonObject {
+SHARED:route/GtRoute.kt:3000:        val plainNames = mapOf(
+SHARED:route/GtRoute.kt:3004:        val bits = mix.entries.sortedByDescending { it.value }
+SHARED:route/GtRoute.kt:3005:            .map { "${it.value} ${plural(plainNames[it.key] ?: it.key, it.value)}" }
+SHARED:route/GtRoute.kt:3007:        val headline = GtFmt.f(miles, 0) + " miles, roughly " + GtFmt.f(hLow, 0) + " to " + GtFmt.f(hHigh, 0) + " hours. " +
+SHARED:route/GtRoute.kt:3008:                (if (bits.isEmpty()) "No named features on this one"
+SHARED:route/GtRoute.kt:3009:                else joinList(bits).replaceFirstChar { it.uppercase() } + " along the way") + "."
+SHARED:route/GtRoute.kt:3011:        val seeArr = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:3012:        val stopArr = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:3014:        while (i < pois.size) {
+SHARED:route/GtRoute.kt:3015:            val p = pois[i]
+SHARED:route/GtRoute.kt:3016:            val m = poiMile[p.name] ?: 0.0
+SHARED:route/GtRoute.kt:3017:            seeArr.add(JsonPrimitive("${p.name} \u2014 ${plainNames[p.fclass] ?: p.fclass}"))
+SHARED:route/GtRoute.kt:3019:            val same = arrayListOf(p)
+SHARED:route/GtRoute.kt:3020:            while (i + 1 < pois.size && abs((poiMile[pois[i + 1].name] ?: 0.0) - m) < 0.15) {
+SHARED:route/GtRoute.kt:3021:                i++; same.add(pois[i]); seeArr.add(JsonPrimitive(
+SHARED:route/GtRoute.kt:3022:                    "${pois[i].name} \u2014 ${plainNames[pois[i].fclass] ?: pois[i].fclass}"))
+SHARED:route/GtRoute.kt:3024:            stopArr.add(JsonPrimitive(
+SHARED:route/GtRoute.kt:3025:                if (same.size == 1)
+SHARED:route/GtRoute.kt:3026:                    "mile " + GtFmt.f(m, 0) + "  " + p.name + " \u2014 " + (plainNames[p.fclass] ?: p.fclass)
+SHARED:route/GtRoute.kt:3028:                    "mile " + GtFmt.f(m, 0) + "  " + joinList(same.map { it.name }) + " \u2014 together at the same spot"
+SHARED:route/GtRoute.kt:3033:        val named = LinkedHashMap<String, Double>()
+SHARED:route/GtRoute.kt:3034:        var unnamedMi = 0.0
+SHARED:route/GtRoute.kt:3035:        for ((t, f, to) in legs) {
+SHARED:route/GtRoute.kt:3036:            if (t == "unnamed track") unnamedMi += (to - f)
+SHARED:route/GtRoute.kt:3037:            else named[t] = (named[t] ?: 0.0) + (to - f)
+SHARED:route/GtRoute.kt:3039:        val namedTxt = joinList(named.entries.sortedByDescending { it.value }.take(5)
+SHARED:route/GtRoute.kt:3040:            .map { it.key + " (" + GtFmt.f(it.value, 0) + " mi)" })
+SHARED:route/GtRoute.kt:3041:        val ground = if (named.isEmpty())
+SHARED:route/GtRoute.kt:3042:            "All " + GtFmt.f(miles, 0) + " miles are on tracks with no name in the data."
+SHARED:route/GtRoute.kt:3044:            "Named trail: " + namedTxt + ". The rest \u2014 " + GtFmt.f(unnamedMi, 0) + " of " + GtFmt.f(miles, 0) +
+SHARED:route/GtRoute.kt:3045:                " miles \u2014 is unnamed track."
+SHARED:route/GtRoute.kt:3047:        val warn = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:3048:        if (cautions.isNotEmpty()) {
+SHARED:route/GtRoute.kt:3050:            val worst = cautions.maxOf { (it["gap_ft"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0 }
+SHARED:route/GtRoute.kt:3051:            warn.add(JsonPrimitive(
+SHARED:route/GtRoute.kt:3052:                "" + cautions.size + " junctions on this route are not confirmed in the map data. The two trails " +
+SHARED:route/GtRoute.kt:3053:                    "are drawn between 10 and " + GtFmt.f(worst, 0) + " feet apart, which usually means they meet " +
+SHARED:route/GtRoute.kt:3054:                    "\u2014 but check the satellite view before relying on the turn."
+SHARED:route/GtRoute.kt:3057:        val pctUnnamed = 100.0 * unnamedMi / max(miles, 1.0)
+SHARED:route/GtRoute.kt:3058:        if (pctUnnamed > 50) warn.add(JsonPrimitive(
+SHARED:route/GtRoute.kt:3059:            GtFmt.f(pctUnnamed, 0) + "% of the distance is on tracks with no name in the data. They are real tracks; " +
+SHARED:route/GtRoute.kt:3060:                "nobody has recorded what they are called."
+SHARED:route/GtRoute.kt:3063:        val legsArr = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:3064:        for ((t, f, to) in legs) {
+SHARED:route/GtRoute.kt:3066:            legsArr.add(buildJsonObject { put("trail", JsonPrimitive(t))
+SHARED:route/GtRoute.kt:3067:                put("from_mi", num(round2(f))); put("to_mi", num(round2(to)))
+SHARED:route/GtRoute.kt:3068:                put("miles", num(round2(to - f))) })
+SHARED:route/GtRoute.kt:3070:        val featArr = ArrayList<JsonElement>()
+SHARED:route/GtRoute.kt:3071:        for (p in pois) featArr.add(buildJsonObject {
+SHARED:route/GtRoute.kt:3072:            put("name", JsonPrimitive(p.name)); put("fclass", JsonPrimitive(p.fclass))
+SHARED:route/GtRoute.kt:3074:            put("at_mi", num(round2(poiMile[p.name] ?: 0.0)))
+SHARED:route/GtRoute.kt:3075:            put("off_mi", num(round2(p.offMi))) })
+SHARED:route/GtRoute.kt:3076:        val cautArr = ArrayList<JsonElement>(); cautions.forEach { cautArr.add(it) }
+SHARED:route/GtRoute.kt:3079:            put("generated", JsonPrimitive(nowIso()))
+SHARED:route/GtRoute.kt:3080:            put("summary", buildJsonObject {
+SHARED:route/GtRoute.kt:3081:                put("total_miles", num(round2(miles)))
+SHARED:route/GtRoute.kt:3082:                put("est_hours", JsonArray(listOf(num(round2(hLow)), num(round2(hHigh)))))
+SHARED:route/GtRoute.kt:3083:                put("speed_mph", JsonArray(listOf(num(req.mphLow), num(req.mphHigh))))
+SHARED:route/GtRoute.kt:3084:                put("features", JsonPrimitive(pois.size))
+SHARED:route/GtRoute.kt:3085:                put("unconfirmed_junctions", JsonPrimitive(cautions.size)) })
+SHARED:route/GtRoute.kt:3086:            put("narrative", buildJsonObject {
+SHARED:route/GtRoute.kt:3087:                put("headline", JsonPrimitive(headline))
+SHARED:route/GtRoute.kt:3088:                put("what_you_will_see", JsonArray(seeArr))
+SHARED:route/GtRoute.kt:3089:                put("stops_in_order", JsonArray(stopArr))
+SHARED:route/GtRoute.kt:3090:                put("ground_covered", JsonPrimitive(ground))
+SHARED:route/GtRoute.kt:3091:                put("before_you_go", JsonArray(warn)) })
+SHARED:route/GtRoute.kt:3092:            put("legs", JsonArray(legsArr))
+SHARED:route/GtRoute.kt:3093:            put("features", JsonArray(featArr))
+SHARED:route/GtRoute.kt:3094:            put("cautions", JsonArray(cautArr))
+SHARED:route/GtRoute.kt:3099:    private fun plural(w: String, n: Int) = if (n > 1 && !w.endsWith("s")) "${w}s" else w
+SHARED:route/GtRoute.kt:3100:    private fun joinList(items: List<String>): String = when (items.size) {
+SHARED:route/GtRoute.kt:3102:        1 -> items[0]
+SHARED:route/GtRoute.kt:3103:        else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
+SHARED:route/GtRoute.kt:3105:    private fun round1(v: Double) = jRound(v * 10.0) / 10.0
+SHARED:route/GtRoute.kt:3106:    private fun round2(v: Double) = jRound(v * 100.0) / 100.0
+SHARED:route/GtRoute.kt:3107:    private fun round6(v: Double) = jRound(v * 1e6) / 1e6
+SHARED:route/GtRoute.kt:3108:    private fun nowIso(): String =
+SHARED:route/GtRoute.kt:3109:        env.nowIso()   // STEP13: was java.time.Instant.now().toString()
 SHARED:rider/GtRiderTrails.kt:1:package com.grouptrack.shared.rider
 SHARED:rider/GtRiderTrails.kt:3:import androidx.sqlite.SQLiteConnection
 SHARED:rider/GtRiderTrails.kt:4:import com.grouptrack.shared.imports.GtImportEnv
