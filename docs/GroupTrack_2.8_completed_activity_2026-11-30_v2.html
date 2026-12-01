@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>GroupTrack &mdash; COMPLETED ACTIVITY 2.8 &mdash; v2 (2026-11-30 EOD)</title></head><body>
+<h1>COMPLETED 2026-11-30</h1>
+<p>One row per item that closed today, with its EVIDENCE (a measurement, a commit, a device
+observation) and its commit number. Items ARRIVE here by being MOVED out of the handoff or the
+checklist -- never by being retyped. The day&rsquo;s completed-activity record, so that pruning
+never loses the fact that something was addressed.</p>
+<style>td,th{border:1px solid #888;padding:4px 6px;vertical-align:top;font:13px sans-serif}table{border-collapse:collapse}</style>
+<p><b>Built from <code>git log</code> for 2026-11-30 (Fred 11-24: "take complete items from git and then track to eod items"). Each row cites its commit; the working
+detail moved here from handoff v168's STATE IMPORT ROW section.</b></p>
+<table><tr><th>Commit</th><th>Item</th><th>Evidence / witness</th></tr>
+<tr><td><code>f915bf849</code> 11:34</td><td><b>AI route: the feature array becomes an output of combo analysis</b> (GROUPARRAY + ADMITBREAK, <code>GtRoute.kt</code>).</td>
+<td>Panguitch 55&ndash;80 mi, both platforms: the six rides BIT-IDENTICAL (79.976/79.842/79.822/79.791/79.730/79.619 mi, 8 features each); array shared 23 of 24; 4,070 combos (3,203 killed, 867 solved); 98.9 s on Droid 1 with the start-up backup running beside it.</td></tr>
+<tr><td><code>4e6e6f481</code> 11:38</td><td><b>iPad: ride screens move to shared</b>, the ride bridges, the Delete-all-routes dialog colours.</td><td>20 files, 363+/817&minus;; iPad-only <code>GtIosMyRides</code> / <code>GtIosRideForm</code> deleted.</td></tr>
+<tr><td><code>f52f68449</code> 14:56</td><td><b>Map port: a streaming file-download primitive</b> (<code>GtHttpFile</code>, FILEHTTP), the iPad's Import-trails-by-state launch entry (IOSSTATEIMPORT), dead WorkManager out of the state import (DEADWORK).</td><td>5 files, 280+/70&minus;.</td></tr>
+<tr><td><code>17b2dc898</code> 17:40</td><td><b>State import steps 1 + 3a&ndash;3c:</b> the download through <code>GtHttpFile</code> (FILEHTTPROUTE); <code>GeofabrikCatalog</code>, <code>LandAreas</code>, <code>TrailClassifier</code>, <code>OwnershipReclass</code> to shared code (dead UGRC ring path deleted, Fred-approved); <code>@file:JvmName</code> on the app files (R8).</td>
+<td>Droid 1: 325 MB GPKG through <code>GtHttpFileAndroid</code>, 496 OSM trails added (16:56); Utah stored-file run clean; menu land run <code>step 8 complete: 230484 classified, 44795 private, 868 restricted</code>, RSTAREA 2,253 / 868 &mdash; identical to before.</td></tr>
+<tr><td><code>f74c9cdf1</code> 18:44</td><td><b>State import 3d-0/3d-1/3d-2 + the backup fix:</b> the start-up manifest sweep through the shared <code>GtManifestSweep</code> (3d-0; <code>clearTrailsOnce</code> superseded by <code>jobSchemaConverge</code>); <code>CatalogSource</code> shared (3d-1); the controller platform-free behind 13 seams, <code>OrgJsonNames.kt</code> shared, Android installs the seams from <code>MainActivity.onCreate</code> (3d-2, CTRLSEAMS + two compile fixes); <b>map.backup FASTPRINT</b> &mdash; the start-up check fingerprints the database (counts + geom_hash) and builds only on a change.</td>
+<td>Droid 1 18:28&ndash;18:33: Utah import ran to the end through the seams. Backup: first launch wrote one set (old-form print), second launch <code>BACKUP unchanged ... nothing built</code>, no OOM, no ANR. iOS build script: framework links, app builds and launches.</td></tr>
+<tr><td><code>c33becfa8</code> 19:35</td><td><b>State import 3d-4: the controller moves to shared code</b> (CTRLMOVE, rename 98%); <code>beginImport</code>/<code>launchImport</code> through <code>GtLock</code> (CTRLMOVEFIX &mdash; <code>@Synchronized</code> is JVM-only); the iPad installs its 13 seams (IOSCTRLSEAMS).</td>
+<td>Both-platform compile 18:52; iOS build 18:53 (built, installed, launched); Droid 1 build <code>2026-11-30_1901_mac_f74c9cdf1_UNCOMMITTED</code>: Utah import FROM SHARED CODE 19:29:20&ndash;19:34:32 &mdash; 9 file rows + 7 sources + classify completed, 0 errors (record <code>import_2026-11-30_utah_state.json</code>).</td></tr>
+</table>
+<p><b>Not code, also closed today:</b> the "did the rollback lose code" question &mdash; reflog shows commits only; a scan of every commit since 11-24 for patch markers removed and absent from HEAD found only deliberate deletions (IOSRIDEFORMFIX, OWNERSHIPGUARD, TRAILFILTER-2026-08-24K). The aborted early-afternoon screen-move patches are absent by design.</p>
+<p><b>Assets:</b> release notes v92 (the 30 November entry: Android start-up FIX, state import on the shared code), manual v146 (<code>map.backup</code> start-up step corrected, stub for the email capture).</p>
+</body></html>
