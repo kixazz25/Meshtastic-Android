@@ -2,7 +2,7 @@
 <!-- RELNOTE-2026-11-17: 2.8 block opened. Items marked QUEUED are decided, not built. -->
 <!-- DOCOG-2026-11-07 (Fred 11:19): GroupTrack as a brand name is drawn as the GroupTrack OG mark; titles say GroupTrack Off Grid. -->
 <html><head><meta charset="utf-8">
-<title>GroupTrack Off Grid Release Notes v88 &mdash; 2.8</title>
+<title>GroupTrack Off Grid Release Notes v92 &mdash; 2.8</title>
 <style>
 body{font:14px/1.6 system-ui,sans-serif;max-width:900px;margin:20px auto;padding:0 16px;background:#fdfdfd;color:#222}
 h1{font-size:20px;border-bottom:2px solid #7bb661;padding-bottom:6px;margin-bottom:4px}
@@ -39,7 +39,7 @@ details details>summary{font-weight:500;color:#333;font-size:13.5px}
 <!-- RELNOTES v75 (2026-11-07 09:05, Fred): "Rider" capitalised and quoted as a trail category FILTER can isolate. -->
 <!-- RELNOTES v74 (2026-11-07, Fred 08:52-09:01): the two notices at the very start -- start over if not updated since Rel 2.6c (22 July 2026); every rider: import your track history. -->
 
-<p style="font:11px monospace;color:#8b949e">DOCUMENT ID: RELNOTES-2026-09-30 · Rel 2.8b · v91 2026-11-22</p>
+<p style="font:11px monospace;color:#8b949e">DOCUMENT ID: RELNOTES-2026-09-30 · Rel 2.8b · v92 2026-11-30</p>
 <!-- RELNOTES v70 (2026-11-04, Fred 14:13 "release notes start with a 2.7c section"): newest release first -- 2.7e opens the notes; 2.7d and 2.7c fold under twisties like 2.7b. No text changed. -->
 <!-- RELNOTES v71 (2026-11-04, Fred 14:19): 2.7e is the PUBLIC release, Friday 6 November 2026 -- "internal testing" removed from the 2.7e headings; 2.7c / 2.7b keep theirs (they were internal builds). -->
 <div style="border-left:4px solid #d29922;background:rgba(210,153,34,.12);border-radius:6px;padding:10px 14px;margin:12px 0">
@@ -102,12 +102,51 @@ details details>summary{font-weight:500;color:#333;font-size:13.5px}
 <h1 id="rn-28b"><span class="gtL">GroupTrack<sup>OG</sup></span> 2.8b &mdash; iPad, internal testing</h1>
 
 <div style="border-left:4px solid #58a6ff;background:rgba(88,166,255,.10);border-radius:6px;padding:10px 14px;margin:12px 0">
-<p style="margin:4px 0"><b>&#9888; Android riders: nothing to do, nothing to notice.</b> Rel 2.8b is the iPad
-build. Everything below happened on the iPad, and the Android app behaves exactly as it did on 18 November. Where
-shared code moved between the two, the Android screens were wired explicitly so they keep the buttons they already
-had &mdash; the HELP button on the route-notes panel and on the SELECT list is passed by name rather than left to
-a default that would have quietly removed it.</p>
+<p style="margin:4px 0"><b>&#9888; Android riders: almost nothing to notice.</b> Rel 2.8b is the iPad
+build, and nearly everything below happened on the iPad only. Where shared code moved between the two, the Android
+screens were wired explicitly so they keep the buttons they already had &mdash; the HELP button on the route-notes
+panel and on the SELECT list is passed by name rather than left to a default that would have quietly removed it.</p>
+<p style="margin:4px 0"><b>Two things on Android did change, both on 24 November, and both in how an unfinished route
+is picked back up.</b> They are the first two entries below. Everything else in 2.8b leaves the Android app behaving
+exactly as it did on 18 November.</p>
 </div>
+
+<!-- ASSETS1130-2026-11-30: the 30 November entry. Rider-facing only; the porting detail (the state import's controller moved to the
+     shared code behind 13 platform seams, steps 1-3 of the state-import row) is in handoff v168, not here. This entry is ANDROID. -->
+<h2>Rel 2.8b &middot; 30 November 2026 &mdash; fuller AI rides, a steadier start, and the state import on the shared code</h2>
+
+<h3>CHANGE AI route design picks fuller rides where there is a lot to see &mdash; and the same rides on Android and the iPad</h3>
+<p>Where a trailhead has more places of interest in reach than one search can weigh, the planner used to keep the places that scored best <b>on their own</b>. Most places score the same alone, so which ones made the cut was close to chance &mdash; and the tablet and the iPad could keep different ones and build different rides. It now keeps the places that turn up in the <b>best rides that can actually be ridden</b> from the trailhead within your miles. On the Panguitch test the best ride went from 7 places to 8, the tablet returned six rides instead of five, and the iPad and the tablet built the <b>same six</b>, mile for mile. See <a href="grouptrack_manual.html#route.ai">AI route design</a>.</p>
+
+<h3>FIX Android: starting the app no longer stalls while the backup check runs</h3>
+<p>Each time <span class="gtL">GroupTrack<sup>OG</sup></span> starts with the internet it checks whether your routes, tracks,
+waypoints and &quot;Rider&quot; trails have changed since the last recovery save. It used to answer that by <b>building every export
+file in full</b> &mdash; a tablet with a lot of tracks could run short of memory, freeze the screen for a few seconds, or stop an
+import running beside it. It now <b>counts what you have and compares it with the last save</b>; the files are only written when
+something changed, or when a week has passed. Nothing to do. See <a href="grouptrack_manual.html#map.backup">Back up GroupTrack OG
+data</a>.</p>
+
+<h3>CHANGE Android: Import trails by state runs on the shared code</h3>
+<p>The part of <b>Import trails by state</b> that drives the import &mdash; the record of what is fetched, the download queue, and
+each source in turn &mdash; is now the same code the iPad will run. Nothing looks or behaves differently: a full Utah import on the
+test tablet ran to the end with every source completed and no errors. The iPad gets the screens next. See
+<a href="grouptrack_manual.html#map.trails_state">Import trails by state</a>.</p>
+
+<h2>Rel 2.8b &middot; 24 November 2026 &mdash; picking an unfinished route back up</h2>
+
+<h3>CHANGE Add Route always shows its three choices now</h3>
+<p>Tapping <b>Add Route</b> used to be able to jump straight to your unfinished routes, before the choices appeared.
+It now always shows the same three &mdash; <b>AI route design</b>, <b>Build it myself</b>, <b>Clear leftover
+routes</b> &mdash; and the check for an unfinished route happens when you choose <b>Build it myself</b>. An unfinished
+route that was never named is picked up quietly and you carry on drawing it; named unfinished routes, or one recovered
+after a restart, bring up the list so you can choose. See
+<a href="grouptrack_manual.html#route">K &middot; Add Route</a> in the manual.</p>
+
+<h3>FIX A route you come back to now arrives where you can see it</h3>
+<p>When you pick an unfinished route back up, the map moves to that route and zooms in on it, and
+<span class="gtL">GroupTrack<sup>OG</sup></span> tells you it has brought the route back. Before this, a route could be
+a hundred miles from wherever you had left the map, so it came back off the edge of the screen and looked as though
+nothing had happened. See <a href="grouptrack_manual.html#route">K &middot; Add Route</a> in the manual.</p>
 
 <!-- ASSETS1122-2026-11-22: the 22 November entry. Rider-facing only -- the day's seam and
      porting work is in the handoff, not here. -->
