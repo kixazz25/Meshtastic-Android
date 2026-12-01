@@ -590,7 +590,7 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
         // still passes, both screens still work, and they disagree.
         val gtJobEntry by navController.currentBackStackEntryAsState()
         LaunchedEffect(gtJobEntry?.id) { com.geeksville.mesh.convoy.StateImportSurface.onDestinationChanged() }
-        com.geeksville.mesh.convoy.StateImportAccordion()
+        com.geeksville.mesh.convoy.StateImportAccordion(help = { com.geeksville.mesh.grouptrack.GtHelpButton("map.trails_state") })   // PICKERHELP-2026-12-01
 
         // ── Convoy submenu overlay ────────────────────────────────────────────
         // RIDEIMPORT2-2026-09-24: an imported ride's GPX -- the existing import panel, file ticked, no picker.

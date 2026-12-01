@@ -46,18 +46,8 @@ fun androidRideCreateBridge(): RideCreateBridge {
         toast = { msg ->
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
         },
-        // ZIPFROMTH-2026-09-24: Android's own geocoder AND its IO dispatch, exactly as the screen
-        // had it before the move -- the dispatch moved in here with the call it belongs to.
-        zipFor = { lat, lon ->
-            withContext(Dispatchers.IO) {
-                try {
-                    if (!android.location.Geocoder.isPresent()) null
-                    else @Suppress("DEPRECATION")
-                        android.location.Geocoder(context, java.util.Locale.US)
-                            .getFromLocation(lat, lon, 1)?.firstOrNull()?.postalCode
-                } catch (e: Exception) { null }
-            }
-        },
+        // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder (the call and its IO dispatch are in GtGeocoderAndroid).
+        zipFor = { lat, lon -> com.grouptrack.shared.platform.GtGeo.zip(com.geeksville.mesh.grouptrack.GtGeocoderAndroid(context), lat, lon) },
         // RIDEPREVIEW-2026-09-24: the bitmap is Android's, so Android draws it; [fallback] is the
         // shared vignette the screen passes in.
         routePreview = { routeId, fallback ->

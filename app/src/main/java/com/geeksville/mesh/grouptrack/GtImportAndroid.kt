@@ -229,4 +229,17 @@ fun installStateImportSeams(ctx: Context) {
     c.dbDir = { com.geeksville.mesh.convoy.SpatialDbManager.dbDir().path }
     c.sleepMs = { ms -> Thread.sleep(ms) }
     c.certSkip = { what -> GtCertGuard.skip(what) }   // TEST-ONLY (CODE RULE 3)
+    // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared. lastFix lifted from GeofabrikCatalog.detectHomeState.
+    c.landBusy = { GtUtahPrivate.busy.value }
+    c.lastFix = @Suppress("MissingPermission") {
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val loc = lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+            ?: lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+        loc?.let { doubleArrayOf(it.latitude, it.longitude) }
+    }
+    c.geocoder = { GtGeocoderAndroid(app) }
+    c.localAt = { ms ->
+        val t = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        com.grouptrack.shared.text.GtLocalTime(t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute, t.second)
+    }
 }

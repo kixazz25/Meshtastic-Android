@@ -150,3 +150,41 @@ data class StatePickerItem(
         get() = entries.firstOrNull()?.description
                 ?: if (entries.size > 1) "${entries.size} regions" else null
 }
+
+
+/**
+ * PICKERSEAMS-2026-12-01: the home-state RULE, moved unchanged from app GeofabrikCatalog.kt. Fred 07:44: "we depend on primitives
+ * so we reduce the volume of services needed and keep rules in code". The primitives: the last known fix
+ * (HomeStateImportController.lastFix) and the shared GtGeocoder. The geocoder is asked FIRST because state bboxes overlap
+ * at borders; the bbox match is the fallback. null with no usable fix or outside the US.
+ */
+suspend fun GeofabrikCatalog.detectHomeState(
+    states: List<GeofabrikState>,
+    fix: DoubleArray?,
+    geocoder: com.grouptrack.shared.platform.GtGeocoder
+): GeofabrikState? {
+    if (states.isEmpty()) return null
+    if (fix == null || (fix[0] == 0.0 && fix[1] == 0.0)) {
+        geocatLog.w { "detectHomeState: no usable location (loc=${fix != null})" }
+        return null
+    }
+    val lat = fix[0]; val lon = fix[1]
+    try {
+        val area = geocoder.at(lat, lon)?.adminArea
+        if (area != null) {
+            val match = states.firstOrNull { it.name.equals(area, ignoreCase = true) }
+                ?: states.firstOrNull { it.parentState?.equals(area, ignoreCase = true) == true }
+            if (match != null) {
+                geocatLog.i { "detectHomeState: geocoder \u2192 $area \u2192 ${match.name}" }
+                return match
+            }
+            geocatLog.w { "detectHomeState: geocoder returned '$area' but no state match" }
+        }
+    } catch (e: Exception) {
+        geocatLog.w(e) { "detectHomeState: geocoder failed, falling back to bbox" }
+    }
+    val result = findByLocation(states, lat, lon)
+    fun f4(d: Double) = (kotlin.math.round(d * 10000.0) / 10000.0).toString()
+    geocatLog.i { "detectHomeState: bbox fallback lat=" + f4(lat) + " lon=" + f4(lon) + " \u2192 " + (result?.name ?: "outside US") }
+    return result
+}

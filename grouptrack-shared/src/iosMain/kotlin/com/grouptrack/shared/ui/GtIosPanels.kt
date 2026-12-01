@@ -44,7 +44,8 @@ import com.geeksville.mesh.convoy.parseGeofabrikStates
 import com.grouptrack.shared.db.gtOpenDatabase
 import com.grouptrack.shared.platform.iosBundleAsset
 import com.grouptrack.shared.platform.GtIosLocation
-import com.grouptrack.shared.platform.iosFindPlaces
+import com.grouptrack.shared.platform.GtGeo   // PICKERSEAMS-2026-12-01
+import com.grouptrack.shared.platform.IosGeocoder
 import com.grouptrack.shared.settings.GtConfig
 import com.grouptrack.shared.filter.TrailFilterState
 import com.grouptrack.shared.log.gtLogger
@@ -696,6 +697,17 @@ internal fun installIosStateImportSeams() {
     c.dbDir = { iosStorage().root().toString() }
     c.sleepMs = { ms -> platform.Foundation.NSThread.sleepForTimeInterval(ms / 1000.0) }
     c.certSkip = { _ -> false }   // TEST-ONLY on Android (GtCertGuard, CODE RULE 3); the iPad has no such guard
+    // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared.
+    c.landBusy = { false }   // ⚠ the public / private land JOB is Android-only today (UtahPrivatePanel draws nothing) -- a missing process, on the checklist
+    c.lastFix = { com.grouptrack.shared.platform.GtIosLocation.here() }
+    c.geocoder = { com.grouptrack.shared.platform.IosGeocoder }
+    c.localAt = { ms ->   // NSCalendar in the device zone, as IosClock.localNow. 2001-01-01Z = 978307200 s after the epoch.
+        val d = platform.Foundation.NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0)
+        val p = platform.Foundation.NSCalendar.currentCalendar.components(
+            platform.Foundation.NSCalendarUnitYear or platform.Foundation.NSCalendarUnitMonth or platform.Foundation.NSCalendarUnitDay or
+            platform.Foundation.NSCalendarUnitHour or platform.Foundation.NSCalendarUnitMinute or platform.Foundation.NSCalendarUnitSecond, fromDate = d)
+        com.grouptrack.shared.text.GtLocalTime(p.year.toInt(), p.month.toInt(), p.day.toInt(), p.hour.toInt(), p.minute.toInt(), p.second.toInt())
+    }
 }
 
 /**
@@ -1481,7 +1493,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // IOSPLACES-2026-11-19: the real geocoder. Android's filter and its limit of 6 are
         // transcribed; only the region HINT differs (CLGeocoder's is circular, Android's a
         // rectangle). Online only, and the caller already gates on b.online.
-        findPlaces = { t, st -> iosFindPlaces(t, st) },
+        findPlaces = { t, st -> GtGeo.places(IosGeocoder, t, st) },   // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder
         initSearch = { },
         // MAPWIRE-2026-11-19: OFF THE MAIN THREAD. The Android host wraps this in
         // withContext(Dispatchers.IO); Dispatchers.IO is internal on native, so Default is the
@@ -1556,6 +1568,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "map.dl_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "download"; js("activateDrawMode()") },
         // AREARM-2026-11-25: Android is "map.rm_area" to { GtArea.purpose.value = "remove"; activateDrawMode() } (GroupTrackScreen.kt).
         "map.rm_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "remove"; js("activateDrawMode()") },
+        // AREALAUNCH-2026-12-01: Android is "map.trails_area" to { GtArea.purpose.value = "import"; activateDrawMode() } (GroupTrackScreen.kt:3081).
+        "map.trails_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "import"; js("activateDrawMode()") },
         // DLTRACKS-2026-11-25: Android is "map.dl_tracks" to { GtArea.ready.value = "tracks" } (GroupTrackScreen.kt) -- no box.
         "map.dl_tracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "tracks" },
         // MAPRECIPESHARE-2026-11-25: Android is "map.recipes" to { GtArea.ready.value = "recipes" } (GroupTrackScreen.kt) -- no box.
@@ -2289,6 +2303,11 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                         onClose = { com.geeksville.mesh.grouptrack.GtArea.ready.value = "" },
                                     )
                                 }
+                                // IMPORTLAUNCH-2026-12-01: the import rows -- the SHARED launch, the same call as Android's AreaDraw.kt.
+                                com.geeksville.mesh.grouptrack.GtImportLaunch()
+                                // IMPORTLAUNCH-2026-12-01: the running import's overlay (JOBSURF-2026-11-17), as Android Main.kt:593. Draws
+                                // nothing unless an import runs and its own screen is closed. HELP + ISSUE: C28-26424.
+                                com.geeksville.mesh.convoy.StateImportAccordion(help = { iosHelp("map.trails_state") })
                                 if (settingsOpen.value) {
                     // IOSSETTINGS-2026-11-19: the four alert thresholds and the lead-track switch, saving
                     // to the rider's real store. The TWO TOOLS on Android's settings screen that are not

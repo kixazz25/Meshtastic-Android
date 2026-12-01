@@ -38,10 +38,10 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
         "remove" -> GtRemoveAreaScreen(bb, done)
         "rmfeat" -> GtRemoveFeaturesScreen(bb, done)   // TRAILCLEAN-2026-11-04
         "trailsrc" -> GtTrailSourcesScreen(done)   // TRAILCLEAN-2026-11-04
-        "import" -> GtImportAreaScreen(bb, done)
+        "import" -> GtImportLaunch()   // AREALAUNCH-2026-12-01: the shared launch (map.trails_area)
         "recipes" -> GtRecipesScreen(done)   // GTRECIPES-2026-10-23
         "emergency" -> GtEmergencyScreen(done)   // VECEMERGENCY-2026-10-31
-        "state" -> GtImportStateScreen(done)   // GTIMPORTS-2026-10-23
+        "state" -> GtImportLaunch()   // GTIMPORTS-2026-10-23; IMPORTLAUNCH-2026-12-01: the shared launch
         "gpx" -> GtImportGpxScreen(done)   // GTIMPORTS-2026-10-23
         "rider" -> GtRiderTrailsScreen(done)   // GTIMPORTS-2026-10-23
         "gpxtrails" -> GtImportGpxTrailsScreen(done)   // MAPIMPORTS-2026-10-30

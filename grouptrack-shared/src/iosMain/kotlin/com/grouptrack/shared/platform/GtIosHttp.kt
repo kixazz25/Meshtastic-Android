@@ -253,10 +253,10 @@ object IosHttpFile : GtHttpFile {
         val req = NSMutableURLRequest.requestWithURL(nsurl)
         req.setValue(userAgent, forHTTPHeaderField = "User-Agent")
         val cfg = NSURLSessionConfiguration.defaultSessionConfiguration()
-        cfg.timeoutIntervalForRequest = readTimeoutMs / 1000.0
-        // Android's connect timeout sits on TOP of the read budget; NSURLSession has no separate
-        // connect timeout, so the whole transfer gets the same headroom (as IosHttp.get does).
-        cfg.timeoutIntervalForResource = (readTimeoutMs + connectTimeoutMs) / 1000.0
+        cfg.timeoutIntervalForRequest = readTimeoutMs / 1000.0   // the STALL limit = Android's readTimeout
+        // IOSFILETIMEOUT-2026-12-01: NO whole-transfer cap. It was read + connect (75 s), which cut every large file (the 322 MB
+        // GeoPackage) mid-transfer and restarted it from zero. Android has no total limit on a file download, only the
+        // 60 s stall limit above, so timeoutIntervalForResource stays at NSURLSession's default (7 days).
         val session = NSURLSession.sessionWithConfiguration(cfg)
 
         var code = 0

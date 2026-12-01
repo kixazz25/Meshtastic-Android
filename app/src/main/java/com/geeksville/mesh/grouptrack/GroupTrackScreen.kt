@@ -2969,19 +2969,7 @@ fun GroupTrackScreen(
                 searchByName = { table, term -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)
                     { com.geeksville.mesh.convoy.SpatialDbManager.searchByName(table, term) } },
                 states = { com.geeksville.mesh.convoy.GeofabrikCatalog.load(context) },
-                findPlaces = { t, st ->
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
-                            @Suppress("DEPRECATION")
-                            val a = if (st != null) android.location.Geocoder(context).getFromLocationName(t, 6, st.bboxSouth, st.bboxWest, st.bboxNorth, st.bboxEast)
-                                    else android.location.Geocoder(context).getFromLocationName(t, 6)
-                            // GTSEARCH (Fred 13:06 "Smithtown exists in a lot of places"): a state outline is a RECTANGLE
-                            // that overlaps its neighbours, so a place must also NAME that state.
-                            a.orEmpty().filter { p -> st == null || p.adminArea.isNullOrBlank() || st.name.startsWith(p.adminArea!!, ignoreCase = true) }
-                                .map { com.geeksville.mesh.grouptrack.GtPlace(listOfNotNull(it.featureName, it.locality, it.adminArea).distinct().joinToString(", "), it.latitude, it.longitude) }
-                        }.getOrDefault(emptyList())
-                    }
-                },
+                findPlaces = { t, st -> com.grouptrack.shared.platform.GtGeo.places(GtGeocoderAndroid(context), t, st) },   // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder
                 goToPlace = { la, lo ->
                     viewModel.setAutoPan(false); gtSearchHold = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
                     val wv = webViewRef.value

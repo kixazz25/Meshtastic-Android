@@ -67,6 +67,8 @@ class GtStateDataQueue(private val io: CoroutineDispatcher, private val abort: (
     companion object {
         const val TAG = "StateDataQueue"
         const val PREFS = "state_data_queue"
+        /** QUEUEDEF2-2026-12-01 (Fred 08:35): two at a time unless the rider has saved another value. */
+        const val DEFAULT_MAX = 2
         const val KEY_MAX = "max_at_once"
         /** QUEUEORDER-2026-11-02: download order by kind -- the big GeoPackage first, the OSM PBF last. */
         val ORDER = mapOf("gpkg" to 0, "land" to 1, "agency" to 2, "pbf" to 3)
@@ -79,7 +81,7 @@ class GtStateDataQueue(private val io: CoroutineDispatcher, private val abort: (
     private val log = gtLogger(TAG)
 
     /** Files downloaded at the same time, 1-4. */
-    val maxAtOnce = MutableStateFlow(1)
+    val maxAtOnce = MutableStateFlow(DEFAULT_MAX)   // QUEUEDEF2-2026-12-01
     /** True while the queue has settled with a failed or stopped file -- the panel asks: Retry, or Cancel the import. */
     val waitingOnRider = MutableStateFlow(false)
     /** True while [run] is running. */
@@ -88,7 +90,7 @@ class GtStateDataQueue(private val io: CoroutineDispatcher, private val abort: (
     private val actions = Channel<Pair<String, String>>(Channel.UNLIMITED)
     @kotlin.concurrent.Volatile private var rows: List<GtQueueRow> = emptyList()
 
-    fun load(prefs: GtSettingsStore) { maxAtOnce.value = prefs.getInt(KEY_MAX, 1).coerceIn(1, 4) }
+    fun load(prefs: GtSettingsStore) { maxAtOnce.value = prefs.getInt(KEY_MAX, DEFAULT_MAX).coerceIn(1, 4) }
 
     fun setMax(prefs: GtSettingsStore, v: Int) {
         val n = v.coerceIn(1, 4)

@@ -86,16 +86,6 @@ fun GtRemoveAreaScreen(bbox: DownloadBbox, onDone: () -> Unit) {
     )
 }
 
-/** Import trails by area: the trail import in area mode, as the planner opens it (S, W, N, E). */
-@Composable
-fun GtImportAreaScreen(bbox: DownloadBbox, onDone: () -> Unit) {
-    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtImportFrame(onDone) {   // GTSTD
-            HomeStatePickerScreen(onNavigateBack = onDone, areaBbox = doubleArrayOf(bbox.south, bbox.west, bbox.north, bbox.east))
-        }
-    }
-}
-
 /** GTQSUM-2026-10-23 (Fred 11:04): the downloads summary, ALWAYS shown -- the existing summary while maps download,
  *  else "No maps downloading". Tapping either opens the downloads panel (onOpen). */
 @Composable
@@ -226,14 +216,6 @@ fun GtRecipesScreen(onDone: () -> Unit) {
         onSend = { p, label -> GtRecipes.send(ctx, java.io.File(p), label) },
         onClose = onDone,
     )
-}
-
-/** GTIMPORTS-2026-10-23: Import trails by state -- the trail import in STATE mode (no box), as the planner opens it. */
-@Composable
-fun GtImportStateScreen(onDone: () -> Unit) {
-    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtImportFrame(onDone) { HomeStatePickerScreen(onNavigateBack = onDone) }   // GTSTD
-    }
 }
 
 /** GTIMPORTS-2026-10-23: Import GPX -- the track import screen as is (tracks, waypoints, routes; RESYNC and rider trails inside). */
@@ -521,52 +503,7 @@ fun GtRefreshSourceScreen(onDone: () -> Unit) {
     )
 }
 
-/**
- * GTSTD-2026-10-23: the standard header for a full-screen module -- title, [extra] buttons, HELP,
- * ISSUE, X; [content] below.
- *
- * PANELSTD-2026-11-18 (Fred 06:49): "all new screens have to adhere to dro[id] standards[:] help,
- * open issue and close on every panel[,] and color and presentation are dro[id] fi[d]el[i]ty light or
- * dark for grouptrack."
- *
- * ⛔ THIS FRAME DID NOT MEET THAT STANDARD. It is dated GTSTD-2026-10-23; the ISSUE rule is
- * ISSUE-2026-10-24 ("HELP - ISSUE - close, on every panel", GtPanel.kt) -- one day later -- so the
- * button was added to GtPanel and never here. SEVEN screens use this frame and not one supplied ISSUE
- * through [extra]: the state counts, the one import, import-trails-from-GPX, convert-to-GPX, import
- * trails, delete-trails-by-source and the vector map test. Fixed HERE rather than in each screen, so a
- * new screen meets the standard by construction.
- * ⚠ Colour and light/dark need nothing: Gt.panel / Gt.text / Gt.dim / Gt.accent / Gt.bad are read
- * from the current scheme by ROLE (STD1-2026-10-24), so a frame built from them follows the theme.
- */
-@Composable
-fun GtScreenFrame(title: String, helpId: String, onClose: () -> Unit, note: String = "",
-                  extra: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().background(Gt.panel)) {
-        Row(modifier = Modifier.fillMaxWidth().background(Gt.panel).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = Gt.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                if (note.isNotEmpty()) Text(note, color = Gt.dim, fontSize = 12.sp)
-            }
-            extra()
-            GtHelpButton(helpId)
-            GtCloseButton(onClose)
-        }
-        Box(modifier = Modifier.weight(1f)) { content() }
-    }
-}
-
-/** GTSTD-2026-10-23: the trail import in the standard frame, with CANCEL IMPORT while one runs (the real cancel). */
-@Composable
-fun GtImportFrame(onClose: () -> Unit, content: @Composable () -> Unit) {
-    com.geeksville.mesh.convoy.HomeStateImportController.progress.collectAsState().value   // recompose as the import moves
-    val importing = com.geeksville.mesh.convoy.HomeStateImportController.isImporting
-    GtScreenFrame("Import trails", "map.trails_state", onClose,
-        note = if (importing) "Importing \u2014 X closes this view, the import keeps running" else "",
-        extra = { if (importing) TextButton(onClick = { com.geeksville.mesh.convoy.HomeStateImportController.cancelImport() }) {
-            Text("CANCEL IMPORT", color = Gt.bad, fontWeight = FontWeight.Bold) } },
-        content = content)
-}
+// IMPORTSCREENS-2026-12-01: GtScreenFrame and GtImportFrame moved to grouptrack-shared grouptrack/GtImportScreens.kt (same package).
 
 /** GTSTD-2026-10-23: a dialog title meeting the standard -- the title, then HELP, ISSUE and X.
  *  PANELSTD-2026-11-18: ISSUE added here too, missing for the same reason as GtScreenFrame. */

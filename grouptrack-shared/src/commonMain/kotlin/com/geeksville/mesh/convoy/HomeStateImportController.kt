@@ -115,8 +115,14 @@ object HomeStateImportController {
     var dbDir: () -> String = { unset("dbDir") }
     var sleepMs: (Long) -> Unit = { unset("sleepMs") }               // the download retry's wait (Android: Thread.sleep)
     var certSkip: (String) -> Boolean = { unset("certSkip") }         // TEST-ONLY (CODE RULE 3): Android GtCertGuard.skip
+    // PICKERSEAMS-2026-12-01 (Fred 07:41-07:50, method B): the import SCREENS' PRIMITIVES. The rules that use them are shared
+    // (GeofabrikCatalog.detectHomeState, the picker's date pattern). The toast is not one: shared GtRouteLaunch.toast.
+    var landBusy: () -> Boolean = { unset("landBusy") }                  // the public / private land job is running
+    var lastFix: () -> DoubleArray? = { unset("lastFix") }               // the last known position [lat, lon]; null = none
+    var geocoder: () -> com.grouptrack.shared.platform.GtGeocoder = { unset("geocoder") }   // THE geocoder (search, ride zip, home state)
+    var localAt: (Long) -> com.grouptrack.shared.text.GtLocalTime = { unset("localAt") }   // epoch ms -> the device's local time
     private fun stage() = GtOsmStage(env(), osm())
-    private fun stateData() = GtStateData(env(), stage(), stateRun())
+    fun stateData() = GtStateData(env(), stage(), stateRun())   // PICKERMOVE-2026-12-01: public -- the picker screen asks the same object the import uses
     private fun ledger() = GtOsmLedger(env(), stage())
     private fun envFs(): FileSystem = env().files.fs
     /** The ONE state-data queue (Android's StateDataQueue front door points here). Stop closes the row's transfer on the io
@@ -1268,7 +1274,8 @@ object HomeStateImportController {
                 if (activeSrc != null && expected > 0) {
                     val detail = "${got / 1_048_576} MB of ${expected / 1_048_576} MB"
                     activeSrc.put("step_detail", detail)
-                    downloadDetailFlow.value = detail
+                    // LIVEDETAIL-2026-12-01: a FILE row's bytes stay on the file row -- the live line is the processing row's.
+                    if (activeSrc.optString("process") != "fetch_file") downloadDetailFlow.value = detail
                 }
             },
         )

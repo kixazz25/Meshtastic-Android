@@ -1,3 +1,4 @@
+// PICKERMOVE-2026-12-01: moved from app/ to shared code byte for byte -- pure Compose state, the surface rule's inputs.
 package com.geeksville.mesh.convoy
 
 import androidx.compose.runtime.getValue

@@ -1,3 +1,4 @@
+// PICKERMOVE-2026-12-01: moved from app/ to shared code (state row step 4a). Android's host: convoy/HomeStatePickerHost.kt.
 package com.geeksville.mesh.convoy
 
 import com.geeksville.mesh.grouptrack.Gt   // STD1-2026-10-24
@@ -17,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.grouptrack.shared.log.gtLogger
@@ -67,9 +66,11 @@ fun HomeStatePickerScreen(
     // GPS detect, "your Home state is X", pre-selected. This is a trip to
     // Colorado: no detection, no pre-selection, no home-state language.
     // Same screen, same import process, different entry phase.
-    anyState: Boolean = false
+    anyState: Boolean = false,
+    // PICKERSEAMS-2026-12-01: no host values (Fred 07:41-07:50). toast = GtRouteLaunch.toast (shared); the primitives are
+    // HomeStateImportController seams (method B); the rules stay here and in GeofabrikCatalog. The controller's context
+    // parameter is typed Any and unused (CTRLSEAMS), so the screen passes Unit.
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     // ── State ────────────────────────────────────────────────────
@@ -111,7 +112,7 @@ fun HomeStatePickerScreen(
         // resolved from the DRAWN bbox; their own Geofabrik bboxes are only the
         // reference used to select them, never the area imported.
         if (areaBbox != null) {
-            val all = withContext(Dispatchers.IO) { GeofabrikCatalog.load(context) }
+            val all = withContext(HomeStateImportController.io()) { GeofabrikCatalog.load { HomeStateImportController.env().platform.readAsset("geofabrik_states.json") } }
             val hits = GeofabrikCatalog.findByBbox(
                 all, areaBbox[0], areaBbox[1], areaBbox[2], areaBbox[3]
             )
@@ -120,9 +121,9 @@ fun HomeStatePickerScreen(
                 hits.joinToString(", ") { it.slug }) }
             // AREAPICK-2026-10-24 (Fred 12:53-12:56): THE LIST FIRST -- a rectangle can touch a state with no ground in the box.
             // Whole-imported states open unticked; everything else ticked. An empty state list is NOT an error.
-            areaWhole = withContext(Dispatchers.IO) { HomeStateImportController.wholeImportedDates(context) }
-            areaCat = withContext(Dispatchers.IO) {
-                HomeStateImportController.areaCatalogSources(context, areaBbox[0], areaBbox[1], areaBbox[2], areaBbox[3])
+            areaWhole = withContext(HomeStateImportController.io()) { HomeStateImportController.wholeImportedDates(Unit) }
+            areaCat = withContext(HomeStateImportController.io()) {
+                HomeStateImportController.areaCatalogSources(Unit, areaBbox[0], areaBbox[1], areaBbox[2], areaBbox[3])
             }
             areaHits = hits
             areaPicked = hits.map { it.slug }.filter { it !in areaWhole }.toSet()
@@ -130,7 +131,7 @@ fun HomeStatePickerScreen(
             phase = "areapick"
             return@LaunchedEffect
         }
-        val states = withContext(Dispatchers.IO) { GeofabrikCatalog.load(context) }
+        val states = withContext(HomeStateImportController.io()) { GeofabrikCatalog.load { HomeStateImportController.env().platform.readAsset("geofabrik_states.json") } }
         allStates = GeofabrikCatalog.displayList(states)
         // TRAILSELECT-2026-08-21D: any-state entry -- straight to the list, nothing chosen.
         if (anyState) {
@@ -138,7 +139,7 @@ fun HomeStatePickerScreen(
             log.i { "ANY-STATE import: ${allStates.size} states, no pre-selection" }
             return@LaunchedEffect
         }
-        val detected = withContext(Dispatchers.IO) { GeofabrikCatalog.detectHomeState(context) }
+        val detected = withContext(HomeStateImportController.io()) { GeofabrikCatalog.detectHomeState(states, HomeStateImportController.lastFix(), HomeStateImportController.geocoder()) }
         detectedState = detected
         if (detected != null) {
             selectedItem = allStates.firstOrNull { it.entries.any { e -> e.slug == detected.slug } }
@@ -153,10 +154,10 @@ fun HomeStatePickerScreen(
     fun startArea(bb: DoubleArray) {
         // STATEDATA-2026-11-02: saved state data over 6 months old -> ask first; the answer brings the rider back here
         val sdStates = areaHits.filter { it.slug in areaPicked }
-        if (freshData) StateData.answer(sdStates.map { it.slug }, true)   // DATAQUEUE-2026-11-02: fresh data asked -- no 6-month question
-        val sdStale = StateData.staleSlugs(context, sdStates.map { it.slug })
+        if (freshData) HomeStateImportController.stateData().answer(sdStates.map { it.slug }, true)   // DATAQUEUE-2026-11-02: fresh data asked -- no 6-month question
+        val sdStale = HomeStateImportController.stateData().staleSlugs(sdStates.map { it.slug })
         if (sdStale.isNotEmpty()) { refreshAsk = sdStates.filter { it.slug in sdStale }; refreshThen = { startArea(bb) }; return }
-        if (com.geeksville.mesh.grouptrack.GtUtahPrivate.busy.value) { android.widget.Toast.makeText(context, "Updating public / private land is running \u2014 start the import when it finishes.", android.widget.Toast.LENGTH_LONG).show(); return }   // UTAHONCESHOW-2026-10-25
+        if (HomeStateImportController.landBusy()) { com.geeksville.mesh.grouptrack.GtRouteLaunch.toast("Updating public / private land is running \u2014 start the import when it finishes."); return }   // UTAHONCESHOW-2026-10-25
         if (!HomeStateImportController.beginImport()) { phase = "running"; return }
         phase = "running"
         val run = areaHits.filter { it.slug in areaPicked }
@@ -167,19 +168,18 @@ fun HomeStatePickerScreen(
         log.i { "AREAPICK-2026-10-24: run ${run.joinToString(", ") { it.slug }} + ${cats.size} source(s); skipped ${left.joinToString("; ")}" }
         HomeStateImportController.launchImport {
             // CANCELFIX-2026-11-02: the panel ends however the run ends -- a cancelled run too
-            try { HomeStateImportController.executeArea(context, bb[0], bb[1], bb[2], bb[3], run, cats, left) } finally { phase = "done" }
+            try { HomeStateImportController.executeArea(Unit, bb[0], bb[1], bb[2], bb[3], run, cats, left) } finally { phase = "done" }
         }
     }
 
     // STATEDATA-2026-11-02: the refresh question (Fred 10:34 "if more than six months old we ask if they want to refresh")
     if (refreshAsk.isNotEmpty()) {
         val ask = refreshAsk
-        val fmt = java.text.SimpleDateFormat("MM-dd-yyyy", java.util.Locale.US)
         val lines = ask.joinToString("\n") { st ->
-            "${st.name}: ${StateData.ageDays(context, st.slug) / 30} months old (downloaded " +
-                fmt.format(java.util.Date(StateData.downloadedMs(context, st.slug))) + ", ${StateData.sizeMb(context, st.slug)} MB)"
+            "${st.name}: ${HomeStateImportController.stateData().ageDays(st.slug) / 30} months old (downloaded " +
+                com.grouptrack.shared.text.GtTime.local(HomeStateImportController.localAt(HomeStateImportController.stateData().downloadedMs(st.slug)), "MM-dd-yyyy") + ", ${HomeStateImportController.stateData().sizeMb(st.slug)} MB)"
         }
-        fun go(refresh: Boolean) { StateData.answer(ask.map { it.slug }, refresh); refreshAsk = emptyList(); val t = refreshThen; refreshThen = {}; t() }
+        fun go(refresh: Boolean) { HomeStateImportController.stateData().answer(ask.map { it.slug }, refresh); refreshAsk = emptyList(); val t = refreshThen; refreshThen = {}; t() }
         AlertDialog(
             onDismissRequest = { refreshAsk = emptyList(); refreshThen = {} },
             containerColor = Gt.panel,
@@ -193,10 +193,10 @@ fun HomeStatePickerScreen(
     // ── Launch import ────────────────────────────────────────────
     fun startImport(item: StatePickerItem) {
         // STATEDATA-2026-11-02: saved state data over 6 months old -> ask first; the answer brings the rider back here
-        if (freshData) StateData.answer(item.entries.map { it.slug }, true)   // DATAQUEUE-2026-11-02: fresh data asked -- no 6-month question
-        val sdStale = StateData.staleSlugs(context, item.entries.map { it.slug })
+        if (freshData) HomeStateImportController.stateData().answer(item.entries.map { it.slug }, true)   // DATAQUEUE-2026-11-02: fresh data asked -- no 6-month question
+        val sdStale = HomeStateImportController.stateData().staleSlugs(item.entries.map { it.slug })
         if (sdStale.isNotEmpty()) { refreshAsk = item.entries.filter { it.slug in sdStale }; refreshThen = { startImport(item) }; return }
-        if (com.geeksville.mesh.grouptrack.GtUtahPrivate.busy.value) { android.widget.Toast.makeText(context, "Updating public / private land is running \u2014 start the import when it finishes.", android.widget.Toast.LENGTH_LONG).show(); return }   // UTAHONCESHOW-2026-10-25
+        if (HomeStateImportController.landBusy()) { com.geeksville.mesh.grouptrack.GtRouteLaunch.toast("Updating public / private land is running \u2014 start the import when it finishes."); return }   // UTAHONCESHOW-2026-10-25
         // ⛔⛔ IMPORTOWNER-2026-09-03: TWO DEFECTS LIVED IN THE THREE LINES THIS
         // REPLACES, and the 09-03 log shows both firing at once.
         //
@@ -225,7 +225,7 @@ fun HomeStatePickerScreen(
             // CANCELFIX-2026-11-02: the panel ends however the run ends -- a cancelled run too
             try {
                 for (entry in item.entries) {
-                    HomeStateImportController.execute(context, entry)
+                    HomeStateImportController.execute(Unit, entry)
                 }
             } finally { phase = "done" }
         }
@@ -595,7 +595,11 @@ private fun StateListPanel(
  * other. Nothing in the build will say so -- only a rider on two platforms will notice, and only once.
  */
 @Composable
-fun StateImportAccordion() {
+fun StateImportAccordion(
+    /** PICKERHELP-2026-12-01: SEAMRULE-2026-11-19 -- HELP is the HOST's, as on Settings. Android passes
+     *  GtHelpButton("map.trails_state"), the iPad iosHelp("map.trails_state"). CODE RULE 1: no default. */
+    help: @Composable () -> Unit
+) {
     val running = HomeStateImportController.isImporting
     if (!running) {
         // CHIPDRAG-2026-11-17: ABSENT. Drop the position so the next job's chip is not parked wherever
@@ -670,7 +674,7 @@ fun StateImportAccordion() {
                 // HELP + ISSUE in one call: GtHelpButton draws ISSUE beside itself
                 // ("wherever HELP is, ISSUE is"). The help id is the import's own, the same one
                 // GtImportFrame uses for this subject, so HELP opens the page the rider expects.
-                com.geeksville.mesh.grouptrack.GtHelpButton("map.trails_state")
+                help()   // PICKERHELP-2026-12-01
                 /*
                  * ⭐ CANCEL IMPORT WHERE THE ✕ WOULD BE, and that is the whole point of this decision.
                  * GtPanel's ✕ means LEAVE THE VIEW (PANELX-2026-10-22), and GtImportFrame says so out
@@ -706,12 +710,12 @@ private fun ProgressPanel(progress: ImportProgress?) {
 
     // Remember when we started for the running clock
     // IMPORTSCROLL-2026-10-24: held ABOVE the list -- state inside a list item restarts when the item scrolls away.
-    val startTimeMs = remember { System.currentTimeMillis() }
-    var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
+    val startTimeMs = remember { HomeStateImportController.env().clock.epochMs() }
+    var clockTick by remember { mutableStateOf(HomeStateImportController.env().clock.epochMs()) }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
-            clockTick = System.currentTimeMillis()
+            clockTick = HomeStateImportController.env().clock.epochMs()
         }
     }
 
@@ -802,9 +806,8 @@ private fun ProgressPanel(progress: ImportProgress?) {
 
 @Composable
 private fun DataQueueHeader(rows: List<ImportSourceProgress>) {
-    val ctx = LocalContext.current
-    val max by StateDataQueue.maxAtOnce.collectAsState()
-    val waiting by StateDataQueue.waitingOnRider.collectAsState()
+    val max by HomeStateImportController.queueCore.maxAtOnce.collectAsState()
+    val waiting by HomeStateImportController.queueCore.waitingOnRider.collectAsState()
     val here = rows.count { it.status == "completed" }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Text("DATA — $here of ${rows.size} files here", color = blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -814,13 +817,13 @@ private fun DataQueueHeader(rows: List<ImportSourceProgress>) {
                 val on = n == max
                 Text("$n", color = if (on) Gt.panel else Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 8.dp).background(if (on) Gt.text else Color.Transparent, RoundedCornerShape(4.dp))
-                        .clickable { StateDataQueue.setMax(ctx, n) }.padding(horizontal = 10.dp, vertical = 2.dp))
+                        .clickable { HomeStateImportController.queueCore.setMax(HomeStateImportController.queuePrefs(), n) }.padding(horizontal = 10.dp, vertical = 2.dp))
             }
         }
         if (waiting) {
             Text("A file could not be downloaded. RETRY it below, or cancel the import.", color = Gt.warn, fontSize = 13.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp))
-            com.geeksville.mesh.grouptrack.GtButton("CANCEL IMPORT", { StateDataQueue.cancelAll() })
+            com.geeksville.mesh.grouptrack.GtButton("CANCEL IMPORT", { HomeStateImportController.queueCore.cancelAll() })
         }
     }
 }
@@ -842,7 +845,7 @@ private fun DataQueueRow(r: ImportSourceProgress) {
             Text(line, color = txtDim, fontSize = 12.sp)
         }
         // NOSTOP-2026-11-02 (Fred 18:35): no STOP button -- a running file runs; RETRY on a failed one, CANCEL IMPORT for the run
-        if (r.status == "failed" || r.status == "stopped") com.geeksville.mesh.grouptrack.GtButton("RETRY", { StateDataQueue.retry(r.id) })
+        if (r.status == "failed" || r.status == "stopped") com.geeksville.mesh.grouptrack.GtButton("RETRY", { HomeStateImportController.queueCore.retry(r.id) })
     }
 }
 

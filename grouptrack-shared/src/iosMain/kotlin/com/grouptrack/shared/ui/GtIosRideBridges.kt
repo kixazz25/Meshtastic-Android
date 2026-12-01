@@ -1,5 +1,7 @@
 package com.grouptrack.shared.ui
 
+import com.grouptrack.shared.platform.GtGeo   // PICKERSEAMS-2026-12-01
+import com.grouptrack.shared.platform.IosGeocoder
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,10 +79,8 @@ fun iosRideCreateBridge(onMessage: (String, String) -> Unit): RideCreateBridge {
         // (GtIosEnv.kt:93) -- the clock the calendar work already uses, as at GtIosPanels:318.
         storedZipCode = { GtSession(IosSettings(), GtSession.STORE) { IosClock.epochMs() }.getZipCode() },
         // ⚠ DECLARED GAP, and the iPad's behaviour TODAY: GtIosRideForm.kt:85 -- the zip is "EMPTY on
-        //   the iPad". This field's CODE RULE 1 note: "null is a real answer -- no connection, or no
-        //   postal code -- and the form then leaves the zip empty, which is not a completion rule".
-        //   CLGeocoder exists (GtIosPlaces.kt:68); wiring it is its own card, not this collapse.
-        zipFor = { _, _ -> null },
+        //   the iPad" -- CLOSED by PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder, as Android.
+        zipFor = { lat, lon -> GtGeo.zip(IosGeocoder, lat, lon) },
         // ⚠ DECLARED GAP, and the iPad's behaviour TODAY: GtIosRideForm.kt:66 -- "Not here,
         //   deliberately: the trailhead search and the stored route preview". IosScreenCapture
         //   exists (GtIosScreenCapture.kt:44) but no call site was ever written, so there is nothing
