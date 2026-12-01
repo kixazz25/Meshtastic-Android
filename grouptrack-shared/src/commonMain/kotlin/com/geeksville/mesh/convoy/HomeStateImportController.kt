@@ -1,3 +1,5 @@
+// CTRLMOVE-2026-11-30: moved from app/ to shared code byte for byte (3d-4a). Android installs its seams in GtImportAndroid.kt
+// (installStateImportSeams, from MainActivity.onCreate); the iPad in GtIosPanels.kt (installIosStateImportSeams).
 package com.geeksville.mesh.convoy
 
 import androidx.sqlite.SQLiteConnection
@@ -128,7 +130,7 @@ object HomeStateImportController {
      * ⚠ A source id can never collide with this because catalogue ids come from
      * the catalogue JSON and none of them start with an underscore.
      */
-    internal const val CLASSIFY_STAGE_ID = "_classify"
+    const val CLASSIFY_STAGE_ID = "_classify"
 
     /**
      * RIDERTRAILS-2026-09-07: the rider-trail extraction's manifest id.
@@ -136,13 +138,13 @@ object HomeStateImportController {
      * ids come from the catalogue JSON and none of them start with one, so a
      * source can never collide with this.
      */
-    internal const val RIDER_STAGE_ID = "_ridertrails"
+    const val RIDER_STAGE_ID = "_ridertrails"
     private const val MARK = "AREASKIP-2026-10-24"
     /** AREASKIP-2026-10-24: what the last area run skipped because it was already imported whole ("" entries never). Read by the import screen. */
     @Volatile var lastSkipped: List<String> = emptyList()
 
     private val _progress = MutableStateFlow<ImportProgress?>(null)
-    internal val downloadDetailFlow = MutableStateFlow<String?>(null)
+    val downloadDetailFlow = MutableStateFlow<String?>(null)
     val progress: StateFlow<ImportProgress?> = _progress
 
     // ── IMPORTOWNER-2026-09-03: the import has an owner ──────────────
@@ -175,19 +177,24 @@ object HomeStateImportController {
      *  In memory only: set by this launch's sweep, cleared when a new import starts. */
     @Volatile var killedImportArea: String? = null
 
-    @kotlin.jvm.Synchronized
-    fun beginImport(): Boolean {
-        if (certSkip("home-state import (beginImport)")) return false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
-        if (isImporting) return false
-        killedImportArea = null   // KILLEDIMPORT-2026-10-02: a new import answers the banner
-        return true
+    /** CTRLMOVEFIX-2026-11-30: the gate's lock -- @Synchronized has no meaning off the JVM; GtLock is shared code's reentrant lock. */
+    private val gateLock = GtLock()
+
+    fun beginImport(): Boolean = gateLock.withLock {
+        if (certSkip("home-state import (beginImport)")) false   // STEP15A-2026-11-08 cert mode (TEST-ONLY)
+        else if (isImporting) false
+        else {
+            killedImportArea = null   // KILLEDIMPORT-2026-10-02: a new import answers the banner
+            true
+        }
     }
 
     /** Run [block] as THE import. Replaces the screen's scope.launch. */
-    @kotlin.jvm.Synchronized
     fun launchImport(block: suspend () -> Unit) {
-        importJob?.cancel()
-        importJob = importScope.launch { block() }
+        gateLock.withLock {   // CTRLMOVEFIX-2026-11-30
+            importJob?.cancel()
+            importJob = importScope.launch { block() }
+        }
     }
 
     /**

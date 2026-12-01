@@ -621,6 +621,11 @@ private object IosWriteDb {
         return GtWrite(s, data, { IosIds.newId() }, { IosClock.nowInstant() })
     }
 
+    /** IOSCTRLSEAMS-2026-11-30: the writable pair for the state import's seams (spatial, data). Null = the spatial db would not open
+     *  writable -- this object's own meaning (CODE RULE 1), the importers' "no database". */
+    fun spatialConn(): androidx.sqlite.SQLiteConnection? { open(); return spatial }
+    fun dataConn(): androidx.sqlite.SQLiteConnection? { open(); return data }
+
     /** the guard's read, on the same writable pair so it cannot disagree with what is about to change */
     fun reader(): GtRead? { open(); val s = spatial ?: return null; return GtRead(s, data) }
 
@@ -659,6 +664,38 @@ private object IosWriteDb {
         val r = reader() ?: return@lazy null
         GtArtifactFiles(r, IosTrackFiles(), IosArtifactSink())
     }
+}
+
+/**
+ * IOSCTRLSEAMS-2026-11-30: the iPad's half of HomeStateImportController's seams -- the twin of Android's installStateImportSeams
+ * (GtImportAndroid.kt). Each is the harness's existing iOS implementation. Installed once, at the start of GtGroupTrackScreen.
+ */
+internal fun installIosStateImportSeams() {
+    val c = com.geeksville.mesh.convoy.HomeStateImportController
+    val env = com.grouptrack.shared.platform.IosImportEnv()
+    val osm = com.grouptrack.shared.platform.IosOsmPlatform()
+    val run = com.grouptrack.shared.platform.IosStateDataRun()   // ONE: it holds the rider's refresh answers (Android: the StateData.Run object)
+    c.env = { env }
+    c.osm = { osm }
+    c.io = { Dispatchers.Default }   // Dispatchers.IO is internal on native (MAPWIRE-2026-11-19)
+    c.queuePrefs = { com.grouptrack.shared.platform.IosSettings().store("state_data_queue") }
+    c.stateRun = { run }
+    c.spatialConn = { IosWriteDb.spatialConn() }
+    c.extConn = { IosWriteDb.dataConn() }
+    c.trailImport = {
+        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
+        if (s == null || w == null) null
+        else com.grouptrack.shared.imports.GtTrailImport(s, IosWriteDb.dataConn(), w, env) { }
+    }
+    c.osmImport = { slug, onProgress ->
+        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
+        if (s == null || w == null) null
+        else com.grouptrack.shared.osm.GtOsmImport(s, IosWriteDb.dataConn(), w, env, osm, slug, onProgress)
+    }
+    c.httpFile = { com.grouptrack.shared.platform.IosHttpFile }
+    c.dbDir = { iosStorage().root().toString() }
+    c.sleepMs = { ms -> platform.Foundation.NSThread.sleepForTimeInterval(ms / 1000.0) }
+    c.certSkip = { _ -> false }   // TEST-ONLY on Android (GtCertGuard, CODE RULE 3); the iPad has no such guard
 }
 
 /**
@@ -857,6 +894,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 iosStorage().root().toString() + "/" + TrailFilterState.FILE_NAME
             }
         }
+        installIosStateImportSeams()   // IOSCTRLSEAMS-2026-11-30: before anything can start an import (Android: MainActivity.onCreate)
         // IOSTRAILLOAD-2026-11-21: Android is `remember { TrailFilterState.load(); true }`
         // (GroupTrackScreen.kt:262), before the WebView is built. The iPad set the pathProvider --
         // where the file IS -- and never READ it, so `style` stayed empty and styleJson() handed the
