@@ -222,7 +222,8 @@ fun NavGraphBuilder.convoyGraph(
     // -- Track Import -- in-app file browser --
     gtComposable<ConvoyRoutes.ConvoyTrackImport> {
         ConvoyTrackImportScreen(
-            onDismiss = { navController?.popBackStack() }   // ONEIMPORT-2026-11-04
+            onDismiss = { navController?.popBackStack() },   // ONEIMPORT-2026-11-04
+            fromDownloads = false   // IMPDL-2026-12-01
         )
     }
     // ── Sign-In — V3 Phase B ──────────────────────────────────────────────

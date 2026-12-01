@@ -229,6 +229,10 @@ fun installStateImportSeams(ctx: Context) {
     c.dbDir = { com.geeksville.mesh.convoy.SpatialDbManager.dbDir().path }
     c.sleepMs = { ms -> Thread.sleep(ms) }
     c.certSkip = { what -> GtCertGuard.skip(what) }   // TEST-ONLY (CODE RULE 3)
+    // SHAREDPICKER-2026-12-01: the shared picker service's device half, and the share sink the iPad already had.
+    com.geeksville.mesh.convoy.GtFolderService.folders = { GtFoldersAndroid(app) }
+    com.geeksville.mesh.convoy.GtFolderService.sink = { GtArtifactSinkAndroid(app) }
+    installTrackImportHost(app)   // IMPMOVE-2026-12-01
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared. lastFix lifted from GeofabrikCatalog.detectHomeState.
     c.landBusy = { GtUtahPrivate.busy.value }
     c.lastFix = @Suppress("MissingPermission") {
@@ -241,5 +245,69 @@ fun installStateImportSeams(ctx: Context) {
     c.localAt = { ms ->
         val t = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
         com.grouptrack.shared.text.GtLocalTime(t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute, t.second)
+    }
+}
+
+/**
+ * IMPMOVE-2026-12-01: Android's host values for the SHARED Import files screen -- each is the call the screen made itself before
+ * the move (ConvoyTrackImportScreen.kt, 2.7e/2.8 lines): staging (IMPORTPICKER-2026-09-13 / GPXDUPNAME-2026-11-01, minus the
+ * delete PICKERNODEL removed), the engines through SpatialDbManager, the map source as every download (IMPSOURCE), and the
+ * FILEPICKNOTICE + OpenMultipleDocuments started in Downloads (IMPDL).
+ */
+private fun installTrackImportHost(app: Context) {
+    val h = com.geeksville.mesh.convoy.GtTrackImportHost
+    val db = com.geeksville.mesh.convoy.SpatialDbManager
+    h.io = { kotlinx.coroutines.Dispatchers.IO }
+    h.gpxImport = { db.init(app); db.sharedGpxImport() }
+    h.tracks = { db.init(app); db.sharedTracks() }
+    h.rider = { db.init(app); db.sharedRider() }
+    h.mapSlots = { com.geeksville.mesh.convoy.MapSourceManager.init(app); com.geeksville.mesh.convoy.MapSourceManager.getSlotSources().map { it.first } }
+    h.replaceDefault = { GtDownloadDefaults.initialReplace(app) }
+    h.stage = { handles, onName ->
+        val dir = File(GtPathsAndroid.files(app), "gpx_staging")
+        // ⚠ CLEARED AT THE START TOO -- importing yesterday's selection silently would be worse than losing it.
+        if (dir.exists()) dir.listFiles()?.forEach { it.delete() }
+        dir.mkdirs()
+        val out = ArrayList<Path>()
+        for (handle in handles) {
+            val uri = android.net.Uri.parse(handle)
+            val doc = androidx.documentfile.provider.DocumentFile.fromSingleUri(app, uri)
+            // GPXDUPNAME-2026-11-01: "x.gpx (1)" as Android names a repeat download -> staged as "x.gpx"
+            val name = (doc?.name ?: "import_${System.currentTimeMillis()}.gpx").replace(Regex("""\s*\(\d+\)$"""), "")
+            onName(name)
+            val target = File(dir, name)
+            try {
+                app.contentResolver.openInputStream(uri).use { input ->
+                    if (input == null) throw IllegalStateException("no input stream")
+                    target.outputStream().use { o -> input.copyTo(o) }
+                }
+                val srcLen = doc?.length() ?: -1L
+                if (srcLen > 0 && target.length() != srcLen) {
+                    gtLogger("ImportPicker").e { "$name SIZE MISMATCH $srcLen != ${target.length()}" }
+                    target.delete()
+                    continue
+                }
+                out.add(target.toOkioPath())
+            } catch (e: Exception) {
+                gtLogger("ImportPicker").e { "$name FAILED: ${e.message}" }
+            }
+        }
+        out
+    }
+    h.systemPicker = { onPicked ->
+        val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+            object : androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments() {
+                override fun createIntent(context: Context, input: Array<String>): android.content.Intent =
+                    super.createIntent(context, input).putExtra(
+                        android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                        android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"),
+                    )
+            }
+        ) { uris: List<android.net.Uri> -> onPicked(uris.map { it.toString() }) }
+        val notice = com.geeksville.mesh.convoy.rememberPickerNotice("to choose the files you want to import. It opens in your Downloads folder", "files")
+        // ⚠ GPX and KML are frequently reported as octet-stream -- the wildcard has to be there or the rider sees an empty picker.
+        val open: () -> Unit = { notice.ask { launcher.launch(arrayOf("application/gpx+xml", "application/vnd.google-earth.kml+xml",
+            "application/octet-stream", "text/xml", "*/*")) } }
+        open
     }
 }

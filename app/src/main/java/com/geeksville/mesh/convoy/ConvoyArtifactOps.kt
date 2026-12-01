@@ -306,7 +306,7 @@ object ConvoyArtifactOps {
     suspend fun share(context: Context, artifactType: String, artifactId: String) {
         val gpx = buildGpx(context, artifactType, artifactId)
         val uri = if (gpx != null) withContext(Dispatchers.IO) {
-            GtFileHome.save(context, GtFileOpen.Family.MAP_FEATURES,
+            GtFileHome.save(context, GtFileFamily.MAP_FEATURES,
                 ConvoyTrackOps.safeGpxName(gpx.first), gpx.second)
         } else null
         withContext(Dispatchers.Main) {
@@ -354,7 +354,7 @@ object ConvoyArtifactOps {
         val gpx = buildGpx(context, artifactType, artifactId)
         // EXPORTFAM-2026-11-17: into GroupTrack Map Features, through MediaStore (mechanism B).
         val ok = if (gpx != null) withContext(Dispatchers.IO) {
-            GtFileHome.save(context, GtFileOpen.Family.MAP_FEATURES,
+            GtFileHome.save(context, GtFileFamily.MAP_FEATURES,
                 ConvoyTrackOps.safeGpxName(gpx.first), gpx.second) != null
         } else false
         withContext(Dispatchers.Main) {

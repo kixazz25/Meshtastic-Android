@@ -144,7 +144,7 @@ object GtExportAll {
         val file = "GroupTrack_RIDER_TRAILS_$day"
         // EXPORTFAM-2026-11-17: into GroupTrack Map Features, through MediaStore (mechanism B).
         val ok = if (toDownloads) com.geeksville.mesh.convoy.GtFileHome.save(
-            ctx, com.geeksville.mesh.convoy.GtFileOpen.Family.MAP_FEATURES,
+            ctx, com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES,
             com.geeksville.mesh.convoy.ConvoyTrackOps.safeGpxName(file), sb.toString()) != null else true
         if (ok) keepForShare(ctx, file, sb.toString())   // SHAREEXPORT-2026-11-03
         log.i { "TRAILEXPORT $n trail(s) -> GroupTrack Map Features/$file.gpx ok=$ok" }
@@ -203,7 +203,7 @@ object GtExportAll {
         val file = "GroupTrack_${type.uppercase(java.util.Locale.US)}_$day"
         // EXPORTFAM-2026-11-17: into GroupTrack Map Features, through MediaStore (mechanism B).
         val ok = if (toDownloads) com.geeksville.mesh.convoy.GtFileHome.save(
-            ctx, com.geeksville.mesh.convoy.GtFileOpen.Family.MAP_FEATURES,
+            ctx, com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES,
             com.geeksville.mesh.convoy.ConvoyTrackOps.safeGpxName(file), sb.toString()) != null else true
         if (ok) keepForShare(ctx, file, sb.toString())   // SHAREEXPORT-2026-11-03
         log.i { "EXPORTALL $type: $n of ${ids.size} written ($skipped skipped) -> GroupTrack Map Features/$file.gpx ok=$ok" + (if (why.isEmpty()) "" else " SKIPPED: " + why.take(20).joinToString("; ")) }

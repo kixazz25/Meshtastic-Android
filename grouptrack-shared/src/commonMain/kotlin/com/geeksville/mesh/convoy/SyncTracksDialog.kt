@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun SyncTracksDialog(
     syncLines: List<String>,
-    syncResult: SpatialDbManager.TrackSyncResult?,
+    syncResult: com.grouptrack.shared.track.GtTracks.TrackSyncResult?,   // IMPMOVE-2026-12-01
     syncRunning: Boolean,
     onStart: () -> Unit,
     onClose: () -> Unit,
@@ -49,7 +49,12 @@ fun SyncTracksDialog(
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("SYNC TRACKS", color = Gt.accent,
                     fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                com.geeksville.mesh.grouptrack.GtHelpButton("map.synctracks")
+                run {   // IMPMOVEFIX-2026-12-01: help and issue from the common screen framework (HELP-2026-12-01)
+                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+                    androidx.compose.material3.TextButton(onClick = { chrome.openHelp("map.synctracks") }) {
+                        Text("HELP", color = Gt.accent, fontWeight = FontWeight.Bold) }
+                    chrome.IssueButton("map.synctracks", Gt.accent)
+                }
                 com.geeksville.mesh.grouptrack.GtCloseButton(onClose, enabled = !syncRunning)
             }
         },

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>GroupTrack 2.8b — export inventory and the four folders (2026-12-01 v1)</title>
+<style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#1b2430;line-height:1.45}
+h1{font-size:22px}h2{font-size:17px;margin-top:26px;border-bottom:1px solid #ccd;padding-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}th,td{border:1px solid #c9cfd8;padding:5px 7px;vertical-align:top;text-align:left}
+th{background:#eef1f6}code{background:#f1f3f6;padding:0 3px;border-radius:3px;font-size:12px}.bad{color:#a11}.note{background:#fff8e1;border:1px solid #e8d48a;padding:8px 10px;border-radius:6px}</style></head><body>
+<h1>GroupTrack 2.8b — EXPORT INVENTORY AND THE FOUR FOLDERS (EXPORTINV-2026-12-01)</h1>
+<p>Fred 12-01 10:44: imports come from three places — <b>email</b> (click to action), <b>Downloads</b> (click to action / the system picker) and <b>GroupTrack's own folders</b> in Downloads — and the
+exports should be understood first, because the pickers are built against the folders the exports write. Same picker for every folder; the <b>artifact type picked sets the folder</b>.
+Measured from the code at <code>226c0be45</code> (grep + read, not comments).</p>
+
+<h2>1 · The four folders (the rule — <code>GtFileOpen.Family</code>, ONEPICKER / FOURTHDIR 11-17)</h2>
+<table><tr><th>Folder (under Downloads)</th><th>Holds</th></tr>
+<tr><td><b>GroupTrack Map Features</b></td><td>routes, tracks, waypoints, rider trails — together (no separate Routes / Tracks / Waypoints folders exist; Fred 10:45 accepted the code)</td></tr>
+<tr><td><b>GroupTrack Rides</b></td><td>ride packages, ride stats</td></tr>
+<tr><td><b>GroupTrack Maps</b></td><td>map recipes, route recipes</td></tr>
+<tr><td><b>GroupTrack</b> (DR)</td><td>the DR backup set (by save date) and convoy documents</td></tr></table>
+
+<h2>2 · Every write into those folders — ANDROID</h2>
+<table><tr><th>Function (file:line)</th><th>What</th><th>Folder</th><th>Through</th></tr>
+<tr><td>Artifact detail EXPORT — <code>ConvoyArtifactOps.export</code> (ConvoyArtifactOps.kt:353)</td><td>one route / track / waypoint as GPX</td><td>Map Features</td><td><code>GtFileHome.save</code> (MediaStore)</td></tr>
+<tr><td>Artifact detail SHARE — <code>ConvoyArtifactOps.share</code> (:306)</td><td>the same GPX, then the email hand-off</td><td>Map Features</td><td><code>GtFileHome.save</code></td></tr>
+<tr><td>Export map features (all of a type) — <code>ExportAll</code> (ExportAll.kt:205)</td><td><code>GroupTrack_&lt;TYPE&gt;_&lt;date&gt;.gpx</code> — routes / tracks / waypoints</td><td>Map Features</td><td><code>GtFileHome.save</code></td></tr>
+<tr><td>Export rider trails — <code>ExportAll</code> (:146)</td><td><code>GroupTrack_RIDER_TRAILS_&lt;date&gt;.gpx</code></td><td>Map Features</td><td><code>GtFileHome.save</code></td></tr>
+<tr><td>Import converter — <code>ImportConverter.saveToDownloads</code> (ImportConverter.kt:65)</td><td>the converted GPX of an imported KML / KMZ / GeoJSON</td><td>Map Features</td><td><code>GtFileHome.save</code></td></tr>
+<tr><td>DR backup — <code>Backup.archive</code> (Backup.kt:188)</td><td>the whole DR set</td><td>GroupTrack (DR)</td><td><code>GtFileHome.save</code></td></tr>
+<tr><td>Arrivals — <code>ConvoyFileReceiver</code> (:107, :233)</td><td>a file opened from email / Downloads, filed by the family that recognised it</td><td>its family</td><td><code>GtFileHome.save</code></td></tr></table>
+<p><b>Not into the family folders on Android:</b> ride send (<code>ConvoyRideSend</code>, the app's own <code>rides/</code> then email) and map recipes (<code>MapRecipes</code>: <code>recipes/</code> and <code>recipes/received</code>,
+and it READS <code>grouptrack_maps_*.gtmaps</code> from Downloads). So <b>GroupTrack Rides</b> and <b>GroupTrack Maps</b> are filled only by arrivals today — to confirm with Fred whether ride and recipe
+exports should also file there.</p>
+
+<h2>3 · Every write — iPAD</h2>
+<table><tr><th>Function</th><th>What</th><th>Folder</th><th>Through</th></tr>
+<tr><td>Artifact detail EXPORT / SHARE — shared <code>GtArtifactFiles.export / .share</code> (ARTIFACTSVC-2026-11-19)</td><td>one route / track / waypoint as GPX</td><td>Map Features</td><td><code>IosArtifactSink.saveToMapFeatures</code></td></tr>
+<tr><td>Rides — shared <code>GtRides</code> via <code>IosRideFiles.ridesDir()</code></td><td>ride packages, <code>ride_send</code></td><td><code>&lt;root&gt;/rides</code></td><td>app's own folder</td></tr>
+<tr><td>Map recipes — <code>IosRecipes</code></td><td>recipes, received</td><td><code>&lt;root&gt;/recipes</code></td><td>app's own folder</td></tr></table>
+
+<h2>4 · What this shows</h2>
+<div class="note"><ol>
+<li><b>DUPLICATE EXPORT SERVICE.</b> The detail panel is shared, but Android exports through its own <code>ConvoyArtifactOps</code>; the iPad through the shared <code>GtArtifactFiles</code>. Collapse: Android gets a
+<code>GtArtifactSink</code> over <code>GtFileHome.save</code> and calls the shared service (phase 2 of SEQ-2026-12-01).</li>
+<li><b>FOLDER NAMES ARE A SECOND COPY on the iPad</b> (<code>IosArtifactSink.MAP_FEATURES_DIR</code>), because <code>GtFileOpen.Family</code> is app-only. It moves to shared with the picker.</li>
+<li class="bad"><b>THE iPAD'S FOLDER IS NESTED DIFFERENTLY.</b> <code>IosStorage.root()</code> is <code>Documents/GroupTrack</code>, so the iPad writes <code>Documents/GroupTrack/GroupTrack Map Features</code> — inside the
+DR folder — where Android's <code>GroupTrack Map Features</code> is a SIBLING of <code>GroupTrack</code> under Downloads. To settle before the picker reads it.</li>
+<li><b>THE iPAD HAS NO "Export map features" (all of a type), NO rider-trails export and NO DR backup row</b> — <code>map.export_all</code>, <code>map.features</code>, <code>map.backup</code> are absent from its Map menu.
+Each is a row to bring over (<code>ExportAll.kt</code>, <code>ExportFeatures.kt</code>, <code>Backup.kt</code> are app-only).</li>
+<li><b>THE PICKER</b> (next): <code>GtFilePickerBody</code> + <code>GtFileOpen.Family</code> to shared; one listing primitive and one delete primitive per platform (Android MediaStore rows via <code>GtFileHome</code>;
+the iPad the folder under its root); the artifact type picked sets the folder. Downloads from elsewhere = the system picker into the existing routing (<code>GtFileOpen</code> / <code>ConvoyFileReceiver</code>); the iPad's
+equivalent is the Files app "open with". Email = click to action into the same routing.</li>
+</ol></div>
+
+<h2>5 · THE SHARED PICKER — FRED'S SPEC (12-01 10:46)</h2>
+<div class="note"><i>&ldquo;sort file by name or date ascending descending or position on name date. two action on file picker import or share using the created share function on ios and android.&rdquo;</i>
+<ul>
+<li><b>SORT:</b> by NAME or by DATE, each ASCENDING or DESCENDING &mdash; chosen by tapping the Name / Date position (the column heading); a second tap reverses it.</li>
+<li><b>ACTIONS on the picked file(s): IMPORT</b> (the import that belongs to the folder's artifact type) <b>or SHARE</b> &mdash; through the CREATED share function on both platforms: the shared
+<code>GtArtifactFiles</code> / <code>GtArtifactSink</code> (iPad <code>IosArtifactSink</code>; Android gets its sink over <code>GtFileHome</code> as part of the export collapse) &mdash; not a second share path.</li>
+<li><b>THE PICKER IS A SHARED SERVICE</b> (Fred 10:47) &mdash; one shared component (screen, sort, the three actions, the type&rarr;folder rule) that every caller uses: Import files, Saved map features, Rides import, map recipes, the DR folder. The iPad's <code>GtIosRidePicker</code> and Android's <code>GtFilePickerBody</code> both collapse into it. <b>ONE PICKER, the artifact type sets the folder</b> (section 1). Shared screen and rules; each platform supplies only listing and deleting for its folder.</li>
+<li><b>RENAME ADDED</b> (Fred 10:53: &ldquo;we should probably add a rename to picker function&rdquo;) &mdash; so FOUR actions: <b>IMPORT, SHARE, RENAME, DELETE</b>. Rename is a per-platform primitive (Android: the MediaStore row's display name; the iPad: a file move within its folder); the shared picker keeps the name rule (the same safe-name helper as export, so a rename cannot collide with an export's replace-in-place).</li>
+<li><b>DELETE STAYS</b> (Fred 10:47: &ldquo;yes delete is also required&rdquo;) &mdash; so THREE actions: <b>IMPORT, SHARE, DELETE</b>, as ONEPICKER-2026-11-17. Delete is a per-platform primitive (Android <code>contentResolver.delete</code> on its MediaStore row; the iPad a file delete in its folder).</li>
+</ul></div>
+
+<h2>6 · THE FOLDER LAYOUT IS SETTLED (Fred 10:52)</h2>
+<div class="note"><i>&ldquo;we agreed to adopt the iPad's structure for shared group directories so we could control the picker on everything but downloads alone. that has all been rewritten on android.&rdquo;</i>
+The Android rewrite is <code>d38a70333</code> (11-17, ONEPICKER / ROWSIN): the four folders are APP-OWNED, so the app lists its own rows with no grant and controls the picker; only Downloads from elsewhere needs the system
+picker. &rArr; Finding 3 above (the iPad nests its folders inside <code>GroupTrack</code>) is NOT a defect to fix: each platform keeps its own root, and the shared picker reaches its folder only through that platform's
+listing primitive, so the nesting never reaches shared code. &#9888; The 11-26 design for ONE shared arrival service (<code>GtFileRoute</code>, Fred: &ldquo;so we have a shared launch service&rdquo;) was approved but is
+NOT in the code &mdash; no <code>GtFileRoute</code> anywhere, no commit. It belongs with the picker's IMPORT action.</div>
+
+<h2>7 · ANDROID: WHERE THE OWN PICKER IS USED, AND WHERE THE SYSTEM PICKER STILL IS (Fred 10:54)</h2>
+<table><tr><th>Function</th><th>Folder / source</th><th>Picker used today</th></tr>
+<tr><td>Import files (<code>ConvoyTrackImportScreen</code>:493)</td><td>Map Features</td><td><b>own picker</b> <code>GtFilePickerBody(MAP_FEATURES)</code> + &ldquo;import from somewhere else&rdquo; = system <code>OpenMultipleDocuments</code> (:231)</td></tr>
+<tr><td>Saved map features (<code>ExportFeatures.kt</code>:113, <code>GtSavedFeaturesScreen</code>)</td><td>Map Features</td><td><b>own picker</b>, <code>showImport = false</code> (email / delete only)</td></tr>
+<tr><td>Rides › Import a ride (<code>RideImportAction.rememberRideImport</code>)</td><td>Downloads (initial URI <code>primary:Download</code>)</td><td><b>system</b> <code>OpenDocument</code> &mdash; NOT the own picker, though <code>GtFilePicker</code> has a RIDES section (&ldquo;Import a ride&rdquo;, <code>.convoy</code> / <code>.json</code>)</td></tr>
+<tr><td>Route › Build from a recipe file (<code>RouteModule.rememberRecipeFile</code>:1784)</td><td>anywhere</td><td><b>system</b> <code>OpenDocument</code></td></tr>
+<tr><td>Convert files to GPX (<code>ConvertToGpxScreen</code>:39)</td><td>anywhere</td><td><b>system</b> <code>OpenMultipleDocuments</code></td></tr>
+<tr><td>Map recipes (<code>MapRecipes</code>)</td><td><code>recipes/</code>, <code>recipes/received</code>, Downloads <code>grouptrack_maps_*.gtmaps</code></td><td>its own list (<code>GtRecipesPanel</code>), not the picker &mdash; though <code>GtFilePicker</code> has a MAPS section</td></tr>
+<tr><td>DR folder</td><td>GroupTrack (ROOT)</td><td>none &mdash; <code>GtFilePicker</code> has a ROOT section (&ldquo;Import from recovery&rdquo;) with no caller</td></tr></table>
+<div class="note"><b>So the Android picker was WRITTEN for all four folders (title + accepted types per family) and WIRED for one, Map Features.</b> Rides, Maps and the DR folder still open the system picker or their own list.
+Exports on Android write Map Features (detail export / share, export all of a type, rider trails, the import converter) and the DR folder (backup) &mdash; nothing exports into Rides or Maps.
+&rArr; The shared picker service covers the four sections it already has; each caller above moves onto it as its row comes up (Rides, recipes, the DR restore), and the system picker stays only as
+&ldquo;import from somewhere else&rdquo; for Downloads.</div>
+
+<h2>8 · WHAT THE 11-17 / 11-18 / 11-26 DOCS ALREADY DECIDED (Fred 10:55: &ldquo;should be notes in all docs around 11-17&rdquo;)</h2>
+<table><tr><th>Decision</th><th>Where</th><th>Status in code</th></tr>
+<tr><td><b>ONEPICKER</b> &mdash; GroupTrack's own picker, one body over the four app-owned folders, IMPORT / EMAIL / DELETE (delete confirmed by name &mdash; those rows are the recovery copies); the import screen's EMPTY
+STATE, the system picker only as &ldquo;import from somewhere else&rdquo;</td><td>commit <code>d38a70333</code>; completed activity 11-17; handoff v124</td><td>DONE on Android; wired for Map Features only (section 7)</td></tr>
+<tr><td><b>NOSHARE</b> &mdash; Fred 11-18 06:33&ndash;06:36: &ldquo;we are not removing share&hellip; removing the chooser from the individual map feature request and the export request &mdash; it is a duplicate function&rdquo;;
+the share becomes its own job, &ldquo;a work with map features screen that allow selection of map features to be deleted or sent via email&hellip; all these function exist&rdquo;</td><td>completed activity 11-18</td><td>DONE on Android: <code>GtSavedFeaturesScreen</code> (<code>map.features</code>) = the picker with import off</td></tr>
+<tr><td><b>L2b &mdash; THE iPAD FILE PICKER / DOCUMENT I/O</b>, &ldquo;recreate native&rdquo; (46 hits / 14 files): <code>UIDocumentPickerViewController</code> in Swift for files OUTSIDE the sandbox. Made REQUIRED for 2.8b by Fred 11-17:
+&ldquo;another user sends me a ride or a box that is an attachment and I download it, where does it go?&rdquo; &mdash; it lands in Files, outside the container. Options recorded: (a) Documents/Download + UIFileSharingEnabled,
+(b) open-in-place with security-scoped URLs, (c) the document picker, (d) a share sheet per export. And: <code>MapRecipes.rows</code>' Downloads scan has no iPad equivalent &mdash; replace it with the picker, do not translate it.</td>
+<td>handoff v124 / v125 (PHASE 7, the Downloads section); checklist L2b</td><td><b>OPEN</b> &mdash; nothing built</td></tr>
+<tr><td><b>GtFileRoute</b> &mdash; ONE shared arrival service: every file type from Mail / Files / Downloads / the app's own screens through one routing rule (moved from <code>GtFileOpen</code> unchanged), each platform supplying its landing
+actions; the iPad's arrival needs an <code>Info.plist</code> with the document types (.gtmaps / .json, GPX, KML, .convoy). Fred 11-26: &ldquo;yes&hellip; so we have a shared launch service.&rdquo;</td><td>conversation 11-26 (IOS 2.8b build certification)</td><td><b>APPROVED, NOT BUILT</b> &mdash; no <code>GtFileRoute</code>, no commit</td></tr></table>
+<div class="note">&rArr; <b>The shared picker service</b> = ONEPICKER moved to shared (four folders, import / share / rename / delete, sort) over each platform's listing; <b>the iPad's Downloads / Files path</b> = L2b, the
+document picker, which is the iPad's &ldquo;import from somewhere else&rdquo;; <b>every arrival</b> &mdash; picker, Files, email &mdash; goes through <code>GtFileRoute</code>. Three pieces, all already decided.</div>
+
+<h2>9 · EVERY FILE TYPE GROUPTRACK RECOGNISES MUST LAUNCH FROM THE SYSTEM PICKER (Fred 10:58)</h2>
+<div class="note"><i>&ldquo;our methods must also include any file type that grouptrack recognizes being launchable through the system's file picker on android or ipad.&rdquo;</i> &rArr; A METHOD RULE: the list of types GroupTrack
+recognises is ONE list (with <code>GtFileRoute</code>), and each platform's OS registration is generated from / checked against it &mdash; the in-app system picker accepts every one, and the OS offers GroupTrack for every one
+(&ldquo;open with&rdquo; from Files, Downloads, email). Measured 12-01 10:58:</div>
+<table><tr><th>Type GroupTrack recognises</th><th>Android manifest (open with)</th><th>iPad Info.plist</th></tr>
+<tr><td>GPX</td><td>&#10004; <code>application/gpx+xml</code>; also text/xml, application/xml</td><td>&#10008;</td></tr>
+<tr><td>KML</td><td>&#10004; <code>application/vnd.google-earth.kml+xml</code></td><td>&#10008;</td></tr>
+<tr><td>KMZ</td><td class="bad">&#10008; no <code>application/vnd.google-earth.kmz</code> filter</td><td>&#10008;</td></tr>
+<tr><td>GeoJSON</td><td class="bad">&#10008; no <code>application/geo+json</code> filter (only as generic JSON)</td><td>&#10008;</td></tr>
+<tr><td>.convoy (ride package)</td><td>&#10004; octet-stream + <code>.*\.convoy</code>; <code>application/x-convoy-ride</code> (ConvoyFileReceiver)</td><td>&#10008;</td></tr>
+<tr><td>.gtmaps (map recipe)</td><td class="bad">&#10008; no filter (arrives only if the sender typed it as JSON)</td><td>&#10008;</td></tr>
+<tr><td>.json (ride / map recipe / route recipe)</td><td>&#10004; <code>application/json</code> (ConvoyFileReceiver)</td><td>&#10008;</td></tr>
+<tr><td>GPX / KML / KMZ sent as octet-stream (common from mail apps)</td><td class="bad">&#10008; only .convoy has an octet-stream + extension filter</td><td>&mdash;</td></tr></table>
+<p><b>The iPad declares NO document types</b>: its Info.plist is generated (<code>GENERATE_INFOPLIST_FILE</code>) and carries <code>LSSupportsOpeningDocumentsInPlace = YES</code> but no <code>CFBundleDocumentTypes</code> / <code>UTImportedTypeDeclarations</code>,
+so iPadOS never offers GroupTrack for any file. The 11-26 GtFileRoute design already named this (&ldquo;an Info.plist &hellip; declares the document types&rdquo;).
+<b>Piece 4 of the plan:</b> the OS registration on both platforms from the one type list &mdash; Android: KMZ, GeoJSON, .gtmaps and octet-stream-by-extension filters added; iPad: the document types and the custom UTIs (.convoy, .gtmaps)
+declared, landing in <code>GtFileRoute</code>. The in-app &ldquo;import from somewhere else&rdquo; (Android SAF, iPad L2b) accepts the same list.</p>
+
+<div class="note"><b>Fred 10:59:</b> <i>&ldquo;many trails and tracks can be downloaded from public sites and will be placed in the downloads directory.&rdquo;</i> &rArr; <b>A CASE TO BE SUPPORTED</b> (Fred 11:00: &ldquo;not the main case, but a case to be supported&rdquo;):
+a browser download lands in Downloads (Android) or the Files app's Downloads (iPad), OUTSIDE GroupTrack's own folders, typed however the site served it &mdash; very often <b>octet-stream</b>. <b>Fred 11:01, the model:</b> <i>&ldquo;the picker is the system picker in downloads; we cannot control that from the app. we can control or suggest what app is launched to handle that file.&rdquo;</i> So for Downloads: the rider opens the file in the OS (Android's Downloads / Files, iPadOS Files); <b>what GroupTrack controls is being OFFERED as the handler</b> &mdash; the OS registration of piece 4 (Android intent filters incl. octet-stream by extension for GPX / KML / KMZ / GeoJSON; iPad document types + UTIs) &mdash; and what happens on arrival: <code>GtFileRoute</code> decides the type by CONTENT (as <code>GtFileOpen.familyOf</code> sniffs the first 64 KB), never by the served mime alone. GroupTrack's OWN picker is for its four folders only.</div>
+</body></html>

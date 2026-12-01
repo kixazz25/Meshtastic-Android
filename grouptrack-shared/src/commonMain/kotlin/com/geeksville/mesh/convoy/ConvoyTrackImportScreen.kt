@@ -2,7 +2,6 @@
 package com.geeksville.mesh.convoy
 
 import com.geeksville.mesh.grouptrack.Gt   // STD1-2026-10-24
-import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,18 +42,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
+import okio.FileSystem
+import okio.Path
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import okio.Path.Companion.toOkioPath   // STEP15CDE-SWITCH-2026-11-10
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.grouptrack.shared.log.gtLogger
-import com.geeksville.mesh.grouptrack.GtPathsAndroid
 
 /**
  * ConvoyTrackImportScreen -- V2.4 in-app file browser for track import.
@@ -70,11 +63,14 @@ import com.geeksville.mesh.grouptrack.GtPathsAndroid
 fun ConvoyTrackImportScreen(
     onDismiss: () -> Unit,
     // RIDEIMPORT2-2026-09-24: files already staged (an imported ride's GPX). Empty by default -- normal use unchanged.
-    preloaded: List<File> = emptyList()
+    preloaded: List<Path> = emptyList(),
+    // IMPDL-2026-12-01: true = the Import from Downloads row -- no GroupTrack folder list; the notice and the system picker
+    // (started in Downloads). Required (CODE RULE 1): every caller says which import it is.
+    fromDownloads: Boolean
 ) {
 
     // -- State --------------------------------------------------------
-    var files by remember { mutableStateOf<List<File>>(emptyList()) }
+    var files by remember { mutableStateOf<List<Path>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     // MAPSDEFAULT-2026-09-16: INVERTED. This set previously held the files INCLUDED, default
     // empty = none, which made map download default OFF and -- with the checkbox
@@ -82,7 +78,7 @@ fun ConvoyTrackImportScreen(
     // an empty set means EVERY file gets maps. ⭐ Inverting avoids hooking file
     // loading: the picker can stage any list and the default still holds.
     var mapsSkip by remember { mutableStateOf<Set<String>>(emptySet()) }   // per-file: EXCLUDE map download on import
-    var showSourcePopup by remember { mutableStateOf(false) }
+    // IMPSOURCE-2026-12-01: the source-popup flag is gone -- no source question (see importWithMaps)
     var selectedSlots by remember { mutableStateOf<List<String>>(emptyList()) }
     var replaceExisting by remember { mutableStateOf(false) }
     // ONEIMPORT-2026-11-04 (Fred 07:59): "" until the rider answers "Are these files trails?" -- then "YES" or "NO". No IMPORT before.
@@ -115,7 +111,7 @@ fun ConvoyTrackImportScreen(
     val importListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var recapWaypoints by remember { mutableStateOf(0) }
     var recapRoutes by remember { mutableStateOf(0) }
-    var processedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var processedFiles by remember { mutableStateOf<List<Path>>(emptyList()) }
     // RIDEIMPORT2-2026-09-24: an imported ride's GPX arrives already staged -- listed and ticked, no picker.
     androidx.compose.runtime.LaunchedEffect(preloaded) {
         if (preloaded.isNotEmpty()) { files = preloaded; selected = preloaded.map { it.name }.toSet() }
@@ -125,7 +121,7 @@ fun ConvoyTrackImportScreen(
     var showSyncDialog by remember { mutableStateOf(false) }
     var syncLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var syncRunning by remember { mutableStateOf(false) }
-    var syncResult by remember { mutableStateOf<SpatialDbManager.TrackSyncResult?>(null) }
+    var syncResult by remember { mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
 
     // RIDERTRAILS-2026-09-07: the same four-part shape as the sync state above.
     // ⚠ riderResult null means NOT RUN, which is a different thing from a run
@@ -133,10 +129,10 @@ fun ConvoyTrackImportScreen(
     var showRiderDialog by remember { mutableStateOf(false) }
     var riderStatus by remember { mutableStateOf("") }
     var riderRunning by remember { mutableStateOf(false) }
-    var riderResult by remember { mutableStateOf<RiderTrailWriter.Result?>(null) }
+    var riderResult by remember { mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
     val syncListState = rememberLazyListState()
 
-    val context = LocalContext.current
+    val host = GtTrackImportHost   // IMPMOVE-2026-12-01: the platform's host values (method B)
     val scope = rememberCoroutineScope()
 
     // IMPORTPICKER-2026-09-13: \u26d4 THE DOWNLOADS SCAN IS GONE.
@@ -145,7 +141,8 @@ fun ConvoyTrackImportScreen(
     // \u26a0 An app may WRITE to Downloads without permission but not READ what
     // another app put there. Export still works; only this was broken.
     // \u2b50 The picker IS the permission: the rider's selection is the grant.
-    var deleteOriginals by remember { mutableStateOf(true) }
+    // PICKERNODEL-2026-12-01: import never deletes on its own -- delete is a second step (picker DELETE, or the recap's
+    // DELETE FILES & CLOSE). The box that set this is gone (Fred 11:37).
     var staging by remember { mutableStateOf(false) }
     var stageNote by remember { mutableStateOf("") }
 
@@ -165,61 +162,13 @@ fun ConvoyTrackImportScreen(
      * one must never consume it, so our picker passes true and the delete below cannot fire. The system
      * picker's own route still passes false and behaves exactly as it did.
      */
-    fun stageAndList(uris: List<android.net.Uri>, keepSources: Boolean = false) {
-        if (uris.isEmpty()) return
+    // IMPMOVE-2026-12-01: staging is the platform's (Android: copy each content uri into gpx_staging, verify the size; iPad: copy
+    // each path). The rest -- the list, all ticked -- is shared.
+    fun stageAndList(handles: List<String>) {
+        if (handles.isEmpty()) return
         staging = true
         scope.launch {
-            val staged = withContext(Dispatchers.IO) {
-                val dir = java.io.File(GtPathsAndroid.files(context), "gpx_staging")
-                // \u26a0 CLEARED AT THE START TOO. A previous run that died leaves
-                // files here, and importing yesterday's selection silently would
-                // be worse than losing it.
-                if (dir.exists()) dir.listFiles()?.forEach { it.delete() }
-                dir.mkdirs()
-                val out = ArrayList<java.io.File>()
-                for (uri in uris) {
-                    val doc = androidx.documentfile.provider.DocumentFile
-                        .fromSingleUri(context, uri)
-                    // GPXDUPNAME-2026-11-01: "x.gpx (1)" as Android names a repeat download -> staged as "x.gpx"
-                    val name = (doc?.name ?: "import_${System.currentTimeMillis()}.gpx").replace(Regex("""\s*\(\d+\)$"""), "")
-                    stageNote = name
-                    val target = java.io.File(dir, name)
-                    try {
-                        context.contentResolver.openInputStream(uri).use { input ->
-                            if (input == null) throw IllegalStateException("no input stream")
-                            target.outputStream().use { o -> input.copyTo(o) }
-                        }
-                        // \u26d4 VERIFY BEFORE DELETING. A source removed on a short
-                        // write is the one loss worth preventing.
-                        val srcLen = doc?.length() ?: -1L
-                        if (srcLen > 0 && target.length() != srcLen) {
-                            gtLogger("ImportPicker").e { "$name SIZE MISMATCH $srcLen != ${target.length()}" }
-                            target.delete()
-                            continue
-                        }
-                        out.add(target)
-                        // GPXDUPNAME-2026-11-01: never delete an original the import cannot read -- 11-01 three failed tries each
-                        // deleted the file from Download first. Only a staged copy that reads as GPX or KML lets the original go.
-                        val head = try { target.inputStream().use { i -> val b = ByteArray(4096); val n = i.read(b); if (n > 0) String(b, 0, n) else "" } } catch (e: Exception) { "" }
-                        val readable = head.contains("<gpx", ignoreCase = true) || head.contains("<kml", ignoreCase = true)
-                        if (!readable) gtLogger("ImportPicker").w { "$name not GPX/KML -- original KEPT" }
-                        if (deleteOriginals && readable && !keepSources) {   // ONEPICKER-2026-11-17
-                            // \u26a0 NEEDS THE WRITE FLAG ON THE PICKER INTENT. Without
-                            // it this fails silently and the rider thinks the
-                            // original went.
-                            val gone = try { doc?.delete() ?: false }
-                            catch (e: Exception) {
-                                gtLogger("ImportPicker").w { "delete $name: ${e.message}" }; false
-                            }
-                            gtLogger("ImportPicker").i { ("$name staged, original " +
-                                    (if (gone) "deleted" else "KEPT")) }
-                        }
-                    } catch (e: Exception) {
-                        gtLogger("ImportPicker").e { "$name FAILED: ${e.message}" }
-                    }
-                }
-                out
-            }
+            val staged = withContext(host.io()) { host.stage(handles) { name -> stageNote = name } }
             files = staged
             selected = staged.map { it.name }.toSet()   // \u2b50 all selected by default
             staging = false
@@ -227,15 +176,11 @@ fun ConvoyTrackImportScreen(
         }
     }
 
-    val pickFiles = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<android.net.Uri> ->
-        // \u26a0 Persist nothing here: these are per-file grants, used and finished
-        // with inside stageAndList.
-        stageAndList(uris)
-    }
-    // FILEPICKNOTICE-2026-10-10: the panel before the picker -- both launches below go through it.
-    val pickNotice = rememberPickerNotice("to choose the track files you want to import", "files")
+    // IMPMOVE-2026-12-01: the notice and the system picker are the platform's (Android: FILEPICKNOTICE + OpenMultipleDocuments,
+    // started in Downloads, IMPDL-2026-12-01).
+    val openDownloads = host.systemPicker { handles -> stageAndList(handles) }
+    // IMPDL-2026-12-01: the Downloads row opens the instructions at once; CANCEL leaves the CHOOSE button below.
+    LaunchedEffect(fromDownloads) { if (fromDownloads && preloaded.isEmpty()) openDownloads() }
 
     // \u26a0 scanning starts FALSE -- there is nothing to scan any more.
     // STORAGECTX-2026-09-13: \u2b50 AND THE PICKER OPENS ITSELF. The entry panel
@@ -263,14 +208,13 @@ fun ConvoyTrackImportScreen(
         scope.launch {
             // STEP15CDE-SWITCH-2026-11-10 (15e): the per-file loop on the shared GtGpxImport.importFiles -- the same lines into importLines, the same
             // progress, the same totals for the recap below. The 2.7e loop is in git history (and the TEST-ONLY GpxImportCertOld).
-            val tot = withContext(Dispatchers.IO) {
-                SpatialDbManager.init(context)
-                SpatialDbManager.sharedGpxImport()?.importFiles(sel.map { it.toOkioPath() }, trailsAnswer, trailsSource, mapsSkip, selectedSlots,
+            val tot = withContext(host.io()) {
+                host.gpxImport()?.importFiles(sel, trailsAnswer, trailsSource, mapsSkip, selectedSlots,
                     replaceExisting, { line -> importLines = importLines + line }, { n, name -> progressCurrent = n; progressName = name })
             }
             val imported = tot?.imported ?: emptyList()
             val skipped = tot?.skipped ?: emptyList()
-            val failed = tot?.failed ?: sel.map { it.name + ": SpatialDbManager not initialized" }   // no database open
+            val failed = tot?.failed ?: sel.map { it.name + ": no database open" }   // no database open
             val datesCorrected = tot?.datesCorrected ?: 0
             val wptTotal = tot?.waypoints ?: 0
             val rteTotal = tot?.routes ?: 0
@@ -295,33 +239,12 @@ fun ConvoyTrackImportScreen(
     }
 
     // -- Dialogs ------------------------------------------------------
-    if (showSourcePopup) {
-        // MAPINIT-2026-09-24: load the SAVED sources first -- never the hardcoded fallback.
-        val slotSources = remember { MapSourceManager.init(context.applicationContext); MapSourceManager.getSlotSources() }
-        val popupSlots = remember(slotSources) {
-            slotSources.map { (k, label, _) ->
-                SlotDisplayInfo(
-                    slotName = k, sourceName = label, directory = k,
-                    tileCount = 0, sizeMB = 0f, preSelected = true
-                )
-            }
-        }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showSourcePopup = false }) {
-            ConvoyDownloadConfirm(
-                estimatedTiles = 0,
-                estimatedMB = 0f,
-                areaDesc = "Import: download maps for selected tracks",
-                bbox = DownloadBbox(),
-                slots = popupSlots,
-                onProceed = { _, sel, replace ->
-                    selectedSlots = sel
-                    replaceExisting = replace
-                    showSourcePopup = false
-                    doImport()
-                },
-                onCancel = { showSourcePopup = false }
-            )
-        }
+    // IMPSOURCE-2026-12-01: the source popup is gone -- the map source is assigned like every other download (area, along tracks):
+    // the one map's slots and the saved replace default. MAPINIT-2026-09-24 still holds: init first, never the fallback.
+    fun importWithMaps() {
+        selectedSlots = host.mapSlots()   // ONESOURCEUI-2026-10-30: the one map -- the platform's, as every download
+        replaceExisting = host.replaceDefault()   // REPLACEDEFAULT-2026-11-03
+        doImport()
     }
 
     if (showProgress) {
@@ -347,9 +270,9 @@ fun ConvoyTrackImportScreen(
             skippedTrkCount = recapSkippedCount,
             onFilesDelete = {
                 scope.launch {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    kotlinx.coroutines.withContext(host.io()) {
                         for (f in processedFiles) {
-                            try { f.delete() } catch (_: Exception) {}
+                            try { FileSystem.SYSTEM.delete(f) } catch (_: Exception) {}
                         }
                     }
                 }
@@ -411,11 +334,10 @@ fun ConvoyTrackImportScreen(
                     riderStatus = "starting\u2026"
                     riderResult = null
                     scope.launch {
-                        val r = withContext(Dispatchers.IO) {
-                            SpatialDbManager.init(context)
-                            RiderTrailWriter.scanAll { done, total ->
+                        val r = withContext(host.io()) {
+                            host.rider()?.scanAll { done, total ->
                                 riderStatus = "scanning track $done of $total"
-                            }
+                            } ?: com.grouptrack.shared.rider.GtRiderTrails.Result(0, 0, 0.0, 0, 0, 0, 0, 0.0)   // no database (2.7e)
                         }
                         riderResult = r
                         riderRunning = false
@@ -439,11 +361,10 @@ fun ConvoyTrackImportScreen(
                     syncLines = listOf("— starting sync —")
                     syncResult = null
                     scope.launch {
-                        val r = withContext(Dispatchers.IO) {
-                            SpatialDbManager.init(context)
-                            SpatialDbManager.syncTracksFromFiles(context) { line ->
+                        val r = withContext(host.io()) {
+                            host.tracks()?.syncTracksFromFiles { line ->
                                 syncLines = syncLines + line
-                            }
+                            } ?: com.grouptrack.shared.track.GtTracks.TrackSyncResult(0, 0, 0, 0, emptyList())   // no database (2.7e)
                         }
                         syncResult = r
                         syncRunning = false
@@ -490,8 +411,9 @@ fun ConvoyTrackImportScreen(
                     // Fred 11-17 12:57: "use the same picker for all imports rides, maps, dr (grouptrac),
                     // and fetaures" -- one body, the family chooses the section and the types.
                     // keepSources = true: these rows ARE the recovery copies.
-                    GtFilePickerBody(GtFileOpen.Family.MAP_FEATURES) { uris ->
-                        stageAndList(uris, keepSources = true)
+                    if (!fromDownloads) GtFilePickerBody(GtFileFamily.MAP_FEATURES) { rows ->   // IMPDL-2026-12-01: Import files only
+                   //   // SHAREDPICKER-2026-12-01: the shared picker hands rows; staging is unchanged
+                        stageAndList(rows.map { it.handle })
                     }
                     // IMPORTPICKER-2026-09-13: \u2b50 THE ENTRY POINT, not an error.
                     // The old text said no files were FOUND, which was a lie once
@@ -504,33 +426,17 @@ fun ConvoyTrackImportScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(16.dp))
-                    // \u26a0 ONE CHOICE FOR THE RUN, DEFAULT ON. Fred, 09-13.
-                    Row(verticalAlignment = Alignment.CenterVertically,
+                    // PICKERNODEL-2026-12-01: the "Delete the originals after copying" box was here (09-13); removed.
+                    // IMPDL-2026-12-01: IMPORT FROM SOMEWHERE ELSE left Import files -- it is the Import from Downloads row now.
+                    if (fromDownloads) Surface(
                         modifier = Modifier.clickable {
-                            deleteOriginals = !deleteOriginals
-                        }) {
-                        Text(if (deleteOriginals) "[x]" else "[ ]",
-                            color = Gt.accent, fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Delete the originals after copying",
-                            color = Gt.dim, fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Surface(
-                        modifier = Modifier.clickable {
-                            // \u26a0 GPX and KML are frequently reported as
-                            // octet-stream, so the wildcard has to be there or
-                            // the rider sees an empty picker.
-                            pickNotice.ask { pickFiles.launch(arrayOf(
-                                "application/gpx+xml", "application/vnd.google-earth.kml+xml",
-                                "application/octet-stream", "text/xml", "*/*")) }
+                            // \u26a0 GPX and KML are frequently reported as octet-stream -- the wildcard stays (openDownloads).
+                            openDownloads()
                         },
                         shape = RoundedCornerShape(10.dp),
                         color = Gt.panel
                     ) {
-                        Text("  IMPORT FROM SOMEWHERE ELSE  ",   // ONEPICKER-2026-11-17
+                        Text("  CHOOSE FROM DOWNLOADS  ",   // IMPDL-2026-12-01 (was IMPORT FROM SOMEWHERE ELSE, ONEPICKER-2026-11-17)
                             color = Gt.accent,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
@@ -568,7 +474,7 @@ fun ConvoyTrackImportScreen(
                             trailsAnswer = a
                             // TRAILCLEAN-2026-11-04: the source name starts as the first picked file's name
                             if (a == "YES" && trailsSource.isBlank()) trailsSource = (files.firstOrNull { selected.contains(it.name) } ?: files.firstOrNull())
-                                ?.nameWithoutExtension?.replace('_', ' ')?.replace('-', ' ')?.trim() ?: ""
+                                ?.name?.substringBeforeLast('.')?.replace('_', ' ')?.replace('-', ' ')?.trim() ?: ""
                         }, shape = RoundedCornerShape(8.dp),
                             color = if (on) Gt.accent else Gt.text.copy(alpha = 0.18f)) {
                             Text(if (a == "YES") "YES \u2014 trails" else "NO", color = if (on) Gt.panel else Gt.text, fontSize = 13.sp,
@@ -610,7 +516,7 @@ fun ConvoyTrackImportScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
-                items(files, key = { it.absolutePath }) { file ->
+                items(files, key = { it.toString() }) { file ->   // IMPMOVEFIX-2026-12-01
                     val checked = selected.contains(file.name)
                     Surface(
                         modifier = Modifier
@@ -679,19 +585,19 @@ fun ConvoyTrackImportScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
-                                        formatFileSize(file.length()),
+                                        formatFileSize(FileSystem.SYSTEM.metadataOrNull(file)?.size ?: 0L),
                                         color = Gt.dim,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
                                     Text(
-                                        formatFileDate(file.lastModified()),
+                                        formatFileDate(FileSystem.SYSTEM.metadataOrNull(file)?.lastModifiedAtMillis ?: 0L),
                                         color = Gt.dim,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
                                     Text(
-                                        file.extension.uppercase(),
+                                        file.name.substringAfterLast('.', "").uppercase(),   // IMPMOVEFIX-2026-12-01
                                         color = Gt.dim,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
@@ -750,7 +656,7 @@ fun ConvoyTrackImportScreen(
                             // wants maps. The previous test asked whether the INCLUDED
                             // set was non-empty -- false by default, so the popup was
                             // unreachable.
-                            .clickable(enabled = selected.isNotEmpty() && trailsAnswer.isNotEmpty()) { if (trailsAnswer == "NO" && selected.any { !mapsSkip.contains(it) }) showSourcePopup = true else doImport() },   // ONEIMPORT-2026-11-04: trails need no maps   // IMPORTTRAILS-2026-10-30: trails need no map sources
+                            .clickable(enabled = selected.isNotEmpty() && trailsAnswer.isNotEmpty()) { if (trailsAnswer == "NO" && selected.any { !mapsSkip.contains(it) }) importWithMaps() else doImport() },   // ONEIMPORT-2026-11-04: trails need no maps   // IMPORTTRAILS-2026-10-30: trails need no map sources
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected.isNotEmpty()) Gt.text.copy(alpha = 0.18f)
                         else Gt.panel
@@ -1037,10 +943,30 @@ private fun formatFileSize(bytes: Long): String {
     return when {
         bytes < 1024 -> "${bytes}B"
         bytes < 1024 * 1024 -> "${bytes / 1024}KB"
-        else -> String.format(Locale.US, "%.1fMB", bytes / (1024.0 * 1024.0))
+        else -> { val t = (bytes * 10 + 512 * 1024) / (1024 * 1024); "${t / 10}.${t % 10}MB" }   // IMPMOVE-2026-12-01: %.1f, shared
     }
 }
 
 private fun formatFileDate(millis: Long): String {
-    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+    return if (millis <= 0L) "" else com.grouptrack.shared.text.GtTime.local(HomeStateImportController.localAt(millis), "yyyy-MM-dd")   // IMPMOVE-2026-12-01
+}
+
+/**
+ * IMPMOVE-2026-12-01: the Import files screen's HOST VALUES (method B). Each throws until the platform installs it -- Android in
+ * installStateImportSeams (GtImportAndroid.kt), the iPad in installIosStateImportSeams (GtIosPanels.kt). Rules stay in the screen.
+ */
+object GtTrackImportHost {
+    private fun unset(n: String): Nothing = throw IllegalStateException("GtTrackImportHost." + n + " was not set by the platform")
+    /** copy the picked handles (Android content uris, iPad paths) into the app's own staging folder, cleared first; [onName] = progress */
+    var stage: (handles: List<String>, onName: (String) -> Unit) -> List<Path> = { _, _ -> unset("stage") }
+    /** the shared engines on the platform's database; null = no database open (2.7e: the import reports it, nothing runs) */
+    var gpxImport: () -> com.grouptrack.shared.imports.GtGpxImport? = { unset("gpxImport") }
+    var tracks: () -> com.grouptrack.shared.track.GtTracks? = { unset("tracks") }
+    var rider: () -> com.grouptrack.shared.rider.GtRiderTrails? = { unset("rider") }
+    var io: () -> kotlinx.coroutines.CoroutineDispatcher = { unset("io") }
+    /** the map source, assigned as every other download assigns it (IMPSOURCE-2026-12-01) */
+    var mapSlots: () -> List<String> = { unset("mapSlots") }
+    var replaceDefault: () -> Boolean = { unset("replaceDefault") }
+    /** remember the platform's notice + system picker; the returned function opens it; [onPicked] gets the chosen handles */
+    var systemPicker: @Composable (onPicked: (List<String>) -> Unit) -> (() -> Unit) = { _ -> unset("systemPicker") }
 }

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun RiderTrailsDialog(
     status: String,
-    result: RiderTrailWriter.Result?,
+    result: com.grouptrack.shared.rider.GtRiderTrails.Result?,   // IMPMOVE-2026-12-01
     running: Boolean,
     onStart: () -> Unit,
     onClose: () -> Unit,
@@ -50,7 +50,12 @@ fun RiderTrailsDialog(
                 Text("ADD TRAILS FROM TRACKS", color = Gt.accent,
                     fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
                     fontSize = 14.sp, modifier = Modifier.weight(1f))
-                com.geeksville.mesh.grouptrack.GtHelpButton("map.ridertrails")
+                run {   // IMPMOVEFIX-2026-12-01: help and issue from the common screen framework (HELP-2026-12-01)
+                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+                    androidx.compose.material3.TextButton(onClick = { chrome.openHelp("map.ridertrails") }) {
+                        Text("HELP", color = Gt.accent, fontWeight = FontWeight.Bold) }
+                    chrome.IssueButton("map.ridertrails", Gt.accent)
+                }
                 com.geeksville.mesh.grouptrack.GtCloseButton(onClose, enabled = !running)
             }
         },
@@ -73,10 +78,10 @@ fun RiderTrailsDialog(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("%.2f miles added".format(r.miles), color = Gt.accent,
+                        Text(fmt2(r.miles) + " miles added", color = Gt.accent,
                             fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                         Text("${r.trailsUnchanged} unchanged \u00b7 ${r.trailsRemoved} removed \u00b7 " +
-                            "${r.trailsTotal} in all (%.2f mi)".format(r.milesTotal),
+                            "${r.trailsTotal} in all (" + fmt2(r.milesTotal) + " mi)",
                             color = Gt.accent,
                             fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                         Text("from ${r.tracksScanned} track(s)",
@@ -125,3 +130,6 @@ fun RiderTrailsDialog(
         }
     )
 }
+
+/** IMPMOVEFIX-2026-12-01: %.2f in common code (String.format is JVM-only). Miles are never negative. */
+private fun fmt2(x: Double): String { val t = kotlin.math.round(x * 100).toLong(); return (t / 100).toString() + "." + (t % 100).toString().padStart(2, '0') }

@@ -105,5 +105,18 @@ fun GtImportLaunch() {
     when (GtArea.ready.value) {
         "state" -> GtImportStateScreen(done)   // map.trails_state, GTIMPORTS-2026-10-23
         "import" -> GtImportAreaScreen(GtArea.box.value, done)   // map.trails_area, the drawn box -- AREALAUNCH-2026-12-01
+        "gpx" -> GtImportFilesScreen(fromDownloads = false, onDone = done)   // map.gpx -- FILESLAUNCH-2026-12-01
+        "downloads" -> GtImportFilesScreen(fromDownloads = true, onDone = done)   // map.downloads -- FILESLAUNCH-2026-12-01
+    }
+}
+
+/** FILESLAUNCH-2026-12-01: Import files / Import from Downloads -- the SHARED import screen (IMPMOVE-2026-12-01) in the standard frame. */
+@Composable
+fun GtImportFilesScreen(fromDownloads: Boolean, onDone: () -> Unit) {
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (fromDownloads) GtScreenFrame("Import from Downloads", "map.downloads", onDone) {
+            com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = true) }
+        else GtScreenFrame("Import files \u2014 GPX, KML, KMZ, GeoJSON", "map.gpx", onDone) {
+            com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = false) }
     }
 }

@@ -597,7 +597,8 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
         com.geeksville.mesh.convoy.RideImportLauncher.pending?.let { rideGpx ->
             com.geeksville.mesh.convoy.ConvoyTrackImportScreen(
                 onDismiss = { com.geeksville.mesh.convoy.RideImportLauncher.clear() },
-                preloaded = listOf(rideGpx)
+                preloaded = listOf(with(okio.Path.Companion) { rideGpx.toOkioPath() }),   // IMPMOVE-2026-12-01: the shared screen takes okio paths
+                fromDownloads = false   // IMPDL-2026-12-01
             )
         }
 

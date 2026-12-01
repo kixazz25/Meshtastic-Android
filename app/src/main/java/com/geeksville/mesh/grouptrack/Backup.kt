@@ -189,7 +189,7 @@ object GtBackup {
         var n = 0
         for (f in b.files) {
             if (com.geeksville.mesh.convoy.GtFileHome.save(
-                    ctx, com.geeksville.mesh.convoy.GtFileOpen.Family.ROOT, f) != null) n++
+                    ctx, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f) != null) n++
         }
         if (n > 0) prefs(ctx).edit().putString("sent", b.print).putLong("sentAtMs", System.currentTimeMillis()).apply()
         log.i { "DRFILE-2026-11-18: wrote $n of ${b.files.size} file(s) to the DR directory" +

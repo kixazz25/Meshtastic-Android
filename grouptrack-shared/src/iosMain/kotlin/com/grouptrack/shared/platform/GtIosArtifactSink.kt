@@ -37,7 +37,7 @@ private val log = gtLogger("GtIosArtifact")
  * exported on one platform lands somewhere the other does not look. Moving that enum to commonMain
  * is the fix and belongs with the app-side switchover, NOT today.
  */
-private const val MAP_FEATURES_DIR = "GroupTrack Map Features"
+private val MAP_FEATURES_DIR = com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES.dirName   // SHAREDPICKER-2026-12-01: one copy of the name
 
 class IosArtifactSink(private val storage: GtStorage = iosStorage()) : GtArtifactSink {
 

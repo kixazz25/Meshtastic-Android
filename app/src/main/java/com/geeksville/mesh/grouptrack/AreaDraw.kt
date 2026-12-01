@@ -42,7 +42,8 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
         "recipes" -> GtRecipesScreen(done)   // GTRECIPES-2026-10-23
         "emergency" -> GtEmergencyScreen(done)   // VECEMERGENCY-2026-10-31
         "state" -> GtImportLaunch()   // GTIMPORTS-2026-10-23; IMPORTLAUNCH-2026-12-01: the shared launch
-        "gpx" -> GtImportGpxScreen(done)   // GTIMPORTS-2026-10-23
+        "gpx" -> GtImportLaunch()   // FILESLAUNCH-2026-12-01: the shared launch (was GtImportGpxScreen, GTIMPORTS-2026-10-23)
+        "downloads" -> GtImportLaunch()   // FILESLAUNCH-2026-12-01: the shared launch (was GtImportDownloadsScreen, IMPDL-2026-12-01)
         "rider" -> GtRiderTrailsScreen(done)   // GTIMPORTS-2026-10-23
         "gpxtrails" -> GtImportGpxTrailsScreen(done)   // MAPIMPORTS-2026-10-30
         "convert" -> GtConvertGpxScreen(done)   // MAPIMPORTS-2026-10-30

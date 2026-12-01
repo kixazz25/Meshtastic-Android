@@ -10,7 +10,7 @@ import com.grouptrack.shared.log.gtLogger
 
 /**
  * FILEHOME-2026-11-17: the four app-owned directories under Downloads, and the one way to write into
- * them. Names are [GtFileOpen.Family]'s, which are Fred's.
+ * them. Names are [GtFileFamily]'s, which are Fred's.
  *
  *   Download/GroupTrack/                 convoy documents, backups, config
  *   Download/GroupTrack Maps/            map recipes, route recipes
@@ -60,14 +60,14 @@ object GtFileHome {
 
     /** ARCHIVE-2026-11-17: is [name] already in [family]'s directory? Used by [ensure] so a launch does
      *  no work when the structure is already in place. */
-    fun has(ctx: Context, family: GtFileOpen.Family, name: String): Boolean {
+    fun has(ctx: Context, family: GtFileFamily, name: String): Boolean {
         if (Build.VERSION.SDK_INT < 29) return File(legacyDir(family), name).isFile
         // ROWSIN-2026-11-17: through the one primitive, so has() cannot disagree with save()
         return rowsIn(ctx, family).any { it.name.equals(name, ignoreCase = true) }
     }
 
     /** ROWSIN-2026-11-17: one row of one of our directories. */
-    class Row(val id: Long, val name: String, val uri: android.net.Uri)
+    class Row(val id: Long, val name: String, val uri: android.net.Uri, val modifiedMs: Long, val sizeBytes: Long)   // SHAREDPICKER-2026-12-01: + date, size for the picker's sort
 
     /**
      * ROWSIN-2026-11-17: the rows in [family]'s directory -- the ONE way this object looks anything up.
@@ -82,14 +82,15 @@ object GtFileHome {
      * ⚠ It reads every Downloads row the app owns. That is a few hundred at most, and it runs on an
      * archive write or a folder listing, never in a loop.
      */
-    fun rowsIn(ctx: Context, family: GtFileOpen.Family): List<Row> {
+    fun rowsIn(ctx: Context, family: GtFileFamily): List<Row> {
         val want = relativePath(family).trimEnd('/')
         val out = ArrayList<Row>()
         try {
             ctx.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
-                        MediaStore.MediaColumns.RELATIVE_PATH),
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.SIZE),   // SHAREDPICKER-2026-12-01
                 null, null, null,
             )?.use { c ->
                 while (c.moveToNext()) {
@@ -98,7 +99,8 @@ object GtFileHome {
                     val name = c.getString(1) ?: continue
                     val id = c.getLong(0)
                     out.add(Row(id, name,
-                        android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)))
+                        android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id),
+                        c.getLong(3) * 1000L, c.getLong(4)))   // DATE_MODIFIED is in seconds
                 }
             }
         } catch (e: Exception) {
@@ -122,17 +124,17 @@ object GtFileHome {
      * presented as an EMPTY RECOVERY FOLDER -- which reads as "the backup did not write", not as a
      * filter bug, and that is the expensive kind of wrong.
      */
-    fun listFiles(ctx: Context, family: GtFileOpen.Family, exts: List<String>): List<Row> =
+    fun listFiles(ctx: Context, family: GtFileFamily, exts: List<String>): List<Row> =
         rowsIn(ctx, family)
             .filter { r -> exts.isEmpty() || exts.any { r.name.endsWith(it, ignoreCase = true) } }
             .sortedBy { it.name.lowercase() }
 
     /** "Download/GroupTrack Maps" -- MediaStore creates the directory from this on the first write. */
-    private fun relativePath(family: GtFileOpen.Family): String =
+    private fun relativePath(family: GtFileFamily): String =
         Environment.DIRECTORY_DOWNLOADS + File.separator + family.dirName
 
     /** Pre-29 only: the real directory. minSdk is 26, so this path still has to work. */
-    private fun legacyDir(family: GtFileOpen.Family): File =
+    private fun legacyDir(family: GtFileFamily): File =
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), family.dirName)
 
     /**
@@ -140,14 +142,14 @@ object GtFileHome {
      * Returns the name written, or null with the reason logged -- an archive write must never take
      * down the job it is archiving for.
      */
-    fun save(ctx: Context, family: GtFileOpen.Family, name: String, content: String): String? =
+    fun save(ctx: Context, family: GtFileFamily, name: String, content: String): String? =
         save(ctx, family, name) { it.write(content.toByteArray()) }
 
     /** The same, for a file already on disk (an export, a PDF, a zip). */
-    fun save(ctx: Context, family: GtFileOpen.Family, f: File): String? =
+    fun save(ctx: Context, family: GtFileFamily, f: File): String? =
         save(ctx, family, f.name) { out -> f.inputStream().use { it.copyTo(out) } }
 
-    private fun save(ctx: Context, family: GtFileOpen.Family, name: String, body: (java.io.OutputStream) -> Unit): String? {
+    private fun save(ctx: Context, family: GtFileFamily, name: String, body: (java.io.OutputStream) -> Unit): String? {
         try {
             if (Build.VERSION.SDK_INT < 29) {
                 // ⚠ No WRITE permission is held below 29 (ImportConverter carries the same note), so
@@ -262,7 +264,7 @@ object GtFileHome {
             }
         }
         // and what the app BELIEVES the path is, for each family
-        for (f in GtFileOpen.Family.entries) log.i { "PATHDUMP-2026-11-17: expects path='" + relativePath(f) + "'" }
+        for (f in GtFileFamily.entries) log.i { "PATHDUMP-2026-11-17: expects path='" + relativePath(f) + "'" }
     }
 
     fun resetAll(ctx: Context): Pair<Int, Int> {
@@ -270,7 +272,7 @@ object GtFileHome {
         var deleted = 0
         if (Build.VERSION.SDK_INT >= 29) {
             val cr = ctx.contentResolver
-            for (f in GtFileOpen.Family.entries) {
+            for (f in GtFileFamily.entries) {
                 try {
                     val ids = rowsIn(ctx, f).map { it.id }   // ROWSIN-2026-11-17
                     for (id in ids) {
@@ -289,12 +291,12 @@ object GtFileHome {
                 }
             }
         } else {
-            for (f in GtFileOpen.Family.entries) {
+            for (f in GtFileFamily.entries) {
                 legacyDir(f).listFiles()?.forEach { if (it.isFile && it.delete()) deleted++ }
             }
         }
         val created = ensure(ctx)
-        log.i { "DIRRESET-2026-11-17: deleted $deleted file(s), $created of ${GtFileOpen.Family.entries.size} directories ready" }
+        log.i { "DIRRESET-2026-11-17: deleted $deleted file(s), $created of ${GtFileFamily.entries.size} directories ready" }
         return Pair(deleted, created)
     }
 
@@ -324,21 +326,21 @@ object GtFileHome {
 
     fun ensure(ctx: Context): Int {
         var made = 0
-        for (f in GtFileOpen.Family.entries) {
+        for (f in GtFileFamily.entries) {
             // ARCHIVE-2026-11-17: skip what is already there. ensure() runs every launch, and save()
             // rewrites unconditionally, so without this it would touch MediaStore four times per start
             // for files that have not changed since the day they were written.
             if (has(ctx, f, "README.txt")) continue
             val text = "This folder holds your GroupTrack OG " + when (f) {
-                GtFileOpen.Family.MAPS -> "map recipes. Tap one in GroupTrack OG to download those maps again."
-                GtFileOpen.Family.MAP_FEATURES -> "routes, tracks, waypoints and rider trails. Tap one to import it."
-                GtFileOpen.Family.RIDES -> "rides. Tap one to import it."
-                GtFileOpen.Family.ROOT -> "convoy documents and anything recoverable that is not a map, a feature or a ride."
+                GtFileFamily.MAPS -> "map recipes. Tap one in GroupTrack OG to download those maps again."
+                GtFileFamily.MAP_FEATURES -> "routes, tracks, waypoints and rider trails. Tap one to import it."
+                GtFileFamily.RIDES -> "rides. Tap one to import it."
+                GtFileFamily.ROOT -> "convoy documents and anything recoverable that is not a map, a feature or a ride."
             } + "\n\nIt is written by the app so your data can be recovered on a new tablet.\n" +
                 "Deleting these files does not affect the app -- they are copies.\n"
             if (save(ctx, f, "README.txt", text) != null) made++
         }
-        log.i { "FILEHOME-2026-11-17: ensure() -- $made of ${GtFileOpen.Family.entries.size} directories ready" }
+        log.i { "FILEHOME-2026-11-17: ensure() -- $made of ${GtFileFamily.entries.size} directories ready" }
         return made
     }
 }

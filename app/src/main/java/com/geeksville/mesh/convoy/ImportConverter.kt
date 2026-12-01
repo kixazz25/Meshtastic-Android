@@ -64,7 +64,7 @@ object ImportConverter {
      */
     fun saveToDownloads(context: android.content.Context, f: File): String {   // ONEIMPORT-2026-11-04: the import saves the converted file too
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val saved = GtFileHome.save(context, GtFileOpen.Family.MAP_FEATURES, f)
+            val saved = GtFileHome.save(context, GtFileFamily.MAP_FEATURES, f)
             if (saved != null) return saved
             // falls through to the legacy write when MediaStore refused, so a failure is still a
             // written file rather than a silent loss

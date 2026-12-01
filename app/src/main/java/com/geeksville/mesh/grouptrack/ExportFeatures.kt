@@ -111,7 +111,7 @@ fun GtSavedFeaturesScreen(onDone: () -> Unit) {
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         GtScreenFrame("Work with exported map features", "map.features", onDone) {
             com.geeksville.mesh.convoy.GtFilePickerBody(
-                family = com.geeksville.mesh.convoy.GtFileOpen.Family.MAP_FEATURES,
+                family = com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES,
                 showImport = false)
         }
     }

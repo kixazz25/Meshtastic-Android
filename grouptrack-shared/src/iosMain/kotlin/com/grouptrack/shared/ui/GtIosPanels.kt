@@ -11,6 +11,7 @@
  */
 package com.grouptrack.shared.ui
 
+import okio.Path.Companion.toPath   // IMPMOVE-2026-12-01
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -661,6 +662,20 @@ private object IosWriteDb {
         return s to data
     }
 
+    /** IMPMOVE-2026-12-01: the import and rider engines on the same writable pair as tracks() -- Android's sharedGpxImport/sharedRider. */
+    fun gpxImport(): com.grouptrack.shared.imports.GtGpxImport? {
+        open()
+        val s = spatial ?: return null
+        val w = writer() ?: return null
+        return com.grouptrack.shared.imports.GtGpxImport(s, data, w, com.grouptrack.shared.platform.IosImportEnv(), com.grouptrack.shared.platform.IosFlight)
+    }
+    fun rider(): com.grouptrack.shared.rider.GtRiderTrails? {
+        open()
+        val s = spatial ?: return null
+        val w = writer() ?: return null
+        return com.grouptrack.shared.rider.GtRiderTrails(s, data, w, com.grouptrack.shared.platform.IosImportEnv())
+    }
+
     val artifacts: GtArtifactFiles? by lazy {
         val r = reader() ?: return@lazy null
         GtArtifactFiles(r, IosTrackFiles(), IosArtifactSink())
@@ -697,6 +712,29 @@ internal fun installIosStateImportSeams() {
     c.dbDir = { iosStorage().root().toString() }
     c.sleepMs = { ms -> platform.Foundation.NSThread.sleepForTimeInterval(ms / 1000.0) }
     c.certSkip = { _ -> false }   // TEST-ONLY on Android (GtCertGuard, CODE RULE 3); the iPad has no such guard
+    // SHAREDPICKER-2026-12-01: the shared picker service's device half, and the existing share sink.
+    com.geeksville.mesh.convoy.GtFolderService.folders = { com.grouptrack.shared.platform.IosFolders() }
+    com.geeksville.mesh.convoy.GtFolderService.sink = { com.grouptrack.shared.platform.IosArtifactSink() }
+    // IMPMOVE-2026-12-01: the iPad's host values for the shared Import files screen.
+    val h = com.geeksville.mesh.convoy.GtTrackImportHost
+    h.io = { Dispatchers.Default }   // Dispatchers.IO is internal on native (MAPWIRE-2026-11-19)
+    h.gpxImport = { IosWriteDb.gpxImport() }
+    h.tracks = { IosWriteDb.tracks() }
+    h.rider = { IosWriteDb.rider() }
+    h.mapSlots = { listOf("vector") }   // the one map: enqueueCorridor goes to the vector queue whatever the slot (IOSCORRIDOR-2026-11-17)
+    h.replaceDefault = { false }   // TODO IMPMOVE: the iPad's saved download default (GtDlDefaults) -- check before certifying
+    h.stage = { handles, onName ->
+        val fs = okio.FileSystem.SYSTEM
+        val dir = iosStorage().root() / "gpx_staging"
+        if (fs.exists(dir)) fs.list(dir).forEach { fs.delete(it) }
+        fs.createDirectories(dir)
+        handles.mapNotNull { hd ->
+            val src = hd.toPath()
+            onName(src.name)
+            try { val t = dir / src.name; fs.copy(src, t); t } catch (e: Exception) { null }
+        }
+    }
+    h.systemPicker = { _ -> { com.geeksville.mesh.grouptrack.GtRouteLaunch.toast("Import from Downloads on the iPad is the next step") } }
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared.
     c.landBusy = { false }   // ⚠ the public / private land JOB is Android-only today (UtahPrivatePanel draws nothing) -- a missing process, on the checklist
     c.lastFix = { com.grouptrack.shared.platform.GtIosLocation.here() }
@@ -1578,6 +1616,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // (GroupTrackScreen.kt:3097, GTIMPORTS-2026-10-23) -- no box. GtArea is commonMain
         // (GtAreaDraw.kt:41), so the action is the SAME LINE on both platforms.
         "map.trails_state" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "state" },
+        // FILESLAUNCH-2026-12-01: Android's lines (GroupTrackScreen.kt) -- GtImportLaunch draws both.
+        "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },
+        "map.downloads" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "downloads" },
         // IOSMYRIDES-2026-11-22: Android is "rides.mine" to { RidesLauncher.open() }
         // (GroupTrackScreen.kt:3089). Same row, same id.
         "rides.mine" to { myRidesOpen.value = true },

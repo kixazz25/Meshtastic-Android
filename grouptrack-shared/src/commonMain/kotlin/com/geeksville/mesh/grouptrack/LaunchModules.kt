@@ -112,7 +112,8 @@ object LaunchModules {
                 "trails_state" to "Import trails by state",
                 "trails_area" to "Import trails by area \u2014 part of a state, or across state borders",   // AREAIMPORT-2026-10-24
                 // ONEIMPORT-2026-11-04 (Fred 07:59): ONE import -- "convert" and "gpxtrails" rows removed (the screens stay, unused)
-                "gpx" to "Import files \u2014 GPX, KML, KMZ, GeoJSON (tracks, routes, waypoints or trails)"),
+                "gpx" to "Import files \u2014 GPX, KML, KMZ, GeoJSON (tracks, routes, waypoints or trails)",
+                "downloads" to "Import from Downloads \u2014 a GPX, KML, KMZ or GeoJSON file from another app, an email or a website"),   // IMPDL-2026-12-01 (Fred 11:28)
             g("map", "export", "EXPORT MAP FEATURES",   // MAPMENU3-2026-11-03 (Fred 20:35)
                 "export_all" to "Export map features \u2014 routes, tracks, waypoints or rider trails, each one GPX file",
                 "features" to "Work with exported map features \u2014 email or delete a file you saved earlier"),   // SAVEDFEAT-2026-11-18

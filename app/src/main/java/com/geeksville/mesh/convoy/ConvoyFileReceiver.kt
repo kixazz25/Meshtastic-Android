@@ -48,7 +48,7 @@ class ConvoyFileReceiver : Activity() {
             // HEADREAD-2026-11-17: route on the HEAD, then read the rest only if something recognised
             // it. Before this the whole file was decoded into a String first -- 293 MB of .db in the
             // real Download folder, to decide it was not ours. See GtFileOpen.HEAD_CHARS.
-            var family: GtFileOpen.Family? = null
+            var family: GtFileFamily? = null
             val content: String? = contentResolver.openInputStream(uri)?.use { input ->
                 val reader = input.bufferedReader()
                 val buf = CharArray(GtFileOpen.HEAD_CHARS)
@@ -230,7 +230,7 @@ object GpxOpen {
         // established the content is GPX or KML.
         // ⚠ Tapping a file that is ALREADY in Map Features re-writes it with identical content and the
         // same name, which GtFileHome replaces in place. A harmless no-op, not a duplicate.
-        GtFileHome.save(context, GtFileOpen.Family.MAP_FEATURES,
+        GtFileHome.save(context, GtFileFamily.MAP_FEATURES,
             read.first ?: "received_${System.currentTimeMillis()}.gpx", text)
         return stageAndOffer(context, read.first, text, bringForward = false)
     }

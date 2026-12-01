@@ -3087,6 +3087,7 @@ fun GroupTrackScreen(
                 "map.export_all" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "exportall" },   // EXPORTONE-2026-11-18: four rows became one screen
                 "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT-2026-11-18
                 "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },   // GTIMPORTS-2026-10-23
+                "map.downloads" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "downloads" },   // IMPDL-2026-12-01
                 "map.ridertrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rider" },   // GTIMPORTS-2026-10-23
                 "map.gpxtrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpxtrails" },   // MAPIMPORTS-2026-10-30
                 "map.convert" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "convert" },   // MAPIMPORTS-2026-10-30

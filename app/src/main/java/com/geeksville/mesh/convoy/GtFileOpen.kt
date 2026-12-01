@@ -57,44 +57,7 @@ object GtFileOpen {
      */
     const val HEAD_CHARS = 64 * 1024
 
-    /**
-     * FILEFAMILY-2026-11-17 (Fred): "if we want to move an imported item to the proper directory post
-     * history as a backup." These are the four app-owned directories, and the NAMES are Fred's.
-     *
-     * ⭐ THE DISPATCH IS THE ONLY PLACE THAT CAN SAY. [receive] decides the type by reading the
-     * CONTENT -- extensions cannot be trusted, since Gmail sends everything as octet-stream. So the
-     * family falls out of the branch that already handled the file. Deriving it a second time
-     * elsewhere would mean two content sniffers that must agree forever, which is the drift this whole
-     * day has been about.
-     */
-    enum class Family(val dirName: String) {
-        MAP_FEATURES("GroupTrack Map Features"),   // routes, tracks, waypoints, rider trails
-        RIDES("GroupTrack Rides"),                 // ride packages, ride stats
-        MAPS("GroupTrack Maps"),                   // map recipes, route recipes
-
-        /**
-         * FOURTHDIR-2026-11-17: THE FOURTH DR DIRECTORY, restored. It was removed on a misreading --
-         * "three folders maps, features rides" was Fred REPORTING WHAT APPEARED on the device, not
-         * asking for three. The fourth was missing because of the bug fixed in GtFileHome's lookup
-         * (a prefix LIKE matched the sibling folders), not because it was unwanted.
-         *
-         * Holds what the other three do not: convoy documents (convoy_ride / convoy_map_region /
-         * convoy_route / convoy_master), and anything else that is part of the recovery position
-         * without being a map, a feature or a ride.
-         *
-         * ⭐ WHY A MEMBER WITH NO DIRECTORY, instead of deleting the fourth one. Dropping it outright
-         * would make familyOf return null for a convoy document -- and null already means NOTHING
-         * RECOGNISED IT, which [receive] answers with "This file isn't a GroupTrack OG ride, map
-         * recipe, route recipe or a GPX / KML track." A convoy_ride / convoy_map_region / convoy_route
-         * / convoy_master document IS recognised and IS imported; it simply has no rider-facing folder.
-         * Those are two different questions, and the four-folder design was letting one value answer
-         * both. [dirName] null = recognised, imported, not archived.
-         * ⚠ Nothing else belongs here by default. A backup set, a config PDF and an issue report are
-         * app documents rather than rider data -- they are emailed, and the DR position they would have
-         * duplicated now lives in the three folders themselves.
-         */
-        ROOT("GroupTrack"),
-    }
+    // SHAREDPICKER-2026-12-01: the four folders are the shared GtFileFamily (grouptrack-shared convoy/GtFilePicker.kt).
 
     /**
      * What one file's open produced: the rider's [message] ("" = say nothing) and the [family] the
@@ -106,7 +69,7 @@ object GtFileOpen {
      * changing it -- so this reports the family and stops, and the caller files when there is somewhere
      * to file to. The decision is captured today; the write waits for the root.
      */
-    class Outcome(val message: String, val family: Family?)
+    class Outcome(val message: String, val family: GtFileFamily?)
 
     /**
      * FAMILYOF-2026-11-17: WHICH directory this content belongs to, with NO side effect -- the routing
@@ -121,14 +84,14 @@ object GtFileOpen {
      * import fails still has a family, and is still archived, because a copy of what arrived is what a
      * recovery wants.
      */
-    fun familyOf(content: String): Family? {
-        if (content.trimStart().startsWith("<") && GpxOpen.looksLikeGpxOrKml(content)) return Family.MAP_FEATURES
-        if (content.contains("\"grouptrack.ride\"")) return Family.RIDES
+    fun familyOf(content: String): GtFileFamily? {
+        if (content.trimStart().startsWith("<") && GpxOpen.looksLikeGpxOrKml(content)) return GtFileFamily.MAP_FEATURES
+        if (content.contains("\"grouptrack.ride\"")) return GtFileFamily.RIDES
         if (content.trimStart().startsWith("{")) {
             val o = try { JSONObject(content) } catch (e: Exception) { null }
-            if (o != null && com.geeksville.mesh.grouptrack.GtRecipes.kind(o) != null) return Family.MAPS
+            if (o != null && com.geeksville.mesh.grouptrack.GtRecipes.kind(o) != null) return GtFileFamily.MAPS
         }
-        if (content.contains("convoyDocType")) return Family.ROOT
+        if (content.contains("convoyDocType")) return GtFileFamily.ROOT
         return null
     }
 
@@ -145,29 +108,29 @@ object GtFileOpen {
         when (familyOf(content)) {
             // GPXOPEN-2026-10-09: an XML file that is GPX or KML goes to THE one GPX import -- staged
             // and opened in the import panel (tracks, routes and waypoints alike), like a ride's GPX.
-            Family.MAP_FEATURES ->
-                return Outcome(GpxOpen.stageAndOffer(ctx, name, content, bringForward = bringForward), Family.MAP_FEATURES)
+            GtFileFamily.MAP_FEATURES ->
+                return Outcome(GpxOpen.stageAndOffer(ctx, name, content, bringForward = bringForward), GtFileFamily.MAP_FEATURES)
 
             // RIDEIMPORT2-2026-09-24 / RIDEIMPORT3-2026-09-25: a GroupTrack ride file (format 3) --
             // stored unchanged as rides/<rideId>.json, then its GPX staged and the import panel opened
             // with it ticked.
-            Family.RIDES ->
-                return Outcome(RideImport.importRide(ctx, content, bringForward = bringForward), Family.RIDES)
+            GtFileFamily.RIDES ->
+                return Outcome(RideImport.importRide(ctx, content, bringForward = bringForward), GtFileFamily.RIDES)
 
             // MAPRECIPES-2026-11-03: a map recipe (.gtmaps -- "slots") or an AI route recipe
             // (anchorLat + milesHigh).
-            Family.MAPS -> {
+            GtFileFamily.MAPS -> {
                 val o = try { JSONObject(content) } catch (e: Exception) { null }
                 // ⚠ familyOf already parsed and recognised it, so o is non-null here and the message is
                 // non-empty. The fallback is kept rather than asserted: an unreachable branch that
                 // throws is worse than one that falls through to the message below.
                 if (o != null) {
                     val m = com.geeksville.mesh.grouptrack.GtRecipes.receive(ctx, name, content, o)
-                    if (m.isNotEmpty()) return Outcome(m, Family.MAPS)
+                    if (m.isNotEmpty()) return Outcome(m, GtFileFamily.MAPS)
                 }
             }
 
-            Family.ROOT -> { }   // falls through to the convoyDocType handling below, as before
+            GtFileFamily.ROOT -> { }   // falls through to the convoyDocType handling below, as before
 
             null -> { }          // falls through to the "not a convoy file" message below
         }
@@ -211,7 +174,7 @@ object GtFileOpen {
 
         gtLogger(TAG).i { "Saved $docType to $importDirName/$fileName" }
         gtLogger(TAG).i { "Convoy file saved successfully — $docType ready for import" }
-        return Outcome("", Family.ROOT)   // 2.7e showed nothing: the rider sees it next time the convoy menu opens.
+        return Outcome("", GtFileFamily.ROOT)   // 2.7e showed nothing: the rider sees it next time the convoy menu opens.
     }
 
     /**

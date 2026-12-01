@@ -222,7 +222,15 @@ fun GtRecipesScreen(onDone: () -> Unit) {
 @Composable
 fun GtImportGpxScreen(onDone: () -> Unit) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtScreenFrame("Import files \u2014 GPX, KML, KMZ, GeoJSON", "map.gpx", onDone)   /* ONEIMPORT-2026-11-04 */ { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone) }   // GTSTD
+        GtScreenFrame("Import files \u2014 GPX, KML, KMZ, GeoJSON", "map.gpx", onDone)   /* ONEIMPORT-2026-11-04 */ { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = false) }   // GTSTD
+    }
+}
+
+/** IMPDL-2026-12-01 (Fred 11:28): Import from Downloads -- the same import screen, entered through the system picker in Downloads. */
+@Composable
+fun GtImportDownloadsScreen(onDone: () -> Unit) {
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GtScreenFrame("Import from Downloads", "map.downloads", onDone) { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = true) }   // GTSTD
     }
 }
 
@@ -230,7 +238,7 @@ fun GtImportGpxScreen(onDone: () -> Unit) {
 @Composable
 fun GtImportGpxTrailsScreen(onDone: () -> Unit) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtScreenFrame("Import trails from GPX files", "map.gpxtrails", onDone)   /* TRAILSNAME-2026-10-30 */ { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone) }   // ONEIMPORT-2026-11-04: off the menu   // GTSTD
+        GtScreenFrame("Import trails from GPX files", "map.gpxtrails", onDone)   /* TRAILSNAME-2026-10-30 */ { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = false) }   // ONEIMPORT-2026-11-04: off the menu   // GTSTD
     }
 }
 
@@ -248,7 +256,7 @@ fun GtRiderTrailsScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val status = remember { androidx.compose.runtime.mutableStateOf("") }
     val running = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val result = remember { androidx.compose.runtime.mutableStateOf<com.geeksville.mesh.convoy.RiderTrailWriter.Result?>(null) }
+    val result = remember { androidx.compose.runtime.mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
     com.geeksville.mesh.convoy.RiderTrailsDialog(
         status = status.value,
         result = result.value,
@@ -259,9 +267,9 @@ fun GtRiderTrailsScreen(onDone: () -> Unit) {
             result.value = null
             Thread {
                 com.geeksville.mesh.convoy.SpatialDbManager.init(ctx)
-                val r = com.geeksville.mesh.convoy.RiderTrailWriter.scanAll { done, total ->
+                val r = com.geeksville.mesh.convoy.GtTrackImportHost.rider()?.scanAll { done, total ->   // IMPMOVE-2026-12-01
                     android.os.Handler(android.os.Looper.getMainLooper()).post { status.value = "scanning track $done of $total" }
-                }
+                } ?: com.grouptrack.shared.rider.GtRiderTrails.Result(0, 0, 0.0, 0, 0, 0, 0, 0.0)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     result.value = r; running.value = false; status.value = ""
                 }
@@ -523,7 +531,7 @@ fun GtSyncTracksScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val lines = remember { androidx.compose.runtime.mutableStateOf(listOf<String>()) }
     val running = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val result = remember { androidx.compose.runtime.mutableStateOf<com.geeksville.mesh.convoy.SpatialDbManager.TrackSyncResult?>(null) }
+    val result = remember { androidx.compose.runtime.mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
     com.geeksville.mesh.convoy.SyncTracksDialog(
         syncLines = lines.value,
         syncResult = result.value,
@@ -534,9 +542,9 @@ fun GtSyncTracksScreen(onDone: () -> Unit) {
             result.value = null
             Thread {
                 com.geeksville.mesh.convoy.SpatialDbManager.init(ctx)
-                val r = com.geeksville.mesh.convoy.SpatialDbManager.syncTracksFromFiles(ctx) { line ->
+                val r = com.geeksville.mesh.convoy.GtTrackImportHost.tracks()?.syncTracksFromFiles { line ->   // IMPMOVE-2026-12-01
                     android.os.Handler(android.os.Looper.getMainLooper()).post { lines.value = lines.value + line }
-                }
+                } ?: com.grouptrack.shared.track.GtTracks.TrackSyncResult(0, 0, 0, 0, emptyList())
                 android.os.Handler(android.os.Looper.getMainLooper()).post { result.value = r; running.value = false }
             }.start()
         },
