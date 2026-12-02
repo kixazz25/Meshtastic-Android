@@ -839,30 +839,8 @@ fun GroupTrackScreen(
                         @android.webkit.JavascriptInterface
                         fun onMapTap(lat: Double, lon: Double) {
                             if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) { com.geeksville.mesh.grouptrack.GtRoute.onTap(context, lat, lon); return }   // GTROUTE1-2026-10-23
-                            gtLogger("ROUTETRACE").i { "ROUTETRACE-2026-11-24 onMapTap FALL-THROUGH (route mode OFF, indent28) -- old path about to addVertex+drawBuildLine; verts=" + com.geeksville.mesh.convoy.RouteManager.routeVertices().size }
-                            gtLogger("RouteBridge").d { "onMapTap lat=$lat lon=$lon" }
-                            kotlinx.coroutines.MainScope().launch {
-                                val v = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    SpatialDbManager.init(context)
-                                    val trails = SpatialDbManager.queryTrailsByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                    val tracks = SpatialDbManager.queryTracksByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                    val s = RouteManager.snap(lat, lon, trails, tracks, 30.0)
-                                    if (s != null) RouteManager.snapToVertex(s) else RouteManager.freeVertex(lat, lon)
-                                }
-                                RouteManager.addVertex(v)
-                                val pts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    SpatialDbManager.init(context)
-                                    val tl = SpatialDbManager.queryTrailsByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                    val tk = SpatialDbManager.queryTracksByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                    val byId = HashMap<String, String>()
-                                    for (m in tl) { val id = m["trail_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
-                                    for (m in tk) { val id = m["track_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
-                                    RouteManager.buildSegments { lineId -> byId[lineId]?.let { RouteManager.parseWktLine(it) } }
-                                        .joinToString(",", "[", "]") { "[${it[1]},${it[0]}]" }
-                                }
-                                val vs = RouteManager.routeVertices()
-                                webViewRef.value?.evaluateJavascript("drawBuildLine('" + pts + "')", null)
-                            }
+                            // LEGACYTAP-2026-12-02 (C28-26441): route mode OFF -- nothing. The old addVertex + drawBuildLine fall-through is
+                            //  deleted: the vector page sends onMapTap only while __routeMode (vec_spatial.js).
                         }
                         // GTAI3-2026-10-23: AI pins -- the page sends a tap here only while __pinSelect (ONE MAP's AI route design).
                         @android.webkit.JavascriptInterface
@@ -1195,36 +1173,14 @@ fun GroupTrackScreen(
                         // tileRoot() resolves internal, its source and destination
                         // would be the SAME directory. Deleted, not disabled.
                         // VECSWITCH-2026-10-30: the engine chosen in Map Sources decides the page, at startup
-                        loadUrl(if (GtMapEngine.isVector(ctx)) "https://${VecMapServer.HOST}/a/vecmap_main.html"
-                                else "file:///android_asset/convoy_map.html")
+                        // LEGACYTAP-2026-12-02 (C28-26441, Fred 07:51): vector is the only engine -- the Leaflet page branch is deleted
+                        loadUrl("https://${VecMapServer.HOST}/a/vecmap_main.html")
                         addJavascriptInterface(object : Any() {
                             @android.webkit.JavascriptInterface
                             fun onMapTap(lat: Double, lon: Double) {
                                 if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) { com.geeksville.mesh.grouptrack.GtRoute.onTap(context, lat, lon); return }   // GTROUTE1-2026-10-23
-                                gtLogger("ROUTETRACE").i { "ROUTETRACE-2026-11-24 onMapTap FALL-THROUGH (route mode OFF, indent32) -- old path about to addVertex+drawBuildLine; verts=" + com.geeksville.mesh.convoy.RouteManager.routeVertices().size }
-                                gtLogger("RouteBridge").d { "onMapTap lat=$lat lon=$lon" }
-                                kotlinx.coroutines.MainScope().launch {
-                                    val v = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        SpatialDbManager.init(context)
-                                        val trails = SpatialDbManager.queryTrailsByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                        val tracks = SpatialDbManager.queryTracksByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                        val s = RouteManager.snap(lat, lon, trails, tracks, 30.0)
-                                        if (s != null) RouteManager.snapToVertex(s) else RouteManager.freeVertex(lat, lon)
-                                    }
-                                    RouteManager.addVertex(v)
-                                    val pts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        SpatialDbManager.init(context)
-                                        val tl = SpatialDbManager.queryTrailsByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                        val tk = SpatialDbManager.queryTracksByViewport(lastViewportSouth, lastViewportWest, lastViewportNorth, lastViewportEast)
-                                        val byId = HashMap<String, String>()
-                                        for (m in tl) { val id = m["trail_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
-                                        for (m in tk) { val id = m["track_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
-                                        RouteManager.buildSegments { lineId -> byId[lineId]?.let { RouteManager.parseWktLine(it) } }
-                                            .joinToString(",", "[", "]") { "[${it[1]},${it[0]}]" }
-                                    }
-                                    val vs = RouteManager.routeVertices()
-                                    webViewRef.value?.evaluateJavascript("drawBuildLine('" + pts + "')", null)
-                                }
+                                // LEGACYTAP-2026-12-02 (C28-26441): route mode OFF -- nothing. The old addVertex + drawBuildLine fall-through is
+                                //  deleted: the vector page sends onMapTap only while __routeMode (vec_spatial.js).
                             }
                             // GTAI3-2026-10-23: AI pins -- the page sends a tap here only while __pinSelect (ONE MAP's AI route design).
                             @android.webkit.JavascriptInterface

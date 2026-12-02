@@ -315,7 +315,8 @@ object GtRouteBatch {
         pj.append("]")
         val la = num(b, "anchorLat"); val lo = num(b, "anchorLon"); val hi = num(b, "milesHigh")
         val noFinish = b["finish"] == null || b["finish"] is kotlinx.serialization.json.JsonNull
-        val loopRide = noFinish && !(la == 0.0 && lo == 0.0) && hi > 0.0
+        // CMPBOX-2026-12-02 (Fred 10:06): the box is FULL AUTO only -- a loop with no pins (AIAREA's rule)
+        val loopRide = noFinish && !(la == 0.0 && lo == 0.0) && hi > 0.0 && (pins == null || pins.isEmpty())
         val box = if (!loopRide) "null,null,null,null" else {
             val dLat = hi / 3.0 / 69.0
             val dLon = hi / 3.0 / (69.0 * maxOf(0.2,

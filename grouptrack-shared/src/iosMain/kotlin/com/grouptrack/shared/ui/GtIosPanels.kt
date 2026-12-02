@@ -2772,50 +2772,10 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // draws, over the SHARED flow state. Launch panel -> the eval -> 1/6 -> 2/6.
                 // \u26a0 It stops at 2/6: step 3 is the trailhead, which is map work and still lives in
                 //   RouteModule. CONTINUE from 2/6 says so rather than going nowhere.
-                // COMPAREIOS-2026-11-24: the compare table's state. Declared HERE, above the AI
-                // region, because eval() sets the step to STEP_NONE when a batch is open -- so the
-                // table has to live OUTSIDE the `aiStep != STEP_NONE` gate or it could never draw.
-                val cmpRows = androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf<List<com.geeksville.mesh.convoy.GtRouteBatch.GtBatchRow>>(emptyList())
-                }
-                val cmpName = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-                // COMPAREFIX-2026-11-24: the table's own HELP. aiHelp (:2518 before this patch) is
-                // declared INSIDE the AI region's Box and hardcodes "route.ai"; the table draws
-                // outside that Box and wants "route.compare". Same construct, different id.
-                // ⚠ That is two copies of one control -- the tidy fix is a single shared helper
-                //   taking the id, which is a separate cleanup and not done mid-build.
-                val cmpHelp: @androidx.compose.runtime.Composable () -> Unit = {
-                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        androidx.compose.material3.TextButton(
-                            onClick = { chrome.openHelp("route.compare") },
-                        ) {
-                            androidx.compose.material3.Text(
-                                "HELP",
-                                color = com.geeksville.mesh.grouptrack.Gt.accent,
-                                fontSize = androidx.compose.ui.unit.TextUnit(
-                                    15f, androidx.compose.ui.unit.TextUnitType.Sp,
-                                ),
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            )
-                        }
-                        chrome.IssueButton("route.compare", com.geeksville.mesh.grouptrack.Gt.accent)
-                    }
-                }
-                val cmpHidden = androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
-                }
-                val cmpSave = androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
-                }
-                // COMPAREMAP-2026-11-24: the four layer states as they were before compare, so
-                // exit puts them back EXACTLY (Android: batchPrevLayers + restoreAll, :192-194).
+                // AIPORT2-2026-12-02 / AIHOST6: the compare table's state is SHARED now (GtAiCompare). The iPad keeps only the four
+                // layer states as they were before compare, so restoreAll puts them back EXACTLY (Android: gtHideSaved).
                 val cmpPrevLayers = androidx.compose.runtime.remember {
                     androidx.compose.runtime.mutableStateOf<List<Int>>(emptyList())
-                }
-                // BATCHDELETE-2026-11-24: Android's batchDeleteConfirm (RouteModule.kt:93).
-                val cmpDeleteAsk = androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(false)
                 }
 
                 // COMPAREWIRE-2026-11-24: openCompare is wired HERE, at the outer level, not
@@ -2837,43 +2797,39 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 }
                 com.geeksville.mesh.grouptrack.GtRouteLaunch.ResumeEffect()   // MANUALSTART-2026-12-02: Android's resume effect, shared
 
-                com.geeksville.mesh.grouptrack.GtAiFlow.openCompare = {
-                    // \u2b50 COMPAREMAP-2026-11-24: THE JS SEAM FIRST. drawBatch draws through
-                    //   GtRouteLaunch.js, which is assigned only inside IosRouteSeams.install
-                    //   (:338) -- and every call to install is in a branch that does not compose
-                    //   at STEP_LAUNCH. That is why none of the six drew.
-                    com.geeksville.mesh.grouptrack.GtRouteLaunch.js = { s -> js(s) }
-                    cmpName.value = (com.geeksville.mesh.convoy.GtRouteBatch.readBatch()?.get("batchName")
-                        as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
-                    cmpHidden.value = emptySet()
-                    cmpSave.value = emptySet()
-                    // COMPAREMAP-2026-11-24: close EVERYTHING in the filter, remembering it first
-                    // (Android hideAll(), RouteModule.kt:158 -- Fred 15:43). Routes, waypoints,
-                    // trails and tracks all off, so the six rides are what is on the map.
-                    cmpPrevLayers.value = listOf(
-                        trails.intValue, tracks.intValue, routes.intValue, waypoints.intValue)
+                // AIPORT2-2026-12-02 / AIHOST6: THE COMPARE TABLE IS ONE COPY (GtAiCompare.kt) -- Android's open / close / save /
+                // delete-all. This host supplies only its layers and its database calls.
+                com.geeksville.mesh.grouptrack.GtAiFlow.openCompare = { com.geeksville.mesh.grouptrack.GtAiCompare.openCompare() }
+                com.geeksville.mesh.grouptrack.GtAiCompare.hideAll = {
+                    cmpPrevLayers.value = listOf(trails.intValue, tracks.intValue, routes.intValue, waypoints.intValue)
                     trails.intValue = 0; tracks.intValue = 0
                     routes.intValue = 0; waypoints.intValue = 0
-                    js("setRouteMode(false)")   // RouteModule.kt:157
                     js(viewportJs)
-                    // BATCHDRAW-2026-11-24: ONE pass draws the lines AND builds the rows (Fred 16:27).
-                    // The batch is NOT cleared -- it is the table's input (Fred 16:23).
-                    val rows = com.geeksville.mesh.convoy.GtRouteBatch.drawBatch()
-                    // ⭐ COMPAREWIRE-2026-11-24: HAND THE ROWS OVER. Without this the table draws
-                    //   nothing, because it renders on `if (cmpRows.value.isNotEmpty())`.
-                    cmpRows.value = rows
-                    // COMPAREMAP-2026-11-24: the rider's pins and, for a loop, the planning
-                    // perimeter -- from the set's own recipe (AICMPCTX-2026-11-11).
-                    com.geeksville.mesh.convoy.GtRouteBatch.compareContextJs()?.let { js(it) }
-                    // AFTER the draws (RouteModule.kt:161). drawBatch also sets zoom 11 as its own
-                    // GRIDFIX fallback; this frames the rides when they are all in hand.
-                    js("fitBatchRoutes()")
-                    val mi = rows.sumOf { it.miles }
-                    onMessage("route",
-                        rows.size.toString() + " ride(s) drawn, each in its own colour \u2014 " +
-                            com.grouptrack.shared.text.GtFmt.f(mi / rows.size.coerceAtLeast(1), 1) +
-                            " miles average. Drag the table or collapse it to see them.")
                 }
+                com.geeksville.mesh.grouptrack.GtAiCompare.restoreAll = {
+                    cmpPrevLayers.value.takeIf { it.size == 4 }?.let { p ->
+                        trails.intValue = p[0]; tracks.intValue = p[1]
+                        routes.intValue = p[2]; waypoints.intValue = p[3]
+                        js(viewportJs)
+                    }
+                    cmpPrevLayers.value = emptyList()
+                }
+                com.geeksville.mesh.grouptrack.GtAiCompare.surfaceOf = { names ->
+                    IosWriteDb.conns()?.let { pr -> com.geeksville.mesh.convoy.GtRouteBatch.surfacesFor(pr.first, pr.second, names) } ?: emptyMap()
+                }
+                com.geeksville.mesh.grouptrack.GtAiCompare.geomByIds = { ids, t ->
+                    IosWriteDb.conns()?.let { pr -> com.geeksville.mesh.grouptrack.GtAiCompare.geomByIdsOn(pr.first, ids, t) } ?: emptyMap()
+                }
+                com.geeksville.mesh.grouptrack.GtAiCompare.nextRouteNumber = { b -> IosWriteDb.reader()?.nextRouteNumber(b) ?: 1 }
+                com.geeksville.mesh.grouptrack.GtAiCompare.routeIdByHash = { h -> IosWriteDb.reader()?.findRouteIdByHash(h) }
+                com.geeksville.mesh.grouptrack.GtAiCompare.routeNameById = { id -> IosWriteDb.reader()?.routeNameById(id) }
+                com.geeksville.mesh.grouptrack.GtAiCompare.addAlias = { t, id, n, h -> IosWriteDb.writer()?.addAlias(t, id, n, h, null); Unit }
+                com.geeksville.mesh.grouptrack.GtAiCompare.saveOnMain = true   // the map's pair -- main thread only
+                com.geeksville.mesh.grouptrack.GtRouteSave.insertRoute = { n, wkt, bb -> IosWriteDb.writer()?.insertRoute(n, wkt, bb[0], bb[1], bb[2], bb[3]) }
+                com.geeksville.mesh.grouptrack.GtRouteSave.writeRouteNotes = { id, text -> IosWriteDb.writer()?.writeRouteNotes(id, text); Unit }
+                // AIPORT2 v3: the name check the SAVE list uses -- the iPad's existing call (IosRouteSeams.install sets the same)
+                com.geeksville.mesh.grouptrack.GtRouteSave.routeNameExists = { n -> IosWriteDb.reader()?.routeNameExists(n) ?: true }   // as :422 -- no database = taken (blocking)
+
                 // AIHOST-2026-12-02: THE AI FLOW IS ONE COPY (GtAiHost.kt) -- Android's process, effects and screens. This host
                 // supplies only its own: the js, its two database handles, its Trails switch, the search body (AIHOST-7) and HELP.
                 com.geeksville.mesh.grouptrack.GtRouteLaunch.js = { s -> js(s) }
@@ -2910,92 +2866,20 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     search = search,
                     backHandler = { _, _ -> },   // the iPad has no back
                 )
-                // COMPAREIOS-2026-11-24: THE COMPARE TABLE. Shared since Build D1; the drag and the
-                // collapse are its own local state, so it can be moved and shrunk to see the routes
-                // underneath (Fred 16:29). Drawn outside the AI gate -- see the note above.
-                if (cmpRows.value.isNotEmpty()) {
-                    com.geeksville.mesh.grouptrack.GtCompareTable(
-                        batchName = cmpName.value,
-                        rows = cmpRows.value,
-                        hidden = cmpHidden.value,
-                        saveTicks = cmpSave.value,
-                        help = cmpHelp,
-                        // SURFACES-2026-11-24: the trail rows' surface labels. IosWriteDb.conns()
-                        // is (spatial, data) = Android's (getSpatialDb(), getExtensionDb()).
-                        surfaceOf = { names ->
-                            IosWriteDb.conns()?.let { pr ->
-                                com.geeksville.mesh.convoy.GtRouteBatch.surfacesFor(pr.first, pr.second, names)
-                            } ?: emptyMap()
-                        },
-                        onToggleShown = { n ->
-                            // RouteModule.kt:1557-1562, the same escaping and the same js call.
-                            val nowHidden = n !in cmpHidden.value
-                            cmpHidden.value = if (nowHidden) cmpHidden.value + n else cmpHidden.value - n
-                            val safe = n.replace("\\", "\\\\").replace("'", "\\'")
-                            js("showBatchRoute('" + safe + "', " + (!nowHidden) + ", 5)")
-                        },
-                        onSaveTick = { n, on ->
-                            cmpSave.value = if (on) cmpSave.value + n else cmpSave.value - n
-                        },
-                        onSaveSelected = {
-                            // BATCHDELETE-2026-11-24: RouteModule.kt:1616 -- ticking NONE is a
-                            // legitimate answer, but it deletes everything, so it asks first.
-                            if (cmpSave.value.isEmpty()) cmpDeleteAsk.value = true
-                            else onMessage("route",
-                                "Saving the ticked rides under an area name is not on the iPad yet -- " +
-                                    "they are already drafts, so nothing is lost.")
-                        },
-                        onExit = {
-                            // Clear the drawing and the table. The BATCH stays (Fred 16:23), so
-                            // pressing AI route build opens compare on it again.
-                            js("clearBatchRoutes(); if (window.clearCompareContext) clearCompareContext();")
-                            // COMPAREMAP-2026-11-24: the layers go back EXACTLY as they were
-                            // (Android restoreAll(), RouteModule.kt:193).
-                            cmpPrevLayers.value.takeIf { it.size == 4 }?.let { p ->
-                                trails.intValue = p[0]; tracks.intValue = p[1]
-                                routes.intValue = p[2]; waypoints.intValue = p[3]
-                                js(viewportJs)
-                            }
-                            cmpPrevLayers.value = emptyList()
-                            cmpRows.value = emptyList()
-                        },
-                    )
-                }
-
-                // BATCHDELETE-2026-11-24: the warning, Android's words verbatim (RouteModule.kt:1714).
-                if (cmpDeleteAsk.value) {
-                    AlertDialog(
-                        onDismissRequest = { cmpDeleteAsk.value = false },
-                        title = { Text("Delete all routes?") },
-                        text = {
-                            Text("No routes selected. All " + cmpRows.value.size +
-                                " will be deleted. If you proceed you must start over.")
-                        },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                cmpDeleteAsk.value = false
-                                val gone = com.geeksville.mesh.convoy.GtRouteBatch.deleteWholeBatch()
-                                js("clearBatchRoutes(); if (window.clearCompareContext) clearCompareContext();")
-                                cmpPrevLayers.value.takeIf { it.size == 4 }?.let { p ->
-                                    trails.intValue = p[0]; tracks.intValue = p[1]
-                                    routes.intValue = p[2]; waypoints.intValue = p[3]
-                                    js(viewportJs)
-                                }
-                                cmpPrevLayers.value = emptyList()
-                                cmpRows.value = emptyList()
-                                onMessage("route", gone.toString() + " route(s) deleted. Start over to build more.")
-                            }) { Text("Delete", color = Gt.bad) }        // IOSDLGCOLOR-2026-11-30: Android names it (RouteModule.kt:1715)
-                        },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { cmpDeleteAsk.value = false }) {
-                                Text("Cancel", color = Gt.text)   // IOSDLGCOLOR-2026-11-30: the role the title and body already use
-                            }
-                        },
-                        containerColor = Gt.panel,
-                        titleContentColor = Gt.text,
-                        textContentColor = Gt.text,
-                    )
-                }
+                // AIPORT2-2026-12-02 / AIHOST6: the compare table, its save under an area name and its delete-all -- ONE COPY
+                com.geeksville.mesh.grouptrack.GtAiCompareLayer(help = { id ->
+                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.TextButton(onClick = { chrome.openHelp(id) }) {
+                            androidx.compose.material3.Text(
+                                "HELP", color = com.geeksville.mesh.grouptrack.Gt.accent,
+                                fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            )
+                        }
+                        chrome.IssueButton(id, com.geeksville.mesh.grouptrack.Gt.accent)
+                    }
+                })
 
                 // ROUTETOOLBAR-2026-11-23: THE ROUTE+ PANEL, drawn while route mode is on -- the
                 // same shared panel Android's GtRouteHost composes (RouteModule.kt:1138).
@@ -3050,8 +2934,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                                         "route",
                                                         "\"" + r.name + "\" carries no recipe -- only AI-built routes do",
                                                     )
-                                                    !com.geeksville.mesh.grouptrack.GtAiFlow
-                                                        .applyRecipe(recipe) -> onMessage(
+                                                    // AIPORT2-2026-12-02 / AIRECIPE: Android's build from a recipe (the whole recipe, to the SUMMARY)
+                                                    !com.geeksville.mesh.grouptrack.GtAiRecipe
+                                                        .buildFromRecipeText(recipe, true) -> onMessage(
                                                         "route",
                                                         "That file is not a GroupTrack route recipe.",
                                                     )

@@ -146,66 +146,10 @@ object GtRoute {
     /** GTAI2-2026-10-23: the planner's BATCHFORK branch, copied. Route mode stays OFF (a tap on a drawn route must not become a
      *  vertex); the layers are hidden and REMEMBERED -- the table is a detour, anything changed to show it is undone. Nothing is
      *  deleted here: leftover AI routes are only ever removed from the compare table (Fred 13:35). */
-    fun openCompare() {
-        runCatching {
-            batchRows.value = RouteDraftStore.drawBatch(wv())
-            batchName.value = RouteDraftStore.readBatch()?.optString("batchName") ?: ""
-        }.onFailure { gtLogger("BatchGrid").e(it) { "batch draw failed: " + it.message } }
-        batchHidden.value = emptySet()
-        batchSave.value = emptySet()
-        RouteDraftStore.traceCompare("Route+", "ONE MAP compare table OPENED with " + batchRows.value.size + " row(s)")
-        if (batchRows.value.isEmpty()) {
-            // VISIBLE: an empty table with no explanation is worse than none. The set is left as it is.
-            notice.value = "The AI compare set could not be drawn -- its routes are missing. It is left as it is."
-            return
-        }
-        js("setRouteMode(false)")
-        hideAll()   // GTAI4B-2026-10-23 (Fred 15:43): the compare table closes EVERYTHING in the filter (its own Hide everything) + off-grid areas
-        // GTAI2B-2026-10-23 (Fred 15:10): show the routes -- fit AFTER the draws (drawBatch POSTS them, so this is posted too).
-        batchPrevView.value = vp.copyOf()
-        wv()?.let { v -> v.post { runCatching { v.evaluateJavascript("fitBatchRoutes()", null) } } }
-        // AICMPCTX-2026-11-11 (Fred 10:07-10:08): the rider's pins and (a loop) the planning perimeter stay on the map with the rides --
-        //  from the compare set's own record, so they match the rides shown
-        runCatching {
-            val bt = RouteDraftStore.readBatch()
-            val b = bt?.optJSONObject("recipe") ?: bt   // AICMPCTXFIX-2026-11-11: the pins, trailhead and ceiling live under "recipe"
-            if (b != null) {
-                val pa = b.optJSONArray("pins")
-                val pj = StringBuilder("[")
-                if (pa != null) for (i in 0 until pa.length()) { val o = pa.optJSONObject(i) ?: continue
-                    if (pj.length > 1) pj.append(","); pj.append("[%.6f,%.6f]".format(java.util.Locale.US, o.optDouble("lat"), o.optDouble("lon"))) }
-                pj.append("]")
-                val la = b.optDouble("anchorLat", 0.0); val lo = b.optDouble("anchorLon", 0.0); val hi = b.optDouble("milesHigh", 0.0)
-                val loopRide = b.isNull("finish") && !(la == 0.0 && lo == 0.0) && hi > 0.0
-                val box = if (!loopRide) "null,null,null,null" else {
-                    val dLat = hi / 3.0 / 69.0; val dLon = hi / 3.0 / (69.0 * maxOf(0.2, Math.cos(Math.toRadians(la))))
-                    "%.6f,%.6f,%.6f,%.6f".format(java.util.Locale.US, la + dLat, la - dLat, lo + dLon, lo - dLon)
-                }
-                js("if (window.showCompareContext) showCompareContext('" + pj + "'," + box + ")")
-            }
-        }.onFailure { gtLogger("BatchGrid").e { "AICMPCTX-2026-11-11: " + it.message } }
-        batchOpen.value = true
-    }
+    fun openCompare() = GtAiCompare.openCompare()   // AIPORT2-2026-12-02: the shared body (GtAiCompare.kt)
 
     /** GTAI2-2026-10-23: leave the table -- the routes come off the map and the layers go back EXACTLY as they were. */
-    fun closeCompare() {
-        batchOpen.value = false
-        batchRows.value = emptyList()
-        batchSave.value = emptySet()
-        batchHidden.value = emptySet()
-        js("clearBatchRoutes(); if (window.clearCompareContext) clearCompareContext();")   // AICMPCTX-2026-11-11
-        val prev = batchPrevLayers.value
-        restoreAll()   // GTAI4B-2026-10-23: the filter and the off-grid areas back exactly as they were
-        batchPrevLayers.value = emptyList()
-        // GTAI2B-2026-10-23: the view goes back where it was (zeros = the page never reported a view -- leave it).
-        val pv = batchPrevView.value
-        if (pv.size == 5 && !(pv[0] == 0.0 && pv[2] == 0.0)) {
-            // VIEWBACK-2026-11-03: the page's setView(lat, lon, z) -- map.setView([..]) is Leaflet and threw on the vector map (17:45, 17:46),
-            // so leaving the AI compare table never put the view back
-            js("setView(" + ((pv[0] + pv[2]) / 2) + ", " + ((pv[1] + pv[3]) / 2) + ", " + pv[4].toInt() + ")")
-        }
-        batchPrevView.value = DoubleArray(0)
-    }
+    fun closeCompare() = GtAiCompare.closeCompare()   // AIPORT2-2026-12-02: the shared body (GtAiCompare.kt)
 
     // ── GTAI3-2026-10-23: AI ROUTE DESIGN -- the planner's guided flow (ConvoyMapViewerScreen pinStep / pin* / gpRunAssess /
     //    onProximityTap / FIND MY RIDES), COPIED into one place. AI either opens the compare table or starts a new build (Fred 14:43).
@@ -315,41 +259,8 @@ object GtRoute {
      * someone sent with an ISSUE report (Route > Build from a recipe file: [applyFilter] true -- the recipe's FILTER values are set
      * first, so the search runs on the same trails).
      */
-    fun buildFromRecipeJson(ctx: android.content.Context, r: org.json.JSONObject, applyFilter: Boolean) {
-        if (routeMode.value) return
-        filterPeek.value = false   // AIFAIL-2026-11-03 v3
-        if (applyFilter) applyRecipeFilter(r)
-        if (RouteDraftStore.hasOpenBatch()) { openCompare(); return }
-        clearPins()
-        val aLat = r.optDouble("anchorLat", 0.0)
-        val aLon = r.optDouble("anchorLon", 0.0)
-        pinTrailLat.value = aLat
-        pinTrailLon.value = aLon
-        pinTrailName.value = SpatialDbManager.waypointNameAt(aLat, aLon) ?: ""
-        pinMiLow.intValue = r.optInt("milesLow", pinMiLow.intValue)
-        pinMiHigh.intValue = r.optInt("milesHigh", pinMiHigh.intValue)
-        pinMphLow.intValue = r.optInt("mphLow", pinMphLow.intValue)
-        pinMphHigh.intValue = r.optInt("mphHigh", pinMphHigh.intValue)
-        val fin = r.optJSONObject("finish")
-        pinIsLoop.value = fin == null
-        if (fin != null) { pinEndLat.value = fin.optDouble("lat", 0.0); pinEndLon.value = fin.optDouble("lon", 0.0) }
-        val ps = r.optJSONArray("pins")
-        pinPoints.value = if (ps == null) emptyList() else
-            (0 until ps.length()).mapNotNull { i -> ps.optJSONObject(i)?.let { p -> Pair(p.optDouble("lat", 0.0), p.optDouble("lon", 0.0)) } }
-        aiProgress.value = ""
-        aiBusy.value = false
-        routeMethod.intValue = ROUTE_METHOD_SUGGEST
-        addPointMode.value = false
-        routeEntryNonce.intValue++
-        routeMode.value = true
-        js("window.__routeMode=true;setRouteMode(true)")
-        layersOnForAi()   // Trails and Waypoints ON for the AI build (GTAI4B)
-        if (applyFilter) applyRecipeFilter(r)   // ROUTEFILTER-2026-11-03: a recipe file's own FILTER wins -- the reported search, exactly
-        aiMapReady = true
-        // CLOSEPLANNER-2026-08-29: a recipe's pins were never validated on THIS device -- qualify them first
-        if (pinPoints.value.isNotEmpty()) runAssess(ctx)
-        aiStep.intValue = PIN_STEP_SUMMARY
-    }
+    @Suppress("UNUSED_PARAMETER") fun buildFromRecipeJson(ctx: android.content.Context, r: org.json.JSONObject, applyFilter: Boolean) =
+        GtAiRecipe.buildFromRecipe(com.grouptrack.shared.json.GtOrgJson.parse(r.toString()) as kotlinx.serialization.json.JsonObject, applyFilter)   // AIPORT2-2026-12-02: the shared body (GtAiRecipe)
 
     /** AIFAIL-2026-11-03: the recipe of the search about to run -- every value the rider chose (the batch recipe's keys, so
      *  Build from recipe reads it), the start's name, and the FILTER panel's values beside the predicate. [finish] null = a loop
@@ -369,17 +280,8 @@ object GtRoute {
     }
 
     /** AIFAIL-2026-11-03: a recipe's FILTER panel values set on this tablet (a recipe with none leaves FILTER as it is). */
-    fun applyRecipeFilter(r: org.json.JSONObject) {
-        val fp = r.optJSONObject("filterPanel") ?: return
-        val f = com.geeksville.mesh.convoy.TrailFilterState
-        f.setLand(fp.optString("land", "PUBLIC"))
-        f.setRestricted(fp.optBoolean("restricted", true))
-        f.setUse(fp.optString("use", "ALL"))
-        f.setGroup(f.off.toList(), true)
-        val off = fp.optJSONArray("off")
-        if (off != null) f.setGroup((0 until off.length()).map { off.optString(it) }, false)
-        gtLogger("RouteExplorer").i { "AIFAIL: recipe FILTER applied -- ${f.whereOrEmpty()}" }
-    }
+    fun applyRecipeFilter(r: org.json.JSONObject) =
+        GtAiRecipe.applyRecipeFilter(com.grouptrack.shared.json.GtOrgJson.parse(r.toString()) as kotlinx.serialization.json.JsonObject)   // AIPORT2-2026-12-02: the shared body (GtAiRecipe)
 
     /** AIFAIL-2026-11-03 (Fred 06:48): every value of a recipe as text -- start (name + GPS), miles, mph, finish, places, trail selection. */
     fun recipeText(r: org.json.JSONObject): String {
@@ -484,88 +386,7 @@ object GtRoute {
 
     /** the planner's FIND MY RIDES, copied: the search builds the routes and records the compare set; then the COMPARE TABLE
      *  opens on them (ONE MAP goes straight there -- the planner's results panel in between is not copied). */
-    fun findRides(ctx: android.content.Context) {
-        if (!GtAiHost.searchMayStart()) return   // AIHOST-2026-12-02: the shared start (the map view, the green trails' wait)
-        pinNotice.value = ""
-        aiStep.intValue = PIN_STEP_SEARCH
-        aiBusy.value = true
-        aiProgress.value = "Starting"
-        val aLat = pinTrailLat.value
-        val aLon = pinTrailLon.value
-        val rn = pinRideName.value
-        val aName = pinTrailName.value   // AIFAIL-2026-11-03
-        val mLo = pinMiLow.intValue; val mHi = pinMiHigh.intValue
-        val sLo = pinMphLow.intValue; val sHi = pinMphHigh.intValue
-        val pins = pinPoints.value
-        val loop = pinIsLoop.value
-        val eLat = pinEndLat.value; val eLon = pinEndLon.value
-        Thread {
-            var made = 0
-            var err = ""
-            var summary = ""   // AIFAIL-2026-11-03
-            var lowUsed = mLo   // AIFLOOR10-2026-11-11: the floor the shown rides were found with
-            try {
-                SpatialDbManager.init(ctx)
-                val db = SpatialDbManager.getSpatialDb()
-                if (db == null) {
-                    err = "No trail data on this device yet"
-                } else {
-                    fun search(lo: Int) = com.geeksville.mesh.convoy.RouteExplorer.explore(db,
-                        com.geeksville.mesh.convoy.RouteExplorer.Request(anchorLat = aLat, anchorLon = aLon, name = rn,
-                            milesLow = lo.toDouble(), milesHigh = mHi.toDouble(), mphLow = sLo.toDouble(), mphHigh = sHi.toDouble(),
-                            includePoints = pins)
-                    ) { p -> aiProgress.value = p.step + (if (p.detail.isNotBlank()) " — " + p.detail else "") }
-                    var out = search(mLo)
-                    // AIFLOOR10-2026-11-11 (Fred 08:54 "drop the floor to 10 miles and rerun the compare function. our goal is to get trails"):
-                    //  nothing in the band -> once more from 10 miles (same ceiling; the network is cached). Not after a cancel.
-                    if (out.isEmpty() && mLo > AI_RETRY_FLOOR && aiStep.intValue == PIN_STEP_SEARCH) {
-                        gtLogger("RouteExplorer").i { "AIFLOOR10-2026-11-11: no $mLo-$mHi mile ride -- searching again from $AI_RETRY_FLOOR miles" }
-                        aiProgress.value = "No $mLo-$mHi mile rides here — looking from $AI_RETRY_FLOOR miles"
-                        out = search(AI_RETRY_FLOOR)
-                        lowUsed = AI_RETRY_FLOOR
-                    }
-                    RouteDraftStore.writeBatch(
-                        batchName = rn,
-                        draftNames = out.map { it.draftName },
-                        miles = out.map { it.miles },
-                        hoursLow = out.map { it.hoursLow },
-                        hoursHigh = out.map { it.hoursHigh },
-                        anchorLat = aLat, anchorLon = aLon,
-                        anchorName = null,
-                        milesLow = lowUsed.toDouble(), milesHigh = mHi.toDouble(),   // AIFLOOR10-2026-11-11: the floor the rides were found with
-                        mphLow = sLo.toDouble(), mphHigh = sHi.toDouble(),
-                        pins = pins,
-                        finish = if (loop == false) eLat to eLon else null,
-                    )
-                    RouteDraftStore.recordSearchOutcome(out.size, RouteDraftStore.readBatch()?.optString("batchName") == rn, null)
-                    RouteDraftStore.traceCompare("AI search end (ONE MAP)", "made " + out.size + " route(s) for '" + rn + "'")
-                    made = out.size
-                    // AIFAIL-2026-11-03: the recipe and what the search worked on -- kept and logged, success or not
-                    val recipe = currentRecipe(aLat, aLon, aName, mLo, mHi, sLo, sHi, pins, if (loop == false) eLat to eLon else null)
-                    summary = recipeText(recipe) + "\n" + statsText()
-                    RouteDraftStore.recordSearchDetail(summary, recipe)
-                    gtLogger("RouteExplorer").i { "AISEARCH: ${out.size} route(s) | " + summary.replace("\n", " | ") }
-                }
-            } catch (e: Exception) {
-                gtLogger("RouteExplorer").e(e) { "explore failed" }
-                RouteDraftStore.recordSearchOutcome(-1, false, e.message ?: e.toString())
-                runCatching {   // AIFAIL-2026-11-03: a failed search keeps its recipe too
-                    val recipe = currentRecipe(aLat, aLon, aName, mLo, mHi, sLo, sHi, pins, if (loop == false) eLat to eLon else null)
-                    summary = recipeText(recipe) + "\n" + statsText()
-                    RouteDraftStore.recordSearchDetail(summary, recipe)
-                    gtLogger("RouteExplorer").i { "AISEARCH: error | " + summary.replace("\n", " | ") }
-                }
-                err = "Could not build rides: " + (e.message ?: "error")
-            }
-            val fMade = made
-            val fLow = lowUsed
-            val fErr = err
-            val fSum = summary
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                GtAiHost.searchDone(fMade, fLow, fErr, fSum, mLo, mHi, pins)   // AIHOST-2026-12-02: the shared finish
-            }
-        }.start()
-    }
+    @Suppress("UNUSED_PARAMETER") fun findRides(ctx: android.content.Context) = GtAiFlow.findRides()   // AIPORT2-2026-12-02: the shared body -- AIHOST7: GtAiFlow.runSearch, the iPad's since 11-24
 
     /** AIGREEN-2026-12-02 / AITRAILSOFF-2026-12-02: the map view ends -- the bar goes, and the Trails it turned off come back on.
      *  Every way out passes here (clearPins: start, start over, cancel, CONTINUE TO COMPARE; and a failed search). */
@@ -669,8 +490,21 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
     GtAiFlow.filterChanged = { GtOpenModule.trailsTick.intValue++; R.refreshSelection() }
     // AIHOST-2026-12-02: the AI flow is ONE COPY (GtAiHost.kt). This host supplies only what is its own: the search body
     //  (AIHOST-7), the compare table (AIHOST-6), its database, its Trails switch, its portrait lock and the pin tap's lookups.
-    GtAiFlow.findRides = { R.findRides(ctx) }
-    GtAiFlow.openCompare = { R.openCompare() }
+    // AIPORT2-2026-12-02 / AIHOST7: THE SEARCH IS ONE COPY -- GtAiFlow.runSearch, the iPad's since 11-24 (its own coroutine: it outlives this composable)
+    GtAiFlow.findRides = { kotlinx.coroutines.MainScope().launch { GtAiFlow.runSearch() } }
+    GtAiFlow.trace = { a, b -> RouteDraftStore.traceCompare(a, b) }
+    // AIPORT2-2026-12-02 / AIHOST6: THE COMPARE TABLE IS ONE COPY (GtAiCompare.kt). This host supplies its layers and its database calls.
+    GtAiFlow.openCompare = { GtAiCompare.openCompare() }
+    GtAiCompare.hideAll = { R.hideAll() }
+    GtAiCompare.restoreAll = { R.restoreAll() }
+    GtAiCompare.surfaceOf = { names -> SpatialDbManager.getSpatialDb()?.let { s -> com.geeksville.mesh.convoy.GtRouteBatch.surfacesFor(
+        GtAppDb.wrap(s), SpatialDbManager.getExtensionDb()?.let { GtAppDb.wrap(it) }, names) } ?: emptyMap() }
+    GtAiCompare.geomByIds = { ids, type -> SpatialDbManager.init(ctx); SpatialDbManager.queryGeomByIds(ids, type) }
+    GtAiCompare.nextRouteNumber = { b -> SpatialDbManager.nextRouteNumber(b) }
+    GtAiCompare.routeIdByHash = { h -> SpatialDbManager.findRouteIdByHash(h) }
+    GtAiCompare.routeNameById = { id -> SpatialDbManager.routeNameById(id) }
+    GtAiCompare.addAlias = { t, id, n, h -> SpatialDbManager.addAlias(t, id, n, h, null) }
+    GtAiCompare.saveOnMain = false
     GtAiFlow.dbConn = { SpatialDbManager.init(ctx); SpatialDbManager.getSpatialDb()?.let { GtAppDb.wrap(it) } }
     GtAiFlow.waypointNameAt = { la, lo -> SpatialDbManager.waypointNameAt(la, lo) }
     GtAiHost.selDb = { SpatialDbManager.init(ctx); SpatialDbManager.getSpatialDb()?.let { GtAppDb.wrap(it) } }
@@ -787,175 +621,8 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
 
     // AIHOST-2026-12-02: the notice is in GtAiLayer, shared (R.notice IS GtAiHost.notice).
 
-    // ── GTAI2-2026-10-23: the compare table -- the planner's BATCHFORK grid, copied. EXIT leaves everything: the set stays open. ──
-    if (R.batchOpen.value && R.batchRows.value.isNotEmpty()) {
-        GtCompareTable(   /* GTAI4 */
-            batchName = R.batchName.value,
-            // COMPAREFIX-2026-11-24: the help control is the host's now (SEAMRULE-2026-11-19).
-            help = { GtHelpButton("route.compare") },
-            // COMPARETABLE-2026-11-24: the table is shared now and takes GtBatchRow.
-            rows = R.batchRows.value.map { r ->
-                com.geeksville.mesh.convoy.GtRouteBatch.GtBatchRow(
-                    r.name, r.colour, r.miles, r.hoursLow, r.hoursHigh, r.features, r.trails)
-            },
-            // COMPARETABLE-2026-11-24: the surface lookup, moved OUT of the composable
-            // verbatim -- the host owns database access. Was AiCompareTable.kt:128-168.
-            surfaceOf = { wanted ->
-                // OUTDUP-2026-11-24: one `out`, not two.
-                val out = HashMap<String, String>()
-                try {
-                val names = wanted
-                val sdb = SpatialDbManager.getSpatialDb()
-                val edb = SpatialDbManager.getExtensionDb()
-                if (names.isNotEmpty() && sdb != null && edb != null) {
-                // 1. names -> ids, from the spatial database
-                val idToName = HashMap<String, String>()
-                val marks = names.joinToString(",") { "?" }
-                sdb.rawQuery(
-                "SELECT trail_id, name FROM trails WHERE name IN ($marks)",
-                names.toTypedArray()
-                ).use { c ->
-                while (c.moveToNext()) {
-                val id = c.getString(0) ?: continue
-                idToName[id] = c.getString(1) ?: continue
-                }
-                }
-                // 2. ids -> surface, from the extension database
-                if (idToName.isNotEmpty()) {
-                val ids = idToName.keys.toList()
-                val m2 = ids.joinToString(",") { "?" }
-                edb.rawQuery(
-                "SELECT trail_id, surface_type FROM trail_properties " +
-                "WHERE trail_id IN ($m2) AND surface_type IS NOT NULL " +
-                "AND TRIM(surface_type) <> ''",
-                ids.toTypedArray()
-                ).use { c ->
-                while (c.moveToNext()) {
-                val n = idToName[c.getString(0)] ?: continue
-                if (!out.containsKey(n)) out[n] = c.getString(1)
-                }
-                }
-                }
-                }
-                } catch (e: Exception) {
-                gtLogger("BatchGrid").w { "surface lookup: ${e.message}" }
-                }
-                out
-            },
-            hidden = R.batchHidden.value,
-            saveTicks = R.batchSave.value,
-            onToggleShown = { n ->
-                val nowHidden = n !in R.batchHidden.value
-                R.batchHidden.value = if (nowHidden) R.batchHidden.value + n else R.batchHidden.value - n
-                val safe = n.replace("\\", "\\\\").replace("'", "\\'")
-                R.js("showBatchRoute('" + safe + "', " + (!nowHidden) + ", 5)")
-            },
-            onSaveTick = { n, on -> R.batchSave.value = if (on) R.batchSave.value + n else R.batchSave.value - n },
-            onSaveSelected = {
-                // TICKING NONE IS A LEGITIMATE ANSWER -- but it deletes everything, so it asks first.
-                if (R.batchSave.value.isEmpty()) R.batchDeleteConfirm.value = true
-                else { R.batchAreaName.value = ""; R.batchAreaPrompt.value = true }
-            },
-            onExit = { R.closeCompare() },
-            modifier = toolbarModifier
-        )
-    }
-    // the planner's runBatchSave, copied: kept routes become saved routes (BY ID, not by viewport), the rest are deleted.
-    val runBatchSave: (String) -> Unit = { area ->
-        R.batchSaving.value = true
-        val keep = R.batchRows.value.filter { it.name in R.batchSave.value }
-        val drop = R.batchRows.value.filter { it.name !in R.batchSave.value }
-        val dupes = java.util.ArrayList<String>()   // ROUTEDUPE-2026-10-28 (D12): routes already saved under another name
-        kotlinx.coroutines.MainScope().launch {
-            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                SpatialDbManager.init(ctx)
-                var ok = 0
-                // BATCHDELETE-2026-10-07 (Fred): the batch header goes FIRST -- after this its routes are ordinary drafts.
-                RouteDraftStore.clearBatch()
-                for (r in keep) {
-                    if (RouteDraftStore.loadIntoRouteManager(r.name) == null) {
-                        gtLogger("BatchGrid").e { "load failed: " + r.name }
-                        continue
-                    }
-                    val verts = RouteManager.routeVertices()
-                    val byId = HashMap<String, String>()
-                    byId.putAll(SpatialDbManager.queryGeomByIds(
-                        verts.filter { it.snapped && it.lineType == "trail" }.mapNotNull { it.lineId }, "trail"))
-                    byId.putAll(SpatialDbManager.queryGeomByIds(
-                        verts.filter { it.snapped && it.lineType == "track" }.mapNotNull { it.lineId }, "track"))
-                    val built = RouteManager.buildWktAndBbox { lineId -> byId[lineId]?.let { RouteManager.parseWktLine(it) } }
-                    if (built == null) {
-                        gtLogger("BatchGrid").e { "build failed: " + r.name }
-                        continue
-                    }
-                    val (wkt, bbox) = built
-                    // ROUTESEQ-2026-09-04: name plus a sequence number (count of EXISTING saved routes with that name).
-                    val base = area.trim()
-                    val nm = base + " " + SpatialDbManager.nextRouteNumber(base)   // ROUTENUM-2026-10-28 (D20)
-                    // ROUTEDUPE-2026-10-28 (D12): the same path is already saved -> the new name joins it as another name (as tracks do).
-                    // insertRoute is INSERT OR IGNORE on UNIQUE(geom_hash): it would drop this route silently and report success.
-                    val gh = SpatialDbManager.computeGeomHash(wkt)
-                    val existing = SpatialDbManager.findRouteIdByHash(gh)
-                    if (existing != null) {
-                        val first = SpatialDbManager.routeNameById(existing) ?: "a saved route"
-                        SpatialDbManager.addAlias("route", existing, nm, gh, null)
-                        gtLogger("BatchGrid").i { "ROUTEDUPE-2026-10-28: '" + nm + "' is the same route as '" + first + "' -- added as another name" }
-                        dupes.add("\"" + nm + "\" is the same route as \"" + first + "\"")
-                        RouteDraftStore.deleteDraft(r.name)
-                        continue
-                    }
-                    val id = SpatialDbManager.insertRoute(nm, wkt, bbox[0], bbox[1], bbox[2], bbox[3])
-                    // notes BEFORE the delete -- the narrative and the recipe both live in them
-                    RouteDraftStore.readNotes(r.name)?.let { nts -> SpatialDbManager.writeRouteNotes(id, nts) }
-                    RouteDraftStore.deleteDraft(r.name)
-                    ok++
-                }
-                for (r in drop) RouteDraftStore.deleteDraft(r.name)
-                ok
-            }
-            // NOT copied: the planner's deleteDraft(UNNAMED) here -- on ONE MAP the unnamed draft is a crash pick-up (Fred 14:34).
-            RouteManager.clearRoute()
-            R.draftTick.intValue++
-            R.batchSaving.value = false
-            R.closeCompare()
-            if (dupes.isNotEmpty()) {   // ROUTEDUPE-2026-10-28 (D12): said plainly, with OK -- not a toast that reads like success
-                R.notice.value = (if (saved > 0) "Saved " + saved + " new route(s).\n\n" else "") +
-                    "Already saved: " + dupes.joinToString("; ") + ". The new name was added to it as another name."
-            } else
-            android.widget.Toast.makeText(ctx, if (saved > 0) "Saved " + saved + " route(s)" else "Compare set cleared",
-                android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-    if (R.batchAreaPrompt.value) {
-        AlertDialog(
-            onDismissRequest = { R.batchAreaPrompt.value = false },
-            title = { GtDialogTitle("Name the area", "route.compare", { R.batchAreaPrompt.value = false }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(value = R.batchAreaName.value, onValueChange = { R.batchAreaName.value = it },
-                        singleLine = true, label = { Text("Area") })
-                    Text("Saved as \"" + R.batchAreaName.value.trim().ifBlank { "Area" } + " 1\", \"… 2\" for each route kept",
-                        fontSize = 12.sp, color = Gt.dim, modifier = Modifier.padding(top = 8.dp))
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = R.batchAreaName.value.isNotBlank() && !R.batchSaving.value, onClick = {
-                    R.batchAreaPrompt.value = false
-                    runBatchSave(R.batchAreaName.value)
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { R.batchAreaPrompt.value = false }) { Text("Cancel") } }
-        )
-    }
-    if (R.batchDeleteConfirm.value) {
-        AlertDialog(
-            onDismissRequest = { R.batchDeleteConfirm.value = false },
-            title = { GtDialogTitle("Delete all routes?", "route.compare", { R.batchDeleteConfirm.value = false }) },
-            text = { Text("No routes selected. All " + R.batchRows.value.size + " will be deleted. If you proceed you must start over.") },
-            confirmButton = { TextButton(onClick = { R.batchDeleteConfirm.value = false; runBatchSave("") }) { Text("Delete", color = Gt.bad) } },
-            dismissButton = { TextButton(onClick = { R.batchDeleteConfirm.value = false }) { Text("Cancel") } }
-        )
-    }
+    // AIPORT2-2026-12-02 / AIHOST6: the compare table, its save under an area name and its delete-all -- ONE COPY (GtAiCompare.kt)
+    GtAiCompareLayer(help = { id -> GtHelpButton(id) }, modifier = toolbarModifier)
 }
 
 // ── GTAI3-2026-10-23: the planner's guided-flow constants and trailhead helpers (ConvoyMapViewerScreen, private there), copied ──
