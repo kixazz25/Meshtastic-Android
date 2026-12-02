@@ -262,8 +262,7 @@ object GtPanelChromeIos : GtPanelChrome {
 
     /** The interface's own note: Android-only today, iOS draws nothing. */
     @Composable
-    override fun UtahPrivatePanel() {
-    }
+    override fun UtahPrivatePanel() = com.geeksville.mesh.grouptrack.GtUtahPrivatePanel()   // UTAHSHARE-2026-12-02: the shared panel
 
     /** J.Map, round 2. Said out loud at the top of the Map menu rather than left blank. */
     @Composable
@@ -776,7 +775,7 @@ internal fun installIosStateImportSeams() {
             platform = com.grouptrack.shared.platform.IosRideImportPlatform())
     }
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared.
-    c.landBusy = { false }   // ⚠ the public / private land JOB is Android-only today (UtahPrivatePanel draws nothing) -- a missing process, on the checklist
+    c.landBusy = { com.geeksville.mesh.grouptrack.GtUtahPrivate.busy.value }   // UTAHSHARE-2026-12-02: the shared land job, as Android
     c.lastFix = { com.grouptrack.shared.platform.GtIosLocation.here() }
     c.geocoder = { com.grouptrack.shared.platform.IosGeocoder }
     c.localAt = { ms ->   // NSCalendar in the device zone, as IosClock.localNow. 2001-01-01Z = 978307200 s after the epoch.
@@ -976,7 +975,6 @@ private fun IosDocView(key: String, onClose: () -> Unit) {
 fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // IOSTOASTSHOW-2026-12-02: a RIDER message -- to the log as before AND on the glass (Android's Toast). Instrument reports stay onMessage only.
     val say: (String, String) -> Unit = { ch, m -> onMessage(ch, m); GtIosToast.show(m) }
-    GtIosToastHost()
 
     // TrailFilterState is a PLATFORM INPUT. GtIosHkEnv:173 normally sets it during housekeeping;
     // this makes the screen self-sufficient if it is opened before that has run. Same root as the
@@ -1584,6 +1582,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     }
     val actions = mapOf<String, () -> Unit>(
         // GroupTrackScreen.kt:3125-3126
+        "map.utahprivate" to { com.geeksville.mesh.grouptrack.GtUtahPrivate.open.value = true },   // UTAHSHARE-2026-12-02: Android's launch (GroupTrackScreen)
         "view.3d" to { com.geeksville.mesh.grouptrack.GtMapActions.tilt() },   // MAPACTIONS-2026-12-02: the shared copy
         // GroupTrackScreen.kt:3128-3130 -- the compass tap: north up, and My dir off if it was on.
         "view.north" to { com.geeksville.mesh.grouptrack.GtMapActions.north() },   // MAPACTIONS-2026-12-02
@@ -2927,6 +2926,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
             }
         }
     }
+    GtIosToastHost()   // IOSTOASTZ-2026-12-02: drawn LAST, so a panel opened with the message cannot cover it (Fred 14:33, GRP Awareness)
 }
 
 /**
