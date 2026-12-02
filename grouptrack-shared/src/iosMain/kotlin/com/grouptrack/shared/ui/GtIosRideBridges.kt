@@ -68,7 +68,7 @@ fun iosRideCreateBridge(onMessage: (String, String) -> Unit): RideCreateBridge {
     return RideCreateBridge(
         files = fs,
         help = { id -> iosHelp(id) },
-        toast = { msg -> onMessage("rides.ride", msg) },
+        toast = { msg -> onMessage("rides.ride", msg); GtIosToast.show(msg) },   // IOSTOASTSHOW-2026-12-02
         // GtSettings.getZipCode() is commonMain (:64) and returns "" when unset, so this is the
         // same empty field the iPad shows today unless the rider has actually stored a zip.
         // ZIPSESSION-2026-11-26: the accessors are on GtSession, not on the GtSettings interface

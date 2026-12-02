@@ -974,6 +974,9 @@ private fun IosDocView(key: String, onClose: () -> Unit) {
 
 @Composable
 fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
+    // IOSTOASTSHOW-2026-12-02: a RIDER message -- to the log as before AND on the glass (Android's Toast). Instrument reports stay onMessage only.
+    val say: (String, String) -> Unit = { ch, m -> onMessage(ch, m); GtIosToast.show(m) }
+    GtIosToastHost()
 
     // TrailFilterState is a PLATFORM INPUT. GtIosHkEnv:173 normally sets it during housekeeping;
     // this makes the screen self-sufficient if it is opened before that has run. Same root as the
@@ -985,7 +988,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             }
         }
         installIosStateImportSeams()   // IOSCTRLSEAMS-2026-11-30: before anything can start an import (Android: MainActivity.onCreate)
-        com.geeksville.mesh.grouptrack.GtRouteLaunch.toast = { m -> onMessage("toast", m) }   // IOSTOAST-2026-12-01: every shared toast, from the start
+        com.geeksville.mesh.grouptrack.GtRouteLaunch.toast = { m -> say("toast", m) }   // IOSTOAST-2026-12-01: every shared toast, from the start
         // IOSTRAILLOAD-2026-11-21: Android is `remember { TrailFilterState.load(); true }`
         // (GroupTrackScreen.kt:262), before the WebView is built. The iPad set the pathProvider --
         // where the file IS -- and never READ it, so `style` stayed empty and styleJson() handed the
@@ -1463,10 +1466,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 }
                 val b = bounds.value
                 if (table.isEmpty()) Unit
-                else if (b == null) onMessage("editDisplay", "Map not ready")
+                else if (b == null) say("editDisplay", "Map not ready")
                 else {
                     val list = IosSearchDb.listInView(table, b[0], b[1], b[2], b[3])
-                    if (list.isEmpty()) onMessage("editDisplay", "No " + typeName + " in current view")
+                    if (list.isEmpty()) say("editDisplay", "No " + typeName + " in current view")
                     else {
                         artifactList.value = list
                         // Android restores the ticks from the CURRENT state: SELECTED keeps its
@@ -1594,7 +1597,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // not a guard, and it carries Android's own words.
             // MAPACTIONS-2026-12-02: the shared branches; the iPad's offline switch and status strip
             com.geeksville.mesh.grouptrack.GtMapActions.internetSwitch(offline.value, online.value,
-                { v -> offline.value = v; js(viewportJs); onMessage("offline", v.toString()) }) { m -> onMessage("offline", m) }
+                { v -> offline.value = v; js(viewportJs); onMessage("offline", v.toString()) }) { m -> say("offline", m) }
         },
         // IOSLOC-2026-11-19: GroupTrackScreen.kt:3134-3142. MAP_CART_ZOOM is SHARED, so this is
         // Android's own zoom. No position yet -> say so; Android shows a "No position yet" toast
@@ -1696,7 +1699,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 // the share sheet cannot take a recipient, so the address leads the body
                 override fun emailTo(to: String, paths: List<String>, subject: String, body: String) =
                     com.grouptrack.shared.platform.IosArtifactSink().emailAll(paths, subject, "To: " + to + "\n\n" + body)
-            }) { m -> onMessage("toast", m) }
+            }) { m -> say("toast", m) }
         },
         // IOSCOMMWIRE-2026-11-20: RADIO SETUP (LaunchModules slot 5, groupOnly) had NO actions entry, so
         // both rows drew as "not attached yet" even once the button could appear. Attached now.
@@ -1738,7 +1741,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         },
         "mode.switch" to {   // MODESWITCH-2026-12-01: the shared rule, Android's line
             com.geeksville.mesh.grouptrack.GtModeSwitch.toggle(recState.value, rideSettings, apply = applyMode,
-                say = { m -> onMessage("toast", m) })
+                say = { m -> say("toast", m) })
         },
         // IOSPROFILE-2026-11-19: Android is "menu.account" to { onNavigateToProfile() }
         // (GroupTrackScreen.kt:3063). Same row, same id, an overlay instead of a navigation.
@@ -1784,7 +1787,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // applyRequest only gates GROUP (GtHudView.kt:52), so MY_CART is set directly.
         "centre.me" to {
             val h = GtIosLocation.here()
-            com.geeksville.mesh.grouptrack.GtMapActions.centreMe(h?.let { Pair(it[0], it[1]) }) { m -> onMessage("centre", m) }   // MAPACTIONS-2026-12-02
+            com.geeksville.mesh.grouptrack.GtMapActions.centreMe(h?.let { Pair(it[0], it[1]) }) { m -> say("centre", m) }   // MAPACTIONS-2026-12-02
             if (recState.value == RecordingState.RECORDING) {
                 hudView.value = com.geeksville.mesh.grouptrack.GtHudView.MY_CART
             }
@@ -1992,7 +1995,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                         recState.value = RecordingState.CHECK_IN
                         recMenu.value = false
                         if (gtRecPoints.isEmpty()) {
-                            onMessage("record", "ended with no points written")
+                            say("record", "ended with no points written")
                         } else {
                             // ENDOFRIDE-2026-11-22: ⛔ NOTHING IS WRITTEN HERE ANY MORE. The iPad used to write
                             // convoy_track_<ms>.gpx with the trk name "Convoy Track" and never add it to the
@@ -2007,7 +2010,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                             endCount.intValue = gtRecPoints.size
                             pendingTrackName.value = ""   // the form fills it from the ride, when there is one
                             gtRecPoints.clear()
-                            onMessage("record", "ended -- " + endCount.intValue + " points; name it to save")
+                            say("record", "ended -- " + endCount.intValue + " points; name it to save")
                         }
                     },
                 )
@@ -2039,7 +2042,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 intervalSecs = 0,
                 channelUtil = 0f,
                 group = group.value,
-                onOpen = { onMessage("gps", "the GPS interval panel is not built on the iPad yet") },
+                onOpen = { say("gps", "the GPS interval panel is not built on the iPad yet") },
                 onToggleText = { hudOnDark.value = !hudOnDark.value },
             )
         }
@@ -2145,7 +2148,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             gtLogger("GtIosDetail").e {
                                 "IOSDETAIL-2026-11-19 " + what + " is NOT BUILT on the iPad -- " + why
                             }
-                            onMessage("detail", what + " is not built on the iPad yet")
+                            say("detail", what + " is not built on the iPad yet")
                         }
                         ArtifactDetailPanel(
                             artifactType = detailType.value,
@@ -2180,14 +2183,14 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 val ty = detailType.value
                                 val w = IosWriteDb.writer()
                                 if (w == null) {
-                                    onMessage("detail", "the database will not open for writing \u2014 nothing was deleted")
+                                    say("detail", "the database will not open for writing \u2014 nothing was deleted")
                                 } else {
                                     // WPTTAP-2026-09-30: a route's trailhead cannot be deleted while the
                                     // route exists. Android refuses with the route's name; same guard, same words.
                                     val blockedBy = if (ty == "Waypoints") IosWriteDb.reader()?.routeUsingTrailhead(aid) else null
                                     if (blockedBy != null) {
                                         gtLogger("GtIosDetail").d { "DELETE REFUSED " + aid + " -- trailhead of " + blockedBy }
-                                        onMessage("detail", "This is the trailhead of route \"" + blockedBy +
+                                        say("detail", "This is the trailhead of route \"" + blockedBy +
                                             "\". Remove the route first.")
                                     } else {
                                         when (ty) {
@@ -2204,35 +2207,35 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                         gtLogger("GtIosDetail").d { "DELETE " + ty + " " + aid }
                                         detailType.value = ""; detailId.value = ""
                                         js("try{if(window.triggerViewportUpdate)triggerViewportUpdate()}catch(e){}")
-                                        onMessage("detail", "deleted")
+                                        say("detail", "deleted")
                                     }
                                 }
                             },
                             onDeleteAlias = { aliasId ->
                                 val w = IosWriteDb.writer()
-                                if (w == null) onMessage("detail", "the database will not open for writing")
-                                else { w.deleteAlias(aliasId); onMessage("detail", "alias removed") }
+                                if (w == null) say("detail", "the database will not open for writing")
+                                else { w.deleteAlias(aliasId); say("detail", "alias removed") }
                             },
                             // ---- REAL: the shared share/export SERVICE (ARTIFACTSVC-2026-11-19) ----
                             // Fred 15:42: "share and export should be created as a service we can reuse."
                             // Both call ONE object; share is export plus the hand-off, so they cannot drift.
                             onShare = { aid ->
                                 val svc = IosWriteDb.artifacts
-                                if (svc == null) onMessage("detail", "the database will not open \u2014 nothing was shared")
+                                if (svc == null) say("detail", "the database will not open \u2014 nothing was shared")
                                 else when (val r = svc.share(detailType.value, aid)) {
-                                    is GtArtifactResult.Mailed -> onMessage("detail", "Saved to GroupTrack Map Features \u2014 pick your mail app")
-                                    is GtArtifactResult.NoMailApp -> onMessage("detail", "The file is in GroupTrack Map Features \u2014 nothing took the send.")
-                                    is GtArtifactResult.Failed -> onMessage("detail", "Share failed: " + r.why)
-                                    else -> onMessage("detail", "Shared")
+                                    is GtArtifactResult.Mailed -> say("detail", "Saved to GroupTrack Map Features \u2014 pick your mail app")
+                                    is GtArtifactResult.NoMailApp -> say("detail", "The file is in GroupTrack Map Features \u2014 nothing took the send.")
+                                    is GtArtifactResult.Failed -> say("detail", "Share failed: " + r.why)
+                                    else -> say("detail", "Shared")
                                 }
                             },
                             onExport = { aid ->
                                 val svc = IosWriteDb.artifacts
-                                if (svc == null) onMessage("detail", "the database will not open \u2014 nothing was exported")
+                                if (svc == null) say("detail", "the database will not open \u2014 nothing was exported")
                                 else when (val r = svc.export(detailType.value, aid)) {
-                                    is GtArtifactResult.Ok -> onMessage("detail", "Exported to GroupTrack Map Features")
-                                    is GtArtifactResult.Failed -> onMessage("detail", "Export failed: " + r.why)
-                                    else -> onMessage("detail", "Exported")
+                                    is GtArtifactResult.Ok -> say("detail", "Exported to GroupTrack Map Features")
+                                    is GtArtifactResult.Failed -> say("detail", "Export failed: " + r.why)
+                                    else -> say("detail", "Exported")
                                 }
                             },
                             onDownloadMaps = { _ -> notBuilt("Save maps",
@@ -2304,7 +2307,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         // load() then finds nothing stored and falls back to the default.
                         onGroup = { v ->
                             applyMode(v)   // MODESWITCH-2026-12-01: store AND the radio link (this switch never switched the link)
-                            onMessage("toast", com.geeksville.mesh.grouptrack.GtModeSwitch.said(v, rideSettings))
+                            say("toast", com.geeksville.mesh.grouptrack.GtModeSwitch.said(v, rideSettings))
                         },
                         // FUNCTIONAL as a setting; Android also writes it through GtIssue.setSendsEmail,
                         // which needs a Context. Where ISSUE reports actually go on the iPad is D work.
@@ -2433,7 +2436,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // and the database happen off the main thread; the strip confirms. Android
                             // closes its dialog first too but then blocks on finalizeTrack.
                             endGeom.value = null
-                            onMessage("record", "saving \u201c" + gtNm + "\u201d\u2026")
+                            say("record", "saving \u201c" + gtNm + "\u201d\u2026")
                             endScope.launch {
                                 // ⚠ Dispatchers.Default, not IO: IO is internal on native (:749).
                                 val gtSaid = withContext(Dispatchers.Default) {
@@ -2470,7 +2473,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                     }
                                 }
                                 endingCheckIn.value = null
-                                onMessage("record", gtSaid)
+                                say("record", gtSaid)
                             }
                         },
                         onDelete = {
@@ -2478,7 +2481,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // held geometry IS the delete. Nothing to undo and nothing left behind.
                             endGeom.value = null
                             endingCheckIn.value = null
-                            onMessage("record", "track discarded -- nothing was written")
+                            say("record", "track discarded -- nothing was written")
                         },
                     )
                 }
@@ -2503,7 +2506,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // ENDOFRIDE-2026-11-22: Android keeps this as viewModel.endingCheckIn --
                             // the END form reads the ride name, isPublic and the survey from it.
                             endingCheckIn.value = ci
-                            onMessage("record", "checked in as " + ci.callsign + " (" + ci.role + ")")
+                            say("record", "checked in as " + ci.callsign + " (" + ci.role + ")")
                         },
                         onCancel = { com.geeksville.mesh.grouptrack.GtCheckIn.showing.value = false },
                         onOpenGrpAwareness = {
@@ -2565,7 +2568,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     }
                     if (!formEnvReady) {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
-                            onMessage("rides.ride", "Create a ride needs the ride store, which did not open")
+                            say("rides.ride", "Create a ride needs the ride store, which did not open")
                             com.geeksville.mesh.grouptrack.RideFormLauncher.close()
                         }
                     } else
@@ -2739,13 +2742,13 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                                 }.getOrNull()
                                                 recipePickOpen.value = false
                                                 when {
-                                                    recipe.isNullOrBlank() -> onMessage(
+                                                    recipe.isNullOrBlank() -> say(
                                                         "route",
                                                         "\"" + r.name + "\" carries no recipe -- only AI-built routes do",
                                                     )
                                                     // AIPORT2-2026-12-02 / AIRECIPE: Android's build from a recipe (the whole recipe, to the SUMMARY)
                                                     !com.geeksville.mesh.grouptrack.GtAiRecipe
-                                                        .buildFromRecipeText(recipe, true) -> onMessage(
+                                                        .buildFromRecipeText(recipe, true) -> say(
                                                         "route",
                                                         "That file is not a GroupTrack route recipe.",
                                                     )
@@ -2787,7 +2790,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     }
                     if (!ridesEnvReady) {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
-                            onMessage("rides.mine", "My rides needs the ride store, which did not open")
+                            say("rides.mine", "My rides needs the ride store, which did not open")
                             com.geeksville.mesh.convoy.RidesLauncher.close()
                         }
                     } else
@@ -2813,7 +2816,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     }
                     if (!rideEnvReady) {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
-                            onMessage("group", "Radio setup needs the ride store, which did not open")
+                            say("group", "Radio setup needs the ride store, which did not open")
                             com.geeksville.mesh.convoy.RadioConfigLauncher.close()
                         }
                     } else
