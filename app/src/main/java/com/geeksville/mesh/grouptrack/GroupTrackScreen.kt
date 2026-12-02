@@ -786,11 +786,16 @@ fun GroupTrackScreen(
     if (showNameDialog) {
         // CHECKIN-2026-09-27: the END-OF-RIDE FORM (its own file) replaces the old "Save Track" dialog. It reads the check-in:
         // a ride's track is named after the ride; the survey and the share choice only on a public ride.
-        EndOfRideForm(
+        // ENDFORM-2026-12-02 (FILTEREND-2026-12-02): the SHARED form (the iPad's since 11-22, transcribed from this one). Its two
+        //  types are the shared GtRideStore's -- the same fields as ConvoyRideStore's, converted field for field.
+        com.geeksville.mesh.grouptrack.GtEndOfRideForm(
             name = pendingTrackName,
             onNameChange = { pendingTrackName = it },
-            checkIn = viewModel.endingCheckIn,
-            onSave = { survey ->
+            checkIn = viewModel.endingCheckIn?.let { c ->
+                com.grouptrack.shared.ride.GtRideStore.CheckIn(c.rideId, c.rideName, c.isPublic, c.callsign, c.role) },
+            onSave = { gs ->
+                val survey = gs?.let { s -> com.geeksville.mesh.convoy.ConvoyRideStore.RideSurveyInput(
+                    s.rideId, s.rating, s.difficulty, s.recommend, s.notes, s.shareTrack) }
                 showNameDialog = false
                 viewModel.pendingSurvey = survey
                 viewModel.finalizeTrack(pendingTrackName.trim(), context)
@@ -2994,7 +2999,7 @@ fun GroupTrackScreen(
                 // CORRCREDITS-2026-11-13: LIVE. The source-change function is gone from this screen already (its picker
                 // is unreachable -- selectedSlot is never set), so what this row opens is the map's CREDITS page, which
                 // OpenMapTiles' licence requires be visible and which manual#map.sources tells the reader to open.
-                "map.sources" to { onNavigateToMapSources() },   // GTMAP: the Map Sources screen, as is
+                "map.sources" to { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: the shared credits panel
                 // VIEWHOUSE-2026-10-30: the two buttons where "Map: SAT" was -- PLACEHOLDERS, the page does the work when it is built
                 "view.3d" to { GtMapView.tilt.value = !GtMapView.tilt.value
                     webViewRef.value?.evaluateJavascript("try{if(window.gtSet3D)gtSet3D(${GtMapView.tilt.value})}catch(e){}", null) },

@@ -1465,6 +1465,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         onMessage(name, args)
     }
 
+    // FILTERPANEL-2026-12-02 (FILTEREND-2026-12-02): FILTER > Trails > SELECT -- the shared TrailFilterPanel, as Android
+    val trailFilterOpen = remember { mutableStateOf(false) }
     val filter = GtFilterBridge(
         state = { t -> slot(t).intValue },
         setState = { t, v -> slot(t).intValue = v; js(viewportJs); onMessage("setDisplay", t + "=" + v) },
@@ -1473,7 +1475,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             if (typeName == "Trails") {
                 // TRAILSELECT-2026-09-02 (Fred 09-02, "all the selects in one place"): SELECT on
                 // Trails opens the CATEGORY filter, not a list of trails. There are 229,363 of them.
-                onMessage("editDisplay", "Trails")
+                trailFilterOpen.value = true   // FILTERPANEL-2026-12-02: Android's showTrailFilter = true
             } else {
                 val table = when (typeName) {
                     "Tracks" -> "tracks"; "Waypoints" -> "waypoints"; "Routes" -> "routes"; else -> ""
@@ -1679,6 +1681,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "map.trailsrc" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "trailsrc" },
         "map.flyover" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "radius" },   // ARERADIUS2-2026-12-01: Android's line (GroupTrackScreen.kt:3095)
         "map.backup" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "backup" },   // BACKUPDR-2026-12-01: Android's line
+        "map.sources" to { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: Android's row, the shared panel
         "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT2-2026-12-01: Android's line
         "map.ridertrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rider" },
         "map.synctracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "sync" },
@@ -2370,7 +2373,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onCheckTrail = { tcResult.value = null; tcInput.value = ""; tcOpen.value = true },
                         // SRCCREDITS-2026-11-20: BUILT. The settings panel stays open underneath, so
                         // CLOSE puts the rider back on the row they tapped.
-                        onMapCredits = { creditsOpen.value = true },
+                        onMapCredits = { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: the shared panel
                         // FUNCTIONAL: straight into the profile panel that menu.account opens.
                         onProfile = { settingsOpen.value = false; com.geeksville.mesh.convoy.ProfileLauncher.open() },
                         onClose = { settingsOpen.value = false },
@@ -2716,15 +2719,14 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         TextButton(enabled = !tcBusy.value, onClick = { tcOpen.value = false; tcResult.value = null }) { Text("CLOSE") }
                     },
                 )
-                if (creditsOpen.value) AlertDialog(
-                    onDismissRequest = { creditsOpen.value = false },
-                    title = { Text("Map source credits") },
-                    text = { Text("The map\n\nGroupTrack OG has one map: a vector map drawn on your tablet, with the shape of the ground underneath for 3D. Downloads store it to zoom 14; it is drawn sharp to zoom 20. Online, areas you have not downloaded come from the internet.\n\nSources and credits\n\nMap: OpenFreeMap — © OpenMapTiles, data © OpenStreetMap contributors (open data)\nElevation: USGS 3DEP, SRTM, GMTED2010 (AWS Terrain Tiles)\n\nThe credits also show at the bottom of the map (tap the i).") },
-                    confirmButton = { TextButton(onClick = { creditsOpen.value = false }) { Text("CLOSE") } },
-                    containerColor = Gt.panel,
-                    titleContentColor = Gt.text,
-                    textContentColor = Gt.text,
-                )
+                // MAPCREDITS-2026-12-02: the iPad's own credits dialog is gone -- GtMapCreditsPanel (shared shell) replaces it
+                // FILTERPANEL-2026-12-02: the trail category filter -- Android's Popup and callbacks (GroupTrackScreen showTrailFilter)
+                if (trailFilterOpen.value) androidx.compose.ui.window.Popup(onDismissRequest = { trailFilterOpen.value = false }) {
+                    com.geeksville.mesh.convoy.TrailFilterPanel(
+                        onDismiss = { trailFilterOpen.value = false },
+                        onFilterChanged = { js(viewportJs) },
+                    )
+                }
                 if (grpAskActivate.value) AlertDialog(
                     onDismissRequest = { grpAskActivate.value = false },
                     title = { Text("Group awareness is off") },

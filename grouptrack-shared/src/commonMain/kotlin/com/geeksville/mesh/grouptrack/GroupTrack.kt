@@ -260,6 +260,8 @@ fun GroupTrackLaunchLayer(
 
         chrome.DownloadSettingsPanel()   // DLDEFAULTS-2026-10-24: drawn by the host (BODIES-2026-11-19)
         chrome.UtahPrivatePanel()   // UTAHPRIV-2026-10-24: drawn by the host (SCAFFOLD-2026-11-19)
+        // MAPCREDITS-2026-12-02: Map > Map source credits -- one shared panel, both platforms
+        if (GtMapCredits.open.value) GtMapCreditsPanel { GtMapCredits.open.value = false }
         // RIDESEARCH-2026-10-24: step 2 of Create a ride -- Search has closed and the map shows the area; the form lists its routes.
         if (GtRideStart.pending.value && open != "search") {
             val rs = GtScheme.current.value

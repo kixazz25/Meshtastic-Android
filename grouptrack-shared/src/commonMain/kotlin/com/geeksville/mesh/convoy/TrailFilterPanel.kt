@@ -1,5 +1,9 @@
 package com.geeksville.mesh.convoy
 
+// FILTERPANEL-2026-12-02 (A5): MOVED from app/ unchanged -- shared by both platforms. The one change: the SHARED
+// TrailFilterState (Android's com.geeksville.mesh.convoy.TrailFilterState wraps this same object).
+import com.grouptrack.shared.filter.TrailFilterState
+
 import com.geeksville.mesh.grouptrack.Gt   // STD1-2026-10-24
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
