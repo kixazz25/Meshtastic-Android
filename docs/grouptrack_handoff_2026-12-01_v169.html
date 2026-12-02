@@ -296,12 +296,101 @@ the day's work and it is where the day ends.<br/>
 <ol>
 <li><b>FINISH THE MAP FUNCTIONS</b> &mdash; every remaining Map menu row through the unify method (UNIFY-2026-11-30): shared screens, shared code, the shared launcher (LAUNCH-2026-12-01). Now: the state row (C28-26429 runs 2&ndash;3), then the area row.</li>
 <li><b>REVIEW EVERY FUNCTION NOT USING SHARED SCREENS</b> &mdash; make the screens and the code shared. Starts from C28-26409&ndash;26424 (the 14 screens that take HELP + ISSUE from the platform, and the two duplicate pairs: check-in, settings) and C28-26428 (rows launched by per-platform code).</li>
-<li><b>REVIEW THE INSTALLATION AND HOUSEKEEPING PROCESSES.</b></li>
+<li><b>REVIEW THE INSTALLATION AND HOUSEKEEPING PROCESSES.</b> <i>Fred 12-01 21:10: not a big task &mdash; the iPad start-up is already iOS-capable from the harness work. Witness, <code>gt_logs/ios_console_1201_v2.log</code>: STARTASSERT PASS on all six schema files (shared + frozen), DBPROBE spatial <code>user_version</code> 1 expected 1, spatial tables 10, trails table exists, data tables 31 &mdash; the same <code>GtSchema</code> Android runs. What remains is the review, not a port.</i></li>
+<li><b>BUILD THE 2.8b MANUAL CAPTURE STRUCTURE &mdash; THE LAST TASK BEFORE THE iPad UNIT TEST</b> (Fred 12-01 21:00&ndash;21:07, MANCAP-2026-12-01, C28-26438). Every screen image in the manual is replaced (satellite &rarr; vector changed nearly every screen); the unit test walks install &rarr; every launched function &rarr; DR and Fred captures as he certifies. Detail in the card below.</li>
 <li><b>REVIEW AND UNIT-TEST EVERY CONVERTED PROCESS</b> &mdash; shared screens, shared code, and THE SAME RESULTS ON ALL THREE DEVICES (Droid 1, Droid 2, the iPad). Every item decertified along the way (C28-26425 and the HELPSHARED set) is re-certified here.</li>
 <li><b>SET UP TESTFLIGHT</b> for a real iPad install.</li>
 <li><b>RADIO ACCEPTANCE TESTING</b> &mdash; certify every function called from the GroupTrack COMM module by its APIs first;</li>
 <li>then <b>THE TWO MESHTASTIC-IMPORTED ITEMS: NODES AND SETTINGS.</b></li>
 </ol></div>
+
+<h2 id="eod1201">&#11088;&#11088;&#11088;&#11088;&#11088; EOD 2026-12-01 &mdash; WHERE WE ARE, THE STANDARD, AND THE NEXT TWO DAYS (EOD1201-2026-12-01)</h2>
+<div class="card">
+<p><b>State at 21:15.</b> Commits <code>76c3aa9f7</code> (19:43) and <code>d1339e625</code> (20:49) are LOCAL, NOT PUSHED. Android build (<code>gt_build_v2.sh</code>) was running at 21:15; deploy to Droid 1 (<code>deploy_v3.sh &lt;build&gt; 8624SBCEDF00001789</code>) not yet done &mdash; first command tomorrow if it did not happen tonight. Completed items with evidence: <code>GroupTrack_2.8_completed_activity_2026-12-01_v2.html</code> (from git).</p>
+
+<h3>THE STANDARD FOR EVERY ROW (Fred 20:06&ndash;20:07)</h3>
+<ol><li>shared screen</li><li>shared code (process)</li><li>shared launch point</li><li>iPad action</li><li>tested on both platforms</li><li>common chrome &mdash; HELP / ISSUE / X, scheme colours, messages that stay up with DONE (<i>Claude&rsquo;s reading of Fred&rsquo;s &ldquo;6 standards&rdquo;; NOT YET CONFIRMED by Fred</i>)</li></ol>
+<p>Fred 20:06: &ldquo;should be a shared function now. that just means the whole function. has to be reviewed and screens, processes and launch points must be from common code.&rdquo; Fred 20:07: &ldquo;when we execute our user acceptance the first task will be to insure code follows the five rules.&rdquo; <b>The first task of user acceptance is this check, row by row.</b></p>
+
+<h3>STANDARD 5 IS OPEN FOR EVERY ROW MOVED TODAY &mdash; THE ANDROID TEST LIST (after the deploy)</h3>
+<ol>
+<li>Map: Delete imported trails by source; Remove tracks and trails by area (results stay up; confirm defaults to NO).</li>
+<li>Map: Area Search Radius &mdash; set, close, reopen.</li>
+<li>Map: Trail and waypoint counts by state.</li>
+<li>Map: Export map features &mdash; name assigned, REPLACE / KEEP BOTH / CANCEL, SHARE + DONE.</li>
+<li>Map: Save data for disaster recovery &mdash; files land in <code>Download/GroupTrack/2026-12-0x/</code>; save twice the same day and confirm it replaces.</li>
+<li>Map: download/remove area, along tracks, recipes, rider trails, resync, saved features.</li>
+<li>Menu: Help (chooser now shared &mdash; Android&rsquo;s own retired); Account (profile in a dialog, &ldquo;Profile saved.&rdquo; + DONE).</li>
+<li>Rides: My rides (SHARE/EDIT/DELETE, delete defaults to NO); Create a ride (opens on the map&rsquo;s area); Import a ride (notice with red .convoy line; a .gpx is refused by name).</li>
+<li>Route: Clear leftover routes (NO, KEEP default).</li>
+<li>Mode switch to group and back (thresholds message).</li>
+<li>Email ride stats &mdash; the JSON byte-identical to the previous build&rsquo;s for the same ride.</li>
+<li>Import from Downloads &mdash; the notice before the picker.</li>
+</ol>
+
+<h3>THE navxref AUDIT 20:4x &mdash; ROWS NOT YET MEETING THE STANDARD (the build list)</h3>
+<ul>
+<li><b>route.ai / route.manual</b> &mdash; Fred&rsquo;s design approach, below.</li>
+<li><b>menu.settings</b> &mdash; different screens per platform.</li>
+<li><b>grp.open</b> &mdash; iPad partial screen; COMM API.</li>
+<li><b>view.heading / view.north / centre.me / internet.switch</b> &mdash; logic written twice.</li>
+<li><b>map.sources, map.utahprivate, map.repair, map.restartconv</b> &mdash; no iPad action.</li>
+<li><b>rides.carts</b> &mdash; needs group tracking.</li>
+<li><b>route.recipefile</b> &mdash; different functions per platform; Fred to verify the behaviour.</li>
+<li>Android-only state panels to confirm: TrailFilterPanel, EndOfRideForm, CartPickerPanel, ContactLostBanner, migration steps, dev menu.</li>
+</ul>
+
+<h3>ROUTE DESIGN APPROACH &mdash; Fred 20:51&ndash;21:13 (ROUTEDESIGN-2026-12-01)</h3>
+<p>Fred 20:51: &ldquo;the function supports all clicks being handled correctly. our change should be to share screens and port code and taps are handled and all clicks are being processed correctly by managing states which will be correct from the common code model.&rdquo; 20:53: taps already go through KMP to the same handlers as Android. 20:55: &ldquo;only one map screen some of that is probably legacy.&rdquo; <b>Why</b> (21:13): this simplification now ends endless hours of chasing platform code differences neither of us is expecting.</p>
+<p><b>Measured 20:5x:</b></p>
+<ul>
+<li>Map page gate <code>vec_spatial.js:266</code> passes on both (the <code>window.Android</code> shim). Manual taps reach shared <code>GtRouteLaunch.onTap</code> on both.</li>
+<li><b>AI pin taps differ:</b> Android <code>onProximityTap</code> &rarr; app <code>GtRoute.onPinTap(context)</code> (<code>RouteModule.kt:400</code>, the app&rsquo;s own <code>aiStep</code> state); iPad &rarr; shared <code>GtAiFlow.onPinTap</code>. One state machine must go.</li>
+<li><b>One WebView, bridge written twice</b>: <code>GroupTrackScreen.kt:838</code> (reused <code>persistentWebView</code>) and <code>:1200</code> (new page). Make one bridge object both branches attach.</li>
+<li><b>Legacy:</b> the <code>onMapTap</code> fall-through when route mode is off (<code>:842&ndash;868</code>, never sent by the page); the Leaflet <code>convoy_map.html</code> branch &mdash; remove if vector is the only engine.</li>
+<li><code>route.manual</code> overrides <code>GtRouteLaunch.toast</code> to the &ldquo;route&rdquo; channel, which the iPad never shows (it shows only &ldquo;toast&rdquo;; &ldquo;profile&rdquo; is unseen too).</li>
+<li>The iPad&rsquo;s bundled <code>iosapp/iosapp/Resources/vecmap/vec_spatial.js</code> lacks FITBEARING-2026-11-20 &mdash; it drifted from <code>app/src/main/assets/vecmap</code>. The iOS build&rsquo;s asset step must copy <code>vecmap</code> and refuse on drift.</li>
+</ul>
+
+<h3>TODAY&rsquo;S OTHER FINDINGS (on the checklist)</h3>
+<ul>
+<li>AI route Panguitch: rides byte-identical except the 24th array slot (Blind Spring Mountain vs Muley Point, isolated features) and hash-order component labels; 4 trails of 8,169 differ in the box. Droid 1 heap 249 MB during the distance fill.</li>
+<li>Area run AZ/NV certified on Android. <b>Step 8 new-only VERIFIED 21:22</b> on build 2026-12-01_2114 (d1339e625): NH re-import logged <code>step 8: every trail already has its land -- only the restricted pass runs</code>.</li>
+<li>At the 21:18 start-up the sweep classified the AZ/NV manifest (15:53 run, 53,405 added, 0 errors) <b>KILLED</b> &rarr; <code>history/area-2-states-2026-12-01T15-53-23.json</code>: at least one source never got <code>status: completed</code>. Banner shown once; it does not recur (manifest moved, killed area in memory only). Checklist C28-26448.</li>
+<li><code>GtJava.jf</code> certified (7.8 M floats, 0 diff; JSON re-read 0 changes on 1.5 M). Java 11 FloatingDecimal differs &mdash; expected, not a defect.</li>
+</ul>
+
+<h3>DEFERRED &mdash; by Fred&rsquo;s decision</h3>
+<ul><li><b>Ride import device test</b> (Fred 20:49): tested at TestFlight install, during iPad certification of mesh and file picker / email-received functions.</li></ul>
+
+<h3>THE NEXT DAYS (Fred 21:09&ndash;21:10)</h3>
+<ol>
+<li>Deploy Droid 1; walk the Android test list above.</li>
+<li>One build day: the route rows (approach above), then the rest of the audit list.</li>
+<li>Installation and housekeeping review &mdash; small: the iPad start-up is already iOS-capable from the harness work.</li>
+<li>Build the manual capture structure (MANCAP below) &mdash; last task before the unit test.</li>
+<li>Two to three days of iPad unit testing, capturing every screen as it is certified.</li>
+<li>TestFlight; the first iPad version.</li>
+</ol>
+<p><b>Fred 21:15 &mdash; RADIO ORDER AND THE TESTFLIGHT GATE:</b> in iPad certification, <b>mesh radio connecting and reporting</b> comes FIRST and takes precedence over the <b>radio settings screens and the node screen</b>, which are the LAST items to resolve. Those screens are <b>tooling for investigation</b>: a TestFlight version can be released with that tooling incomplete (Fred 21:15&ndash;21:16, &ldquo;release a test flight version with the tooling for investigation incomplete&rdquo;). (This orders steps 6&ndash;7 of SEQ-2026-12-01: COMM-module APIs, connect and report before the Meshtastic-imported nodes and settings.)</p>
+<p><b>Open decisions:</b> the sixth standard (confirm); <code>route.recipefile</code> behaviour; whether to keep a &ldquo;rebuild from saved route&rdquo; row.</p>
+</div>
+
+<h2 id="mancap1201">&#11088;&#11088;&#11088;&#11088; THE MANUAL CAPTURE STRUCTURE &mdash; LAST TASK BEFORE THE iPad UNIT TEST (MANCAP-2026-12-01, C28-26438)</h2>
+<div class="card">
+<p><b>Fred 12-01 21:00:</b> &ldquo;plan on replacing all screen images in the manual. so many changes between old sat images and new vector graphics.. we have to walk every process from install to all launched function to certify.&rdquo; <b>21:07:</b> the last task before unit testing of the iPad is the creation of the manual structure to insert new screen images.</p>
+<ol>
+<li><b>ALL images are replaced</b> &mdash; not only new or changed panels (this reverses the 11-04 &ldquo;only new or changed&rdquo; filter for 2.8b only).</li>
+<li><b>Every image in the manual is STUBBED</b> by the stub pass (<code>gt_manual28stub</code>, today seven dated copies in <code>GroupTrack/commands</code>; give it one permanent name). Each stub is also a <b>review point for the text attached to it</b> (Fred 21:02): when the screen is captured, the text beside it is checked against the screen and corrected there.</li>
+<li><b>The capture tree is built from the manual</b> by the existing process <code>capture_build_2026-11-04_v3.py</code> (<code>GroupTrack/inbox/_scripts_2026-11-20/</code>): it decomposes the manual by launch point and call level, the same format as the user manual (Fred 21:03). Changes for 2.8b: read the current manual, write to <code>GroupTrack/releases/2.8</code> (empty today), drop the &ldquo;TO FILL (2.7e)&rdquo; filter so every image slot gets its folder. It refuses an existing output folder and only creates.</li>
+<li><b>Folder names (Fred 21:05):</b> each ROW folder is the set name for that row (as 2.7c: <code>J - Map - downloads imports recovery</code>, <code>L - Rides</code>); each decomposed level below it is the SCREEN FUNCTION's name.</li>
+<li><b>The manual structure is the passed variable for HELP</b> (Fred 21:04): <code>grouptrack_help_links.json</code> (107 links) maps each HELP id to the manual section of the same id (<code>menu.account &rarr; manual#menu.account</code>). Section ids stay fixed through the rewrite; a section added or removed updates <code>help_links.json</code> in the same pass. Unit test adds: on both platforms every row's HELP opens its own section.</li>
+<li><b>Image names (Fred 21:07):</b> Fred names each screen image with LONG text describing what the user should be aware of &mdash; it feeds the notes and the manual text. Keep the full name; it becomes the caption/annotation.</li>
+<li><b>The round trip:</b> Fred captures into the tree on the shared G drive while certifying &rarr; Claude pulls the tree, compresses every image, places each by folder (= section) and filename, and revises the text at each stub.</li>
+<li><b>Still to provide:</b> an iPad capture command (<code>gt_cap_v1</code> is retired and adb-only; the iPad uses <code>xcrun simctl io booted screenshot</code>), keeping its two protections: never overwrite, refuse an unknown folder.</li>
+</ol>
+<p><b>Not built tonight</b> (revisions ended). Discussed and agreed before the unit test starts; the tool changes are Fred's to approve.</p>
+</div>
 
 <h2 id="help1201">&#11088;&#11088;&#11088;&#11088;&#11088; HELP AND ISSUE ON A SHARED SCREEN &mdash; SOLVED, DO NOT RE-ENGINEER IT. READ THIS INSTEAD OF RAISING IT AGAIN (HELP-2026-12-01)</h2>
 <div class="card"><b>Fred 12-01 07:37&ndash;08:02:</b> <i>&ldquo;help button is used in all completed processes look at setting function for details&rdquo;</i> &middot; <i>&ldquo;help is all completed and requires values passed from the function to a common help framework&rdquo;</i> &middot; <i>&ldquo;help is a shared google asset. we do not need any help reengineering&rdquo;</i> &middot; <i>&ldquo;add the solution to our eod documents as this item is raised every day.&rdquo;</i><br><br>

@@ -1,8 +1,8 @@
 ==============================================================================
 GROUPTRACK -- NAVIGATION CROSS-REFERENCE v2 (the click tree, for the user manual)
 ==============================================================================
-Generated: 2026-11-30 20:00   branch 2.8 @ c33becfa8   files scanned: 263   composables: 191
-Clickables: 307   state-opened panels: 39   routes: 0
+Generated: 2026-12-01 21:29   branch 2.8 @ a6ebcae52   files scanned: 252   composables: 163
+Clickables: 273   state-opened panels: 33   routes: 0
 Each panel shows [file last commit date]: a screenshot whose build date is OLDER than that date needs a recapture.
 
 === 1. THE CLICK TREE (from each screen downward) ===
@@ -30,10 +30,6 @@ ApiKeyRow  [ConvoyMapSourceScreen.kt:939 · 2026-11-16]
    ▸ “Key configured”  (line 949)
       → does: Row( modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically ) { Icon( if (hasKey)…
 
-AreaItemRow  [HomeStatePickerScreen.kt:347 · 2026-11-30]
-   ▸ “?”  (line 349)
-      → does: onClick()
-
 BcastNavBtn  [ConvoyBroadcastScreen.kt:90 · 2026-11-30]
    ▸ “?”  (line 93)
       → does: onClick()
@@ -42,16 +38,16 @@ BottomNavBtn  [ConvoyMyRidesScreen.kt:142 · 2026-11-30]
    ▸ “?”  (line 145)
       → does: onClick()
 
-CartPickerPanel  [GroupTrackScreen.kt:3506 · 2026-11-25]
-   ▸ “CHANGE MY ROLE · now ”  (line 3547)
+CartPickerPanel  [GroupTrackScreen.kt:3430 · 2026-12-01]
+   ▸ “CHANGE MY ROLE · now ”  (line 3471)
       → calls back GroupTrackScreen  (onChangeMyRole → showRoleChange = true; showCartPicker = false)
-   ▸ “CART ROLES · ${nodes.size} radio”  (line 3556)
+   ▸ “CART ROLES · ${nodes.size} radio”  (line 3480)
       → does: listOpen = !listOpen
-   ▸ “REMOVE”  (line 3583)
+   ▸ “REMOVE”  (line 3507)
       → calls back GroupTrackScreen  (onSelect → selectedNode -> // CARTROLESTAP-2026-10-06 (Fred): only MY OWN role can be chan…)
-   ▸ “○”  (line 3599)
+   ▸ “○”  (line 3523)
       → calls back GroupTrackScreen  (onToggleActive → id, cs -> val removing = !viewModel.removedCarts.value.containsKey(id) viewMode…)
-   ▸ “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ”  (line 3616)
+   ▸ “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ”  (line 3540)
       → calls back GroupTrackScreen  (onToggleActive → id, cs -> val removing = !viewModel.removedCarts.value.containsKey(id) viewMode…)
 
 CheckInSheet  [ConvoyCheckIn.kt:52 · 2026-11-30]
@@ -72,21 +68,13 @@ CheckInSheet  [ConvoyCheckIn.kt:52 · 2026-11-30]
    ▸ “”  (line 206)
       → calls back GroupTrackScreen  (onDone → ci, showOnMap -> viewModel.checkIn.value = ci viewModel.startRoleReports(ci.rol…)
 
-CleanTick  [TrailCleanup.kt:121 · 2026-11-16]
-   ▸ “?”  (line 123)
-      → does: set(!on)
-
-CollapsedPill  [GroupTrackScreen.kt:3404 · 2026-11-25]
-   ▸ “$totalNodes UNITS”  (line 3420)
+CollapsedPill  [GroupTrackScreen.kt:3328 · 2026-12-01]
+   ▸ “$totalNodes UNITS”  (line 3344)
       → calls back GroupTrackScreen  (onExpand → viewModel.setHudMode(if (GroupMode.on.value) HudMode.GROUP else HudMode.MY_CART))
 
 CompletedRideCard  [ConvoyCompletedRidesScreen.kt:400 · 2026-10-24]
    ▸ “COMPLETED”  (line 403)
       → calls back ConvoyCompletedRidesScreen  (onClick → onNavigateToDetail(ride.id))
-
-CompletionPanel  [HomeStatePickerScreen.kt:868 · 2026-11-30]
-   ▸ “▾  ”  (line 895)
-      RecapLine  [HomeStatePickerScreen.kt:851 · 2026-11-30]  ← opens (showDetail)
 
 ConvertToGpxScreen  [ConvertToGpxScreen.kt:32 · 2026-10-30]
    ▸ “  DONE  ”  (line 71)
@@ -211,9 +199,8 @@ ConvoyDownloadConfirm  [ConvoyDownloadConfirm.kt:36 · 2026-11-03]
    ▸ “Replace existing tiles”  (line 125)
       → does: replaceExisting = !replaceExisting
    ▸ “CANCEL”  (line 136)
-      RecapLine  [HomeStatePickerScreen.kt:851 · 2026-11-30]  ← opens (showDetail)  (expanded above)
+      → does: showDetail = !showDetail
    ▸ “PROCEED”  (line 145)
-      → calls back ConvoyTrackImportScreen  (onProceed → _, sel, replace -> selectedSlots = sel replaceExisting = replace showSourcePopu…)
       → calls back GroupTrackScreen  (onProceed → bbox, selectedSlots, replace -> showDownloadConfirm = false // CORRIDOR-WIRING-…)
    GtDownloadSummary  [DownloadDefaults.kt:71 · 2026-11-25]  ← part of this screen
       ▸ “For this download only — the defaults are set in Map › Download settings.”  (line 76)
@@ -440,31 +427,6 @@ ConvoyTrackExportSheet  [ConvoyTrackExportSheet.kt:39 · 2026-11-30]
       ▸ “Rename”  (line 97)
          → calls back ConvoyTrackExportSheet  (onConfirm → newName -> val f = renameTarget; renameTarget = null f?.let { scope.launch { va…)
 
-ConvoyTrackImportScreen  [ConvoyTrackImportScreen.kt:69 · 2026-11-17]
-   ▸ “Import files — GPX, KML, KMZ, GeoJSON”  (line 381)
-      → calls back MainScreen  (onDismiss → com.geeksville.mesh.convoy.RideImportLauncher.clear())
-   ▸ “Delete the originals after copying”  (line 509)
-      → does: deleteOriginals = !deleteOriginals
-   ▸ “  IMPORT FROM SOMEWHERE ELSE  ”  (line 522)
-      → does: // \u26a0 GPX and KML are frequently reported as // octet-stream, so the wildcard has to be there or // the r…
-   ▸ “  Back to Map  ”  (line 541)
-      → calls back MainScreen  (onDismiss → com.geeksville.mesh.convoy.RideImportLauncher.clear())
-   ▸ “Source name — on every trail's details; Delete trails by source removes them together”  (line 567)
-      → does: trailsAnswer = a // TRAILCLEAN-2026-11-04: the source name starts as the first picked file's name if (a == "Y…
-   ▸ “?”  (line 618)
-      → does: selected = if (checked) selected - file.name else selected + file.name
-   ▸ “Select All  (${selected.size} of ${files.size})”  (line 718)
-      → does: selected = if (selected.size == files.size) emptySet() else files.map { it.name }.toSet()
-   ▸ “NO”  (line 753)
-      ConvoyDownloadConfirm  [ConvoyDownloadConfirm.kt:36 · 2026-11-03]  ← opens (showSourcePopup)  (expanded above)
-   GtFilePickerBody  [GtFilePicker.kt:103 · 2026-11-18]  ← part of this screen
-      ▸ “☑”  (line 143)
-         → does: chosen = if (on) chosen - r.id else chosen + r.id
-      ▸ “DELETE”  (line 197)
-         → does: var gone = 0 for (r in picked) { try { if (ctx.contentResolver.delete(r.uri, null, null) > 0) gone++ } catch …
-      ▸ “CANCEL”  (line 210)
-         → does: confirmDelete = false
-
 ConvoyTrailSourceScreen  [ConvoyTrailSourceScreen.kt:56 · 2026-11-30]
    ▸ “IMPORT FULL SOURCE”  (line 113)
       CellLabel  [ConvoyCreateEventScreen.kt:363 · 2026-11-30]  ← opens (step)
@@ -472,7 +434,7 @@ ConvoyTrailSourceScreen  [ConvoyTrailSourceScreen.kt:56 · 2026-11-30]
       GtHelpButton  [GtHelpViewer.kt:35 · 2026-11-19]  ← opens (step)
          ▸ “HELP”  (line 40)
             → does: GtHelpView.open(id)
-         GtIssueButton  [GtIssue.kt:181 · 2026-11-19]  ← part of this screen
+         GtIssueButton  [GtIssue.kt:181 · 2026-12-01]  ← part of this screen
             ▸ “ISSUE”  (line 184)
                → does: GtIssue.start(view, id)
    ▸ “IMPORT FULL SOURCE”  (line 148)
@@ -548,10 +510,6 @@ ConvoyTransferRideScreen  [ConvoyTransferRideScreen.kt:32 · 2026-11-16]
    ▸ “CANCEL”  (line 237)
       → does: onBack()
 
-DataQueueHeader  [HomeStatePickerScreen.kt:803 · 2026-11-30]
-   ▸ “A file could not be downloaded. RETRY it below, or cancel the import.”  (line 817)
-      → does: StateDataQueue.setMax(ctx, n)
-
 DetailActionButton  [ConvoyRideDetailScreen.kt:489 · 2026-11-30]
    ▸ “?”  (line 506)
       → does: onClick()
@@ -582,7 +540,7 @@ EnrolleeRow  [ConvoyRideDetailScreen.kt:463 · 2026-11-30]  (expanded above)
 
 EnrollmentTwistie  [ConvoyRideDetailScreen.kt:422 · 2026-11-30]  (expanded above)
 
-ExportTick  [ExportFeatures.kt:121 · 2026-11-18]
+ExportTick  [ExportFeatures.kt:121 · 2026-12-01]
    ▸ “?”  (line 124)
       → does: set(!on)
 
@@ -601,18 +559,18 @@ FilterRow  [TrailFilterPanel.kt:166 · 2026-10-24]  (expanded above)
 
 FilterTab  [ConvoyTrackExportSheet.kt:285 · 2026-11-30]  (expanded above)
 
-GpsIntervalDialog  [GroupTrackScreen.kt:3728 · 2026-11-25]
-   ▸ “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ”  (line 3780)
+GpsIntervalDialog  [GroupTrackScreen.kt:3652 · 2026-12-01]
+   ▸ “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ”  (line 3704)
       → does: preset = key
-   ▸ “Raise the wait if your cart does not reappear after APPLY.”  (line 3791)
+   ▸ “Raise the wait if your cart does not reappear after APPLY.”  (line 3715)
       → does: timingOpen = !timingOpen
-   ▸ “APPLY”  (line 3819)
+   ▸ “APPLY”  (line 3743)
       → calls back GroupTrackScreen  (onApply → secs, preset -> viewModel.applyLocationInterval(secs, preset))
 
-GpsLocationRow  [GroupTrackScreen.kt:3678 · 2026-11-25]
-   ▸ “??”  (line 3690)
+GpsLocationRow  [GroupTrackScreen.kt:3602 · 2026-12-01]
+   ▸ “??”  (line 3614)
       → calls back GroupTrackScreen  (onOpen → if (!GroupMode.on.value) GroupMode.askToActivate() else { viewModel.clearGpsApp…)
-   ▸ “switch the text light/dark”  (line 3714)
+   ▸ “switch the text light/dark”  (line 3638)
       → calls back GroupTrackScreen  (onToggleText → viewModel.hudTextWhiteByMap[hudMapKey] = !hudOnDark)
 
 GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]
@@ -621,7 +579,7 @@ GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]
 
 GroupTrackHeader  [GroupTrackTheme.kt:66 · 2026-11-07]  (expanded above)
 
-GroupTrackScreen  [GroupTrackScreen.kt:140 · 2026-11-25]
+GroupTrackScreen  [GroupTrackScreen.kt:140 · 2026-12-01]
    ▸ “Grant”  (line 645)
       → does: showStoragePermissionDialog = false try { val intent = android.content.Intent( android.provider.Settings.ACTI…
    ▸ “Later”  (line 662)
@@ -666,92 +624,40 @@ GroupTrackScreen  [GroupTrackScreen.kt:140 · 2026-11-25]
       EndOfRideForm  [ConvoyEndOfRideForm.kt:41 · 2026-10-24]  ← opens (showNameDialog)  (expanded above)
    ▸ “Sleeping”  (line 1945)
       → does: coroutineScope.launch { viewModel.wakeRadio() // SLEEPCOMM-2026-10-14 viewModel.wakeFromSleep(context) record…
-   ▸ “Cancel”  (line 2094)
-      → does: showDocsChooser = false // HELPVIDEOS-2026-11-05: VIDEOS opens the website; the three documents stay in the a…
-   ▸ “Cancel”  (line 2117)
-      → does: showDocsChooser = false
-   ▸ “Close”  (line 2149)
+   ▸ “Close”  (line 2107)
       → does: docsBack()
-   ▸ “OK”  (line 2775)
+   ▸ “OK”  (line 2733)
       → does: roleConflict = null
-   ▸ “DELETE THEM”  (line 2929)
-      → does: val n = RouteDraftStore.deleteAllRouteFiles() gtClearAsk = false android.widget.Toast.makeText(context, "Clea…
-   GtAreaHost  [AreaDraw.kt:27 · 2026-11-25]  ← part of this screen
-      GtRemoveFeaturesScreen  [TrailCleanup.kt:130 · 2026-11-16]  ← part of this screen
-         ▸ “CANCEL”  (line 159)
-            → does: busy = true scope.launch { val r = withContext(Dispatchers.IO) { GtTrailCleanup.removeArea(bbox, tracks, ride…
-         ▸ “CANCEL”  (line 169)
-            → does: onDone()
-         CleanTick  [TrailCleanup.kt:121 · 2026-11-16]  ← part of this screen  (expanded above)
-      GtTrailSourcesScreen  [TrailCleanup.kt:176 · 2026-11-16]  ← part of this screen
-         ▸ “%,d”  (line 195)
-            → does: pick = s
-         ▸ “CANCEL”  (line 210)
-            → does: busy = true scope.launch { val r = withContext(Dispatchers.IO) { GtTrailCleanup.deleteSource(p) } android.wid…
-         ▸ “CANCEL”  (line 220)
-            → does: pick = null
-      GtImportAreaScreen  [MapScreens.kt:90 · 2026-11-25]  ← part of this screen
-         GtImportFrame  [MapScreens.kt:560 · 2026-11-25]  ← part of this screen
-            ▸ “CANCEL IMPORT”  (line 566)
-               → does: com.geeksville.mesh.convoy.HomeStateImportController.cancelImport()
-         HomeStatePickerScreen  [HomeStatePickerScreen.kt:58 · 2026-11-30]  ← part of this screen
-            ▸ “REFRESH”  (line 188)
-               → does: go(true)
-            ▸ “USE SAVED”  (line 189)
-               → does: go(false)
-            ▸ “Download fresh data”  (line 287)
-               → does: freshData = !freshData
-            StateListPanel  [HomeStatePickerScreen.kt:454 · 2026-11-30]  ← part of this screen
-               ▸ “${item.entries.size} region${if (item.entries.size > 1) ”  (line 489)
-                  → calls back HomeStatePickerScreen  (onSelect → selectedItem = it)
-            AreaSourcePanel  [HomeStatePickerScreen.kt:356 · 2026-11-30]  ← part of this screen
-               AreaItemRow  [HomeStatePickerScreen.kt:347 · 2026-11-30]  ← part of this screen  (expanded above)
-            ProgressPanel  [HomeStatePickerScreen.kt:696 · 2026-11-30]  ← part of this screen
-               DataQueueHeader  [HomeStatePickerScreen.kt:803 · 2026-11-30]  ← part of this screen  (expanded above)
-            CompletionPanel  [HomeStatePickerScreen.kt:868 · 2026-11-30]  ← part of this screen  (expanded above)
+   GtAreaHost  [AreaDraw.kt:27 · 2026-12-01]  ← part of this screen
       GtEmergencyScreen  [EmergencyRestore.kt:89 · 2026-11-25]  ← part of this screen
          ▸ “Delete my vector maps and elevation first, and download everything again (”  (line 126)
             → does: clean.value = !clean.value; sure.value = false
-      GtImportStateScreen  [MapScreens.kt:232 · 2026-11-25]  ← part of this screen
-         GtImportFrame  [MapScreens.kt:560 · 2026-11-25]  ← part of this screen  (expanded above)
-         HomeStatePickerScreen  [HomeStatePickerScreen.kt:58 · 2026-11-30]  ← part of this screen  (expanded above)
-      GtImportGpxScreen  [MapScreens.kt:240 · 2026-11-25]  ← part of this screen
-         ConvoyTrackImportScreen  [ConvoyTrackImportScreen.kt:69 · 2026-11-17]  ← part of this screen  (expanded above)
-      GtImportGpxTrailsScreen  [MapScreens.kt:248 · 2026-11-25]  ← part of this screen
-         ConvoyTrackImportScreen  [ConvoyTrackImportScreen.kt:69 · 2026-11-17]  ← part of this screen  (expanded above)
-      GtConvertGpxScreen  [MapScreens.kt:256 · 2026-11-25]  ← part of this screen
+      GtConvertGpxScreen  [MapScreens.kt:246 · 2026-12-01]  ← part of this screen
          ConvertToGpxScreen  [ConvertToGpxScreen.kt:32 · 2026-10-30]  ← part of this screen  (expanded above)
-      GtAreaRadiusScreen  [MapScreens.kt:622 · 2026-11-25]  ← part of this screen
-         ▸ “SAVE”  (line 644)
-            → does: GtSearchZoom.set(ctx, z.floatValue.toInt()); onDone()
-      GtRemoveTrackScreen  [MapScreens.kt:297 · 2026-11-25]  ← part of this screen
-         ▸ “SAT”  (line 371)
+      GtRemoveTrackScreen  [MapScreens.kt:287 · 2026-12-01]  ← part of this screen
+         ▸ “SAT”  (line 361)
             → does: // PAST THIS POINT THERE ARE NO MORE GATES. Stopping after the delete would strand the user with removed // c…
-         ▸ “CANCEL”  (line 411)
+         ▸ “CANCEL”  (line 401)
             → does: // Nothing has been destroyed. Release the queue so backing out does not leave it held. scope.launch { kotlin…
-      GtRefreshSourceScreen  [MapScreens.kt:429 · 2026-11-25]  ← part of this screen
-         ▸ “Reading the store...”  (line 474)
+      GtRefreshSourceScreen  [MapScreens.kt:419 · 2026-12-01]  ← part of this screen
+         ▸ “Reading the store...”  (line 464)
             → does: slot.value = key
-         ▸ “PROCEED TO COPY”  (line 511)
+         ▸ “PROCEED TO COPY”  (line 501)
             → does: val s = slot.value onDone() Thread { val queued = DownloadQueueManager.enqueueRecreateSource(context, s) gtLo…
-      GtExportFeaturesScreen  [ExportFeatures.kt:44 · 2026-11-18]  ← part of this screen
-         ExportTick  [ExportFeatures.kt:121 · 2026-11-18]  ← part of this screen  (expanded above)
-      GtSavedFeaturesScreen  [ExportFeatures.kt:108 · 2026-11-18]  ← part of this screen
-         GtFilePickerBody  [GtFilePicker.kt:103 · 2026-11-18]  ← part of this screen  (expanded above)
-      GtStateCountsScreen  [StateCounts.kt:84 · 2026-11-30]  ← part of this screen
-   RoleChangeDialog  [GroupTrackScreen.kt:3854 · 2026-11-25]  ← part of this screen
-      ▸ “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.”  (line 3875)
+   ConvoyDownloadConfirm  [ConvoyDownloadConfirm.kt:36 · 2026-11-03]  ← part of this screen  (expanded above)
+   RoleChangeDialog  [GroupTrackScreen.kt:3778 · 2026-12-01]  ← part of this screen
+      ▸ “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.”  (line 3799)
          → does: if (heldBy[v] != null) heldWarn = v else role = v
-      ▸ “APPLY”  (line 3883)
+      ▸ “APPLY”  (line 3807)
          → calls back GroupTrackScreen  (onApply → newRole -> viewModel.checkIn.value = rci.copy(role = newRole) viewModel.startRo…)
-      ▸ “OK”  (line 3897)
+      ▸ “OK”  (line 3821)
          → does: heldWarn = null
-   GpsIntervalDialog  [GroupTrackScreen.kt:3728 · 2026-11-25]  ← part of this screen  (expanded above)
-   GpsLocationRow  [GroupTrackScreen.kt:3678 · 2026-11-25]  ← part of this screen  (expanded above)
-   GroupHud  [GroupTrackScreen.kt:3197 · 2026-11-25]  ← part of this screen
-   MyCartHud  [GroupTrackScreen.kt:3308 · 2026-11-25]  ← part of this screen
-   NodeDetailHud  [GroupTrackScreen.kt:3366 · 2026-11-25]  ← part of this screen
-   CollapsedPill  [GroupTrackScreen.kt:3404 · 2026-11-25]  ← part of this screen  (expanded above)
+   GpsIntervalDialog  [GroupTrackScreen.kt:3652 · 2026-12-01]  ← part of this screen  (expanded above)
+   GpsLocationRow  [GroupTrackScreen.kt:3602 · 2026-12-01]  ← part of this screen  (expanded above)
+   GroupHud  [GroupTrackScreen.kt:3121 · 2026-12-01]  ← part of this screen
+   MyCartHud  [GroupTrackScreen.kt:3232 · 2026-12-01]  ← part of this screen
+   NodeDetailHud  [GroupTrackScreen.kt:3290 · 2026-12-01]  ← part of this screen
+   CollapsedPill  [GroupTrackScreen.kt:3328 · 2026-12-01]  ← part of this screen  (expanded above)
    GtRouteHost  [RouteModule.kt:930 · 2026-11-24]  ← part of this screen
       ▸ “SEARCH — find your area”  (line 1272)
          → does: searchOpen.value = !searchOpen.value
@@ -818,19 +724,13 @@ GrpAwarenessPanel  [GrpAwareness.kt:157 · 2026-11-07]
    ▸ “CANCEL”  (line 309)
       → does: forgetting = null
 
-GtAreaRadiusScreen  [MapScreens.kt:622 · 2026-11-25]  (expanded above)
-
 GtDownloadSummary  [DownloadDefaults.kt:71 · 2026-11-25]  (expanded above)
 
 GtEmergencyScreen  [EmergencyRestore.kt:89 · 2026-11-25]  (expanded above)
 
-GtFilePickerBody  [GtFilePicker.kt:103 · 2026-11-18]  (expanded above)
-
 GtHelpButton  [GtHelpViewer.kt:35 · 2026-11-19]  (expanded above)
 
-GtImportFrame  [MapScreens.kt:560 · 2026-11-25]  (expanded above)
-
-GtIssueButton  [GtIssue.kt:181 · 2026-11-19]  (expanded above)
+GtIssueButton  [GtIssue.kt:181 · 2026-12-01]  (expanded above)
 
 GtMenuItem  [GroupTrackTheme.kt:390 · 2026-11-07]  (expanded above)
 
@@ -838,44 +738,26 @@ GtMenuLabel  [GroupTrackTheme.kt:363 · 2026-11-07]  (expanded above)
 
 GtNavBtn  [GroupTrackTheme.kt:344 · 2026-11-07]  (expanded above)
 
-GtRefreshSourceScreen  [MapScreens.kt:429 · 2026-11-25]  (expanded above)
+GtRefreshSourceScreen  [MapScreens.kt:419 · 2026-12-01]  (expanded above)
 
-GtRemoveFeaturesScreen  [TrailCleanup.kt:130 · 2026-11-16]  (expanded above)
-
-GtRemoveTrackScreen  [MapScreens.kt:297 · 2026-11-25]  (expanded above)
+GtRemoveTrackScreen  [MapScreens.kt:287 · 2026-12-01]  (expanded above)
 
 GtRouteHost  [RouteModule.kt:930 · 2026-11-24]  (expanded above)
-
-GtTrailSourcesScreen  [TrailCleanup.kt:176 · 2026-11-16]  (expanded above)
 
 GtUtahPrivatePanel  [UtahPrivate.kt:188 · 2026-11-30]
    ▸ “Download the latest public-lands data first”  (line 224)
       → does: latest = !latest
 
-HomeStatePickerScreen  [HomeStatePickerScreen.kt:58 · 2026-11-30]  (expanded above)
-
-ImportRecapDialog  [ConvoyTrackImportScreen.kt:859 · 2026-11-17]
-   ▸ “DELETE FILES & CLOSE”  (line 879)
-      → calls back ConvoyTrackImportScreen  (onFilesDelete → scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO…)
-      → calls back MainScreen  (via ConvoyTrackImportScreen.onDismiss)
-
-MainScreen  [Main.kt:173 · 2026-11-23]
+MainScreen  [Main.kt:173 · 2026-12-01]
    ▸ “?”  (line 467)
       → goes to route  (route route)
       → goes to ConvoyAuthorityGate  (route ConvoyAuthorityGate)
    ▸ “Hide Mesh”  (line 545)
       → goes to ConvoyAuthorityGate  (route ConvoyAuthorityGate)
-   ▸ “◀ BACK TO MAP”  (line 699)
+   ▸ “◀ BACK TO MAP”  (line 694)
       → does: convoyViewModel.closeCommMenu(grpOpenNow ?: "")
-   ▸ “OK”  (line 721)
+   ▸ “OK”  (line 716)
       → does: com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwaren…
-   StateImportAccordion  [HomeStatePickerScreen.kt:597 · 2026-11-30]  ← part of this screen
-      ▸ “wherever HELP is, ISSUE is”  (line 668)
-         → does: StateImportSurface.tap()
-      ▸ “CANCEL IMPORT”  (line 687)
-         → does: HomeStateImportController.cancelImport()
-      ProgressPanel  [HomeStatePickerScreen.kt:696 · 2026-11-30]  ← part of this screen  (expanded above)
-   ConvoyTrackImportScreen  [ConvoyTrackImportScreen.kt:69 · 2026-11-17]  ← part of this screen  (expanded above)
    GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]  ← part of this screen  (expanded above)
 
 MethodCard  [ConvoyTrailSourceScreen.kt:545 · 2026-11-30]  (expanded above)
@@ -896,11 +778,7 @@ RideActionButton  [ConvoyDashboardScreen.kt:757 · 2026-11-30]
 
 RideDisplayPanel  [ConvoyDashboardScreen.kt:585 · 2026-11-30]  (expanded above)
 
-RiderTrailsDialog  [RiderTrailsDialog.kt:37 · 2026-10-24]
-   ▸ “CLOSE”  (line 120)
-      → calls back ConvoyTrackImportScreen  (onClose → showRiderDialog = false)
-
-RoleChangeDialog  [GroupTrackScreen.kt:3854 · 2026-11-25]  (expanded above)
+RoleChangeDialog  [GroupTrackScreen.kt:3778 · 2026-12-01]  (expanded above)
 
 SearchButton  [ConvoyCompletedRidesScreen.kt:367 · 2026-10-24]  (expanded above)
 
@@ -911,10 +789,6 @@ SlotCard  [ConvoyMapSourceScreen.kt:819 · 2026-11-16]
 SourceRow  [ConvoyMapSourceScreen.kt:876 · 2026-11-16]  (expanded above)
 
 SourceSelectCard  [ConvoyTrailSourceScreen.kt:561 · 2026-11-30]  (expanded above)
-
-StateImportAccordion  [HomeStatePickerScreen.kt:597 · 2026-11-30]  (expanded above)
-
-StateListPanel  [HomeStatePickerScreen.kt:454 · 2026-11-30]  (expanded above)
 
 StepButton  [ConvoyAiStepPanel.kt:91 · 2026-10-24]
    ▸ “?”  (line 98)
@@ -932,10 +806,6 @@ TrailFilterPanel  [TrailFilterPanel.kt:58 · 2026-10-24]
    ▸ “Include private land”  (line 99)
       → does: TrailFilterState.setLand( if (includePrivate) "PUBLIC" else "ALL") changed()
    FilterColumn  [TrailFilterPanel.kt:131 · 2026-10-24]  ← part of this screen  (expanded above)
-
-rememberPickerNotice  [FilePickerNotice.kt:55 · 2026-11-07]
-   ▸ “CONTINUE”  (line 76)
-      → does: notice.pending = null; open()
 
 === 2. PANELS AND SCREENS — source file and its last commit date ===
 2026-10-30  ConvertToGpxScreen                           app/src/main/java/com/geeksville/mesh/convoy/ConvertToGpxScreen.kt:32  (1 clickables)
@@ -993,13 +863,10 @@ rememberPickerNotice  [FilePickerNotice.kt:55 · 2026-11-07]
 2026-11-30  ConvoyTrackExportSheet                       app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrackExportSheet.kt:39  (4 clickables)
 2026-11-30  FilterTab                                    app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrackExportSheet.kt:285  (1 clickables)
 2026-11-30  TrackRow                                     app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrackExportSheet.kt:301  (1 clickables)
-2026-11-17  ConvoyTrackImportScreen                      app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrackImportScreen.kt:69  (8 clickables)
-2026-11-17  ImportRecapDialog                            app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrackImportScreen.kt:859  (1 clickables)
 2026-11-30  ConvoyTrailSourceScreen                      app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrailSourceScreen.kt:56  (17 clickables)
 2026-11-30  MethodCard                                   app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrailSourceScreen.kt:545  (1 clickables)
 2026-11-30  SourceSelectCard                             app/src/main/java/com/geeksville/mesh/convoy/ConvoyTrailSourceScreen.kt:561  (1 clickables)
 2026-11-16  ConvoyTransferRideScreen                     app/src/main/java/com/geeksville/mesh/convoy/ConvoyTransferRideScreen.kt:32  (4 clickables)
-2026-11-07  rememberPickerNotice                         app/src/main/java/com/geeksville/mesh/convoy/FilePickerNotice.kt:55  (1 clickables)
 2026-11-20  GroupModeActivatePopup                       app/src/main/java/com/geeksville/mesh/convoy/GroupMode.kt:52  (1 clickables)
 2026-11-07  GroupTrackHeader                             app/src/main/java/com/geeksville/mesh/convoy/GroupTrackTheme.kt:66  (4 clickables)
 2026-11-07  DevMenuButton                                app/src/main/java/com/geeksville/mesh/convoy/GroupTrackTheme.kt:161  (1 clickables)
@@ -1007,38 +874,25 @@ rememberPickerNotice  [FilePickerNotice.kt:55 · 2026-11-07]
 2026-11-07  GtMenuLabel                                  app/src/main/java/com/geeksville/mesh/convoy/GroupTrackTheme.kt:363  (1 clickables)
 2026-11-07  GtMenuItem                                   app/src/main/java/com/geeksville/mesh/convoy/GroupTrackTheme.kt:390  (1 clickables)
 2026-11-07  GrpAwarenessPanel                            app/src/main/java/com/geeksville/mesh/convoy/GrpAwareness.kt:157  (11 clickables)
-2026-11-18  GtFilePickerBody                             app/src/main/java/com/geeksville/mesh/convoy/GtFilePicker.kt:103  (3 clickables)
-2026-11-30  HomeStatePickerScreen                        app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:58  (3 clickables)
-2026-11-30  AreaItemRow                                  app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:347  (1 clickables)
-2026-11-30  StateListPanel                               app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:454  (1 clickables)
-2026-11-30  StateImportAccordion                         app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:597  (2 clickables)
-2026-11-30  DataQueueHeader                              app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:803  (1 clickables)
-2026-11-30  CompletionPanel                              app/src/main/java/com/geeksville/mesh/convoy/HomeStatePickerScreen.kt:868  (1 clickables)
-2026-10-24  RiderTrailsDialog                            app/src/main/java/com/geeksville/mesh/convoy/RiderTrailsDialog.kt:37  (1 clickables)
 2026-10-24  TrailFilterPanel                             app/src/main/java/com/geeksville/mesh/convoy/TrailFilterPanel.kt:58  (2 clickables)
 2026-10-24  FilterColumn                                 app/src/main/java/com/geeksville/mesh/convoy/TrailFilterPanel.kt:131  (1 clickables)
 2026-10-24  FilterRow                                    app/src/main/java/com/geeksville/mesh/convoy/TrailFilterPanel.kt:166  (1 clickables)
 2026-11-25  GtDownloadSummary                            app/src/main/java/com/geeksville/mesh/grouptrack/DownloadDefaults.kt:71  (1 clickables)
 2026-11-25  GtEmergencyScreen                            app/src/main/java/com/geeksville/mesh/grouptrack/EmergencyRestore.kt:89  (1 clickables)
-2026-11-18  ExportTick                                   app/src/main/java/com/geeksville/mesh/grouptrack/ExportFeatures.kt:121  (1 clickables)
-2026-11-25  GroupTrackScreen                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:140  (27 clickables)
-2026-11-25  CollapsedPill                                app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3404  (1 clickables)
-2026-11-25  CartPickerPanel                              app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3506  (5 clickables)
-2026-11-25  GpsLocationRow                               app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3678  (2 clickables)
-2026-11-25  GpsIntervalDialog                            app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3728  (3 clickables)
-2026-11-25  RoleChangeDialog                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3854  (3 clickables)
+2026-12-01  ExportTick                                   app/src/main/java/com/geeksville/mesh/grouptrack/ExportFeatures.kt:121  (1 clickables)
+2026-12-01  GroupTrackScreen                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:140  (24 clickables)
+2026-12-01  CollapsedPill                                app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3328  (1 clickables)
+2026-12-01  CartPickerPanel                              app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3430  (5 clickables)
+2026-12-01  GpsLocationRow                               app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3602  (2 clickables)
+2026-12-01  GpsIntervalDialog                            app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3652  (3 clickables)
+2026-12-01  RoleChangeDialog                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3778  (3 clickables)
 2026-11-19  GtHelpButton                                 app/src/main/java/com/geeksville/mesh/grouptrack/GtHelpViewer.kt:35  (1 clickables)
-2026-11-19  GtIssueButton                                app/src/main/java/com/geeksville/mesh/grouptrack/GtIssue.kt:181  (1 clickables)
-2026-11-25  GtRemoveTrackScreen                          app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:297  (2 clickables)
-2026-11-25  GtRefreshSourceScreen                        app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:429  (2 clickables)
-2026-11-25  GtImportFrame                                app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:560  (1 clickables)
-2026-11-25  GtAreaRadiusScreen                           app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:622  (1 clickables)
+2026-12-01  GtIssueButton                                app/src/main/java/com/geeksville/mesh/grouptrack/GtIssue.kt:181  (1 clickables)
+2026-12-01  GtRemoveTrackScreen                          app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:287  (2 clickables)
+2026-12-01  GtRefreshSourceScreen                        app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:419  (2 clickables)
 2026-11-24  GtRouteHost                                  app/src/main/java/com/geeksville/mesh/grouptrack/RouteModule.kt:930  (20 clickables)
-2026-11-16  CleanTick                                    app/src/main/java/com/geeksville/mesh/grouptrack/TrailCleanup.kt:121  (1 clickables)
-2026-11-16  GtRemoveFeaturesScreen                       app/src/main/java/com/geeksville/mesh/grouptrack/TrailCleanup.kt:130  (2 clickables)
-2026-11-16  GtTrailSourcesScreen                         app/src/main/java/com/geeksville/mesh/grouptrack/TrailCleanup.kt:176  (3 clickables)
 2026-11-30  GtUtahPrivatePanel                           app/src/main/java/com/geeksville/mesh/grouptrack/UtahPrivate.kt:188  (1 clickables)
-2026-11-23  MainScreen                                   app/src/main/java/com/geeksville/mesh/ui/Main.kt:173  (4 clickables)
+2026-12-01  MainScreen                                   app/src/main/java/com/geeksville/mesh/ui/Main.kt:173  (4 clickables)
 
 === 3. STATE FLAGS → PANELS THEY SHOW ===
 GroupMode                          → SectionLabel
@@ -1049,7 +903,6 @@ convDone                           → GateBody
 convoyState                        → ContactLostBanner
 dateSearched                       → EmptyState
 expanded                           → CompletedRideCard
-gtClearAsk                         → GtHelpButton
 inviteCount                        → AccordionHeader
 inviteExpanded                     → RideDisplayPanel
 invited                            → NotifAccordion
@@ -1060,7 +913,6 @@ migRunning                         → MigrationSteps
 myCart                             → HiVisText
 nameSearched                       → EmptyState
 nearMeExpanded                     → RideDisplayPanel
-open                               → GtHelpButton
 organizer                          → CellLabel, CreateSectionLabel
 refreshEnqueued                    → MigrationOption
 repliesOpen                        → NotifAccordion
@@ -1070,15 +922,9 @@ selectedSource                     → SectionLabel
 showCartPicker                     → CartPickerPanel
 showCheckIn                        → CheckInSheet
 showDecline                        → RideActionButton
-showDetail                         → RecapLine
 showDevMenu                        → DevMenuButton
 showGps                            → GpsOutlinedText
 showNameDialog                     → EndOfRideForm
-showProgress                       → ImportProgressDialog
-showRecap                          → ImportRecapDialog
-showRiderDialog                    → RiderTrailsDialog
-showSourcePopup                    → ConvoyDownloadConfirm
-showSyncDialog                     → SyncTracksDialog
 showTrailFilter                    → TrailFilterPanel
 step                               → CellLabel, CreateSectionLabel, GtHelpButton
 
@@ -1237,15 +1083,6 @@ ConvoyTrackExportSheet.kt:151 | ConvoyTrackExportSheet | “Date ↓” | sortMo
 ConvoyTrackExportSheet.kt:196 | ConvoyTrackExportSheet | “Copied to Downloads” | actionTarget = f
 ConvoyTrackExportSheet.kt:288 | FilterTab | “✓ ” | Text((if (selected) "\u2713 " else "") + label, color = if (selected) Gt.text else Gt.dim, fontSize = 12.sp, fontFamily…
 ConvoyTrackExportSheet.kt:309 | TrackRow | “${dateFmt.format(Date(file.lastModified()))}    ${ConvoyTrackOps.formatSize(file.length())}” | Surface( modifier = Modifier.size(8.dp), shape = RoundedCornerShape(4.dp), color = if (isInProgress) Gt.warnFill(0.18f)…
-ConvoyTrackImportScreen.kt:381 | ConvoyTrackImportScreen | “Import files — GPX, KML, KMZ, GeoJSON” | onDismiss()
-ConvoyTrackImportScreen.kt:509 | ConvoyTrackImportScreen | “Delete the originals after copying” | deleteOriginals = !deleteOriginals
-ConvoyTrackImportScreen.kt:522 | ConvoyTrackImportScreen | “  IMPORT FROM SOMEWHERE ELSE  ” | // \u26a0 GPX and KML are frequently reported as // octet-stream, so the wildcard has to be there or // the rider sees …
-ConvoyTrackImportScreen.kt:541 | ConvoyTrackImportScreen | “  Back to Map  ” | onDismiss()
-ConvoyTrackImportScreen.kt:567 | ConvoyTrackImportScreen | “Source name — on every trail's details; Delete trails by source removes them together” | trailsAnswer = a // TRAILCLEAN-2026-11-04: the source name starts as the first picked file's name if (a == "YES" && tra…
-ConvoyTrackImportScreen.kt:618 | ConvoyTrackImportScreen | “?” | selected = if (checked) selected - file.name else selected + file.name
-ConvoyTrackImportScreen.kt:718 | ConvoyTrackImportScreen | “Select All  (${selected.size} of ${files.size})” | selected = if (selected.size == files.size) emptySet() else files.map { it.name }.toSet()
-ConvoyTrackImportScreen.kt:753 | ConvoyTrackImportScreen | “NO” | if (trailsAnswer == "NO" && selected.any { !mapsSkip.contains(it) }) showSourcePopup = true else doImport()
-ConvoyTrackImportScreen.kt:879 | ImportRecapDialog | “DELETE FILES & CLOSE” | onFilesDelete(); onDismiss()
 ConvoyTrailSourceScreen.kt:113 | ConvoyTrailSourceScreen | “IMPORT FULL SOURCE” | when (step) { ImportStep.METHOD_SELECT -> onNavigateBack() ImportStep.A1_SOURCE_SELECT -> onNavigateBack() ImportStep.A…
 ConvoyTrailSourceScreen.kt:148 | ConvoyTrailSourceScreen | “IMPORT FULL SOURCE” | step = ImportStep.A1_SOURCE_SELECT
 ConvoyTrailSourceScreen.kt:154 | ConvoyTrailSourceScreen | “IMPORT BY AREA” | step = ImportStep.B1_DRAW_AREA
@@ -1269,7 +1106,6 @@ ConvoyTransferRideScreen.kt:103 | ConvoyTransferRideScreen | “TRANSFER RIDE”
 ConvoyTransferRideScreen.kt:150 | ConvoyTransferRideScreen | “✓” | selectedRide = if (isSelected) null else ride
 ConvoyTransferRideScreen.kt:219 | ConvoyTransferRideScreen | “CANCEL” | selectedRide?.let { sendRideEmail(it) }
 ConvoyTransferRideScreen.kt:237 | ConvoyTransferRideScreen | “CANCEL” | onBack()
-FilePickerNotice.kt:76 | rememberPickerNotice | “CONTINUE” | notice.pending = null; open()
 GroupMode.kt:60 | GroupModeActivatePopup | “OK” | GroupMode.askActivate.value = false
 GroupTrackTheme.kt:79 | GroupTrackHeader | “grouptrack_logo” | androidx.compose.foundation.interaction.MutableInteractionSource()
 GroupTrackTheme.kt:82 | GroupTrackHeader | “grouptrack_logo” | 
@@ -1290,19 +1126,6 @@ GrpAwareness.kt:276 | GrpAwarenessPanel | “RADIO SETTINGS” | message = ""; o
 GrpAwareness.kt:283 | GrpAwarenessPanel | “NODES” | message = ""; onMeshtastic()
 GrpAwareness.kt:300 | GrpAwarenessPanel | “FORGET” | if (r.id == selectedAddress) onDisconnect() val rName = r.name onForget(r.id) { ok -> // COMMLINKREQ-2026-10-11: the co…
 GrpAwareness.kt:309 | GrpAwarenessPanel | “CANCEL” | forgetting = null
-GtFilePicker.kt:143 | GtFilePickerBody | “☑” | chosen = if (on) chosen - r.id else chosen + r.id
-GtFilePicker.kt:197 | GtFilePickerBody | “DELETE” | var gone = 0 for (r in picked) { try { if (ctx.contentResolver.delete(r.uri, null, null) > 0) gone++ } catch (e: Except…
-GtFilePicker.kt:210 | GtFilePickerBody | “CANCEL” | confirmDelete = false
-HomeStatePickerScreen.kt:188 | HomeStatePickerScreen | “REFRESH” | go(true)
-HomeStatePickerScreen.kt:189 | HomeStatePickerScreen | “USE SAVED” | go(false)
-HomeStatePickerScreen.kt:287 | HomeStatePickerScreen | “Download fresh data” | freshData = !freshData
-HomeStatePickerScreen.kt:349 | AreaItemRow | “?” | onClick()
-HomeStatePickerScreen.kt:489 | StateListPanel | “${item.entries.size} region${if (item.entries.size > 1) ” | onSelect(item)
-HomeStatePickerScreen.kt:668 | StateImportAccordion | “wherever HELP is, ISSUE is” | StateImportSurface.tap()
-HomeStatePickerScreen.kt:687 | StateImportAccordion | “CANCEL IMPORT” | HomeStateImportController.cancelImport()
-HomeStatePickerScreen.kt:817 | DataQueueHeader | “A file could not be downloaded. RETRY it below, or cancel the import.” | StateDataQueue.setMax(ctx, n)
-HomeStatePickerScreen.kt:895 | CompletionPanel | “▾  ” | showDetail = !showDetail
-RiderTrailsDialog.kt:120 | RiderTrailsDialog | “CLOSE” | if (!running) onClose()
 TrailFilterPanel.kt:86 | TrailFilterPanel | “✕” | onDismiss()
 TrailFilterPanel.kt:99 | TrailFilterPanel | “Include private land” | TrailFilterState.setLand( if (includePrivate) "PUBLIC" else "ALL") changed()
 TrailFilterPanel.kt:147 | FilterColumn | “UNUSED_EXPRESSION” | TrailFilterState.setGroup(names, !allOn); onChanged()
@@ -1332,33 +1155,28 @@ GroupTrackScreen.kt:1765 | GroupTrackScreen | “No scheduled ride” | when (re
 GroupTrackScreen.kt:1851 | GroupTrackScreen | “▶  CONTINUE” | if (recordingState == RecordingState.PAUSED) { recordingState = RecordingState.RECORDING viewModel.resumeRecording(cont…
 GroupTrackScreen.kt:1870 | GroupTrackScreen | “⏹  END” | recordingState = RecordingState.CHECK_IN // CHECKIN-2026-09-27: each recording starts with its own check-in showRecMenu…
 GroupTrackScreen.kt:1945 | GroupTrackScreen | “Sleeping” | coroutineScope.launch { viewModel.wakeRadio() // SLEEPCOMM-2026-10-14 viewModel.wakeFromSleep(context) recordingState =…
-GroupTrackScreen.kt:2094 | GroupTrackScreen | “Cancel” | showDocsChooser = false // HELPVIDEOS-2026-11-05: VIDEOS opens the website; the three documents stay in the app if (key…
-GroupTrackScreen.kt:2117 | GroupTrackScreen | “Cancel” | showDocsChooser = false
-GroupTrackScreen.kt:2149 | GroupTrackScreen | “Close” | docsBack()
-GroupTrackScreen.kt:2775 | GroupTrackScreen | “OK” | roleConflict = null
-GroupTrackScreen.kt:2929 | GroupTrackScreen | “DELETE THEM” | val n = RouteDraftStore.deleteAllRouteFiles() gtClearAsk = false android.widget.Toast.makeText(context, "Cleared $n rou…
-GroupTrackScreen.kt:3420 | CollapsedPill | “$totalNodes UNITS” | onExpand()
-GroupTrackScreen.kt:3547 | CartPickerPanel | “CHANGE MY ROLE · now ” | onChangeMyRole()
-GroupTrackScreen.kt:3556 | CartPickerPanel | “CART ROLES · ${nodes.size} radio” | listOpen = !listOpen
-GroupTrackScreen.kt:3583 | CartPickerPanel | “REMOVE” | onSelect(node)
-GroupTrackScreen.kt:3599 | CartPickerPanel | “○” | onToggleActive(node.nodeId, node.callsign)
-GroupTrackScreen.kt:3616 | CartPickerPanel | “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ” | onToggleActive(rid, rcall)
-GroupTrackScreen.kt:3690 | GpsLocationRow | “??” | onOpen()
-GroupTrackScreen.kt:3714 | GpsLocationRow | “switch the text light/dark” | onToggleText()
-GroupTrackScreen.kt:3780 | GpsIntervalDialog | “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ” | preset = key
-GroupTrackScreen.kt:3791 | GpsIntervalDialog | “Raise the wait if your cart does not reappear after APPLY.” | timingOpen = !timingOpen
-GroupTrackScreen.kt:3819 | GpsIntervalDialog | “APPLY” | val p = preset; if (secs != null && p != null) onApply(secs, p)
-GroupTrackScreen.kt:3875 | RoleChangeDialog | “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.” | if (heldBy[v] != null) heldWarn = v else role = v
-GroupTrackScreen.kt:3883 | RoleChangeDialog | “APPLY” | onApply(role)
-GroupTrackScreen.kt:3897 | RoleChangeDialog | “OK” | heldWarn = null
+GroupTrackScreen.kt:2107 | GroupTrackScreen | “Close” | docsBack()
+GroupTrackScreen.kt:2733 | GroupTrackScreen | “OK” | roleConflict = null
+GroupTrackScreen.kt:3344 | CollapsedPill | “$totalNodes UNITS” | onExpand()
+GroupTrackScreen.kt:3471 | CartPickerPanel | “CHANGE MY ROLE · now ” | onChangeMyRole()
+GroupTrackScreen.kt:3480 | CartPickerPanel | “CART ROLES · ${nodes.size} radio” | listOpen = !listOpen
+GroupTrackScreen.kt:3507 | CartPickerPanel | “REMOVE” | onSelect(node)
+GroupTrackScreen.kt:3523 | CartPickerPanel | “○” | onToggleActive(node.nodeId, node.callsign)
+GroupTrackScreen.kt:3540 | CartPickerPanel | “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ” | onToggleActive(rid, rcall)
+GroupTrackScreen.kt:3614 | GpsLocationRow | “??” | onOpen()
+GroupTrackScreen.kt:3638 | GpsLocationRow | “switch the text light/dark” | onToggleText()
+GroupTrackScreen.kt:3704 | GpsIntervalDialog | “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ” | preset = key
+GroupTrackScreen.kt:3715 | GpsIntervalDialog | “Raise the wait if your cart does not reappear after APPLY.” | timingOpen = !timingOpen
+GroupTrackScreen.kt:3743 | GpsIntervalDialog | “APPLY” | val p = preset; if (secs != null && p != null) onApply(secs, p)
+GroupTrackScreen.kt:3799 | RoleChangeDialog | “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.” | if (heldBy[v] != null) heldWarn = v else role = v
+GroupTrackScreen.kt:3807 | RoleChangeDialog | “APPLY” | onApply(role)
+GroupTrackScreen.kt:3821 | RoleChangeDialog | “OK” | heldWarn = null
 GtHelpViewer.kt:40 | GtHelpButton | “HELP” | GtHelpView.open(id)
 GtIssue.kt:184 | GtIssueButton | “ISSUE” | GtIssue.start(view, id)
-MapScreens.kt:371 | GtRemoveTrackScreen | “SAT” | // PAST THIS POINT THERE ARE NO MORE GATES. Stopping after the delete would strand the user with removed // coverage an…
-MapScreens.kt:411 | GtRemoveTrackScreen | “CANCEL” | // Nothing has been destroyed. Release the queue so backing out does not leave it held. scope.launch { kotlinx.coroutin…
-MapScreens.kt:474 | GtRefreshSourceScreen | “Reading the store...” | slot.value = key
-MapScreens.kt:511 | GtRefreshSourceScreen | “PROCEED TO COPY” | val s = slot.value onDone() Thread { val queued = DownloadQueueManager.enqueueRecreateSource(context, s) gtLogger("Recr…
-MapScreens.kt:566 | GtImportFrame | “CANCEL IMPORT” | com.geeksville.mesh.convoy.HomeStateImportController.cancelImport()
-MapScreens.kt:644 | GtAreaRadiusScreen | “SAVE” | GtSearchZoom.set(ctx, z.floatValue.toInt()); onDone()
+MapScreens.kt:361 | GtRemoveTrackScreen | “SAT” | // PAST THIS POINT THERE ARE NO MORE GATES. Stopping after the delete would strand the user with removed // coverage an…
+MapScreens.kt:401 | GtRemoveTrackScreen | “CANCEL” | // Nothing has been destroyed. Release the queue so backing out does not leave it held. scope.launch { kotlinx.coroutin…
+MapScreens.kt:464 | GtRefreshSourceScreen | “Reading the store...” | slot.value = key
+MapScreens.kt:501 | GtRefreshSourceScreen | “PROCEED TO COPY” | val s = slot.value onDone() Thread { val queued = DownloadQueueManager.enqueueRecreateSource(context, s) gtLogger("Recr…
 RouteModule.kt:1272 | GtRouteHost | “SEARCH — find your area” | searchOpen.value = !searchOpen.value
 RouteModule.kt:1365 | GtRouteHost | “YES — I'LL DROP PINS (RECOMMENDED)” | R.askWarn.value = ""; R.pinNotice.value = ""; R.aiStep.intValue = PIN_STEP_INCLUDE
 RouteModule.kt:1370 | GtRouteHost | “NO — DESIGN IT FOR ME” | R.askWarn.value = ""; R.pinNotice.value = ""; R.pinPoints.value = emptyList(); R.aiStep.intValue = PIN_STEP_SUMMARY
@@ -1379,17 +1197,11 @@ RouteModule.kt:1702 | GtRouteHost | “Save” | R.batchAreaPrompt.value = false
 RouteModule.kt:1707 | GtRouteHost | “Cancel” | R.batchAreaPrompt.value = false
 RouteModule.kt:1715 | GtRouteHost | “Delete” | R.batchDeleteConfirm.value = false; runBatchSave("")
 RouteModule.kt:1716 | GtRouteHost | “Cancel” | R.batchDeleteConfirm.value = false
-TrailCleanup.kt:123 | CleanTick | “?” | set(!on)
-TrailCleanup.kt:159 | GtRemoveFeaturesScreen | “CANCEL” | busy = true scope.launch { val r = withContext(Dispatchers.IO) { GtTrailCleanup.removeArea(bbox, tracks, rider, other) …
-TrailCleanup.kt:169 | GtRemoveFeaturesScreen | “CANCEL” | onDone()
-TrailCleanup.kt:195 | GtTrailSourcesScreen | “%,d” | pick = s
-TrailCleanup.kt:210 | GtTrailSourcesScreen | “CANCEL” | busy = true scope.launch { val r = withContext(Dispatchers.IO) { GtTrailCleanup.deleteSource(p) } android.widget.Toast.…
-TrailCleanup.kt:220 | GtTrailSourcesScreen | “CANCEL” | pick = null
 UtahPrivate.kt:224 | GtUtahPrivatePanel | “Download the latest public-lands data first” | latest = !latest
 Main.kt:467 | MainScreen | “?” | val isRepress = destination == topLevelDestination if (isRepress) { when (destination) { TopLevelDestination.Nodes -> {…
 Main.kt:545 | MainScreen | “Hide Mesh” | MeshNavFold.setFolded(ctx, true) // HIDEMESH-2026-09-28 (Fred): Hide Mesh also RETURNS TO THE RIDE MAP -- the map tab's…
-Main.kt:699 | MainScreen | “◀ BACK TO MAP” | convoyViewModel.closeCommMenu(grpOpenNow ?: "")
-Main.kt:721 | MainScreen | “OK” | com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwarenessLaunche…
+Main.kt:694 | MainScreen | “◀ BACK TO MAP” | convoyViewModel.closeCommMenu(grpOpenNow ?: "")
+Main.kt:716 | MainScreen | “OK” | com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwarenessLaunche…
 
 === 5. UNRESOLVED — clickables with no action found (check each by hand) ===
 ConvoyTrackDialogs.kt:60 | ActionRow | “?” | 

@@ -1,0 +1,27 @@
+2.8b Map rows finished on shared code; first five of the iOS-only launches shared; state-import download and processing rules
+
+Map rows (shared screen, shared code, shared launcher GtMapLaunch, iPad action, tested on both):
+- download/remove area, download along tracks, recipes, rider trails, resync tracks, saved features (map.features)
+- Export map features: one screen, type + FILE NAME ASSIGNED (date+time default), REPLACE/KEEP BOTH/CANCEL, stays up with SHARE + DONE;
+  GtArtifactFiles.combinedGpx shared exporter; GtTextField common field
+- Counts by state (StateCounts to commonMain, GtRead.stateTotals)
+- Delete imported trails by source / Remove tracks and trails by area (TrailCleanup to commonMain on GtCleanupDb; results on screen;
+  confirms default to NO)
+- Area Search Radius (GtSearchZoom + screen to commonMain; the iPad search opens at the saved radius)
+- Save data for disaster recovery: shared GtBackup; saves into GroupTrack/<date>/ (Android Download/GroupTrack/<date>, the iPad
+  GroupTrack/<date> in Files); same-day save replaces; screen with SAVE / files saved / DONE; recovery stays manual
+- iPad chrome: HELP opens above dialog screens; the issue note readable (GtTextField)
+
+iOS-only launches moved to shared launch points:
+- rides.mine (RidesLauncher), menu.help (DocsLauncher; Android's duplicate chooser retired), menu.account (ProfileLauncher;
+  profile stays up with "Profile saved.")
+- route.clear: one shared screen and rule (GtRouteClear) over the shared route primitives; NO, KEEP default
+- rides.ride.form: GtRideStart.openForm -- the form opens on the map's area on both (the iPad listed every route)
+- Rides list: SHARE / EDIT / DELETE on GtButton; delete defaults to NO
+
+State/area import (Fred 12-01):
+- download queue: lane 1 everything then PBFs, lane 2 OSM GeoPackages, an empty lane 2 helps lane 1
+- a state's OSM processing waits for its own gpkg + pbf; one state at a time
+- agency sources only for the state they belong to; norcal bbox corrected; Geofabrik URLs per state folder
+- page size halves when a page exceeds 1 MB (AZSP out-of-memory); network waits on a null answer; HTML guard on downloads
+- step 8 classifies only the trails added; the land job removed from startup

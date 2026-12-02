@@ -195,6 +195,46 @@ Downloads or Files (&ldquo;open with GroupTrack&rdquo;) and the types recognised
 follows its own witness. Release notes / Quick Start numbered copies carry the change. <b>Release:</b> 2.8b.</p>
 
 
+<h3>2.8b C28-26438 &middot; MANCAP &mdash; THE 2.8b MANUAL CAPTURE STRUCTURE (LAST TASK BEFORE THE iPad UNIT TEST)</h3>
+<p><b>Problem.</b> Fred 12-01 21:00: nearly every manual image is a satellite-era screen; the vector map changed them all, and the unit test walks install &rarr; every launched function &rarr; DR. There is no 2.8b capture tree (<code>GroupTrack/releases/2.8</code> is empty) and the tree builder (<code>capture_build_2026-11-04_v3.py</code>) still filters to 2.7e stubs and reads a 2.7e manual.
+<b>Anticipated solution.</b> (1) Stub pass marks EVERY image as a replace-and-review-text point; (2) the capture build, pointed at the current manual and <code>releases/2.8</code> with no 2.7e filter, builds row folders by the row's set name and levels by screen function name; (3) Fred captures during certification with long descriptive file names; Claude compresses, places and revises text at each stub; (4) section ids stay fixed so <code>help_links.json</code> HELP targets hold. Detail: handoff MANCAP-2026-12-01. <b>Release:</b> 2.8b, before the iPad unit test.</p>
+
+<h3>2.8b C28-26439 &middot; ROUTEPAIR &mdash; route.ai / route.manual to the standard</h3>
+<p><b>Problem.</b> Taps reach shared <code>GtRouteLaunch.onTap</code> for manual routes, but AI pin taps go to the Android app&rsquo;s own <code>aiStep</code> state machine (<code>RouteModule.kt:400</code>) on Android and to shared <code>GtAiFlow.onPinTap</code> on the iPad; entry paths differ.
+<b>Anticipated solution.</b> Fred 20:51: share the screens, port the code, keep every tap&rsquo;s state in common code. One AI pin-tap state machine (delete the other); one entry path. Detail: handoff ROUTEDESIGN-2026-12-01. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26440 &middot; TAPBRIDGE &mdash; the map bridge is written twice</h3>
+<p><b>Problem.</b> One WebView, but <code>GroupTrackScreen.kt:838</code> (reused page) and <code>:1200</code> (new page) each carry a copy of the JS bridge; they must be kept identical by hand.
+<b>Anticipated solution.</b> One bridge object that both start-up branches attach. Done with ROUTEPAIR. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26441 &middot; LEGACYTAP &mdash; dead onMapTap fall-through and the Leaflet branch</h3>
+<p><b>Problem.</b> <code>onMapTap</code> with route mode off (<code>:842&ndash;868</code>, old <code>addVertex</code>/<code>drawBuildLine</code>) is never sent by the page (<code>vec_spatial.js:266</code>); the Leaflet <code>convoy_map.html</code> branch predates the vector map.
+<b>Anticipated solution.</b> Remove the fall-through; confirm vector is the only engine and remove the Leaflet branch. With ROUTEPAIR. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26442 &middot; ROUTETOAST &mdash; route.manual messages never shown on the iPad</h3>
+<p><b>Problem.</b> <code>route.manual</code> overrides <code>GtRouteLaunch.toast</code> to the &ldquo;route&rdquo; channel; the iPad host shows only <code>onMessage(&quot;toast&quot;)</code> (&ldquo;profile&rdquo; is unseen too).
+<b>Anticipated solution.</b> Use the shared message channel; messages that matter stay on screen with DONE (standard 6). With ROUTEPAIR. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26443 &middot; VECMAPDRIFT &mdash; the iPad&rsquo;s bundled map JS is behind Android</h3>
+<p><b>Problem.</b> <code>iosapp/iosapp/Resources/vecmap/vec_spatial.js</code> lacks FITBEARING-2026-11-20 present in <code>app/src/main/assets/vecmap</code>.
+<b>Anticipated solution.</b> The iOS build&rsquo;s asset step copies <code>vecmap</code> from the Android assets and refuses on drift. Before the unit test. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26444 &middot; AISLOT24 &mdash; the last array slot differs across platforms</h3>
+<p><b>Problem.</b> Panguitch 12-01: rides byte-identical except the 24th array slot (Blind Spring Mountain vs Muley Point, isolated features) and hash-order component labels; 4 of 8,169 trails differ in the box (data).
+<b>Anticipated solution.</b> Fill the last slot by a fixed rule, keyed on coordinates not names (11-27 rule); labels sorted, not hash order. Release 2.8b. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26445 &middot; AIHEAP &mdash; Droid 1 heap 249 MB in the AI distance fill</h3>
+<p><b>Problem.</b> <code>mem_aifill_1201.log</code>: Java heap reached 249 MB while the iPad had finished; Fred: &ldquo;almost crashing the droid&rdquo;.
+<b>Anticipated solution.</b> Read <code>dalvik.vm.heapgrowthlimit</code> and the manifest&rsquo;s largeHeap; measure the fill&rsquo;s allocation before any change (11-30 rule: no isolated changes). Release 2.8b. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26446 &middot; STD6 &mdash; confirm the sixth standard; Android walk of today&rsquo;s rows</h3>
+<p><b>Problem.</b> Fred referred to &ldquo;our 6 standards&rdquo;; Claude read the sixth as common chrome (HELP/ISSUE/X, scheme colours, messages that stay up). Not confirmed. Standard 5 (tested on both) is open for every row moved 12-01.
+<b>Anticipated solution.</b> Fred confirms or corrects; walk the Android test list in handoff EOD1201-2026-12-01 after the deploy. <b>Release:</b> 2.8b.</p>
+
+<h3>2.8b C28-26447 &middot; RADIOORDER &mdash; iPad radio certification order; TestFlight does not wait on settings and nodes</h3>
+<p><b>Problem.</b> Fred 21:15: the iPad cert of mesh radio connecting and reporting takes precedence over the settings screens and the node screen; those are the last items to be resolved. <b>Anticipated solution.</b> Certify connect + position reporting on the iPad first (COMM-module APIs); the radio settings screens and NODES follow last; they are tooling for investigation, and a TestFlight build may ship with that tooling incomplete (Fred 21:16), named as such in its release notes. <b>Release:</b> 2.8b.</p>
+<h3>2.8b C28-26448 &middot; AZNVKILLED &mdash; a clean area run classified KILLED at the next start-up</h3>
+<p><b>Problem.</b> Droid 1 21:18:33: <code>GtManifestSweep</code> classified <code>import_2026-12-01_area-2-states_state.json</code> KILLED although the run (15:53&ndash;17:48) added 53,405 trails with 0 errors &mdash; at least one source lacks <code>status: completed</code>, so the rider sees an incomplete-import message for a finished import. <b>Anticipated solution.</b> Read the manifest (<code>adb -s 8624SBCEDF00001789 shell cat /storage/emulated/0/Android/data/com.grouptrack.android/files/GroupTrack/imports/history/area-2-states-2026-12-01T15-53-23.json</code>); find the source without a completed status (suspect: an agency source that does not apply to AZ/NV, or the final write of a two-state area run); the run must write a terminal status for every source it lists. <b>Release:</b> 2.8b.</p>
 <h3>&#9940;&#9940;&#9940; 2.8 C28-26401 &middot; PRECERT &mdash; THE 2.8 FEATURES THAT MUST BE COMPLETE BEFORE CERTIFICATION STARTS</h3>
 <p><b>Fred 11-24 18:27:</b> <i>&ldquo;add it t[o] the list [of] 2.8 features that must be completed prior to
 certification[.] we are a week o[ut] p[r]obably[,] so I would add [it] to the [rest] of the eod process along with the
