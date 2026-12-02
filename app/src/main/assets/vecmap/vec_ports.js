@@ -135,7 +135,8 @@ window.drawBuildLine = function (jsonPts) {
   catch (err) { console.log('VECPORTS drawBuildLine ' + err); }
 };
 window.clearBuildLine = function () { console.log('ROUTETRACE-2026-11-24 clearBuildLine routeMode=' + window.__routeMode); gtSet('gt-build', BUILD_L, EMPTY); };
-// the aim ring: a quarter mile (402 m -- RouteExplorer's TRAILHEADNEAR radius) round the map centre, follows the map
+// the aim ring (the bullseye). AIAREA-2026-12-02 (Fred: "we should be moving bullseye to trailhead"): it starts at the map
+// centre and a tap MOVES it (aimRingTo) -- it no longer follows the map, and the trail-access check runs at the ring
 var AIM_L = [{ id: 'gt-aim-fill', type: 'fill', paint: { 'fill-color': '#7FC8FF', 'fill-opacity': 0.08 } },
              { id: 'gt-aim-line', type: 'line', paint: { 'line-color': '#7FC8FF', 'line-width': 2, 'line-opacity': 0.9 } }];
 function gtCircle(c, m) {
@@ -157,19 +158,22 @@ function gtAim(c) {
   return fc;
 }
 window.__aimMove = null;
+window.__aimAt = null;   // AIAREA-2026-12-02: the bullseye's own position ({lng, lat}); null = not shown
 // AIMCOLOUR-2026-11-03 (Fred 07:25-07:26): GREEN = a trail you are showing within 1/2 mile + 200 m of the ring's centre (a trailhead
 // here will be accepted), RED = no trail access; blue until the first check. From the trails the map draws (gtData.trails) -- the
 // trailhead step's own check still decides. 1005 MUST equal RouteExplorer.TRAILHEAD_CHECK_M.
 window.__aimOk = null;
-function gtAimMsg(show) {   // AIMCOLOUR-2026-11-03 v2: "No trail access" at the ring's centre (the ring follows the map's centre)
-  var d = document.getElementById('gt-aim-msg');
-  if (!d && show) {
-    d = document.createElement('div'); d.id = 'gt-aim-msg'; d.textContent = 'No trail access';
-    d.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;' +
-      'background:rgba(229,57,53,0.92);color:#fff;font:bold 15px sans-serif;padding:6px 12px;border-radius:6px';
-    document.body.appendChild(d);
-  }
-  if (d) d.style.display = show ? 'block' : 'none';
+var gtAimMsgMk = null;   // AIAREA-2026-12-02: the message rides on the ring (a map marker), not the screen centre
+function gtAimMsg(show) {   // AIMCOLOUR-2026-11-03 v2: "No trail access" at the ring's centre
+  try {
+    if (!show || !window.__aimAt) { if (gtAimMsgMk) { gtAimMsgMk.remove(); gtAimMsgMk = null; } return; }
+    if (!gtAimMsgMk) {
+      var d = document.createElement('div'); d.textContent = 'No trail access';
+      d.style.cssText = 'pointer-events:none;background:rgba(229,57,53,0.92);color:#fff;font:bold 15px sans-serif;' +
+        'padding:6px 12px;border-radius:6px;white-space:nowrap';
+      gtAimMsgMk = new maplibregl.Marker({ element: d }).setLngLat(window.__aimAt).addTo(map);
+    } else gtAimMsgMk.setLngLat(window.__aimAt);
+  } catch (e) { console.log('AIMMSG ' + e); }
 }
 function gtAimPaint() {
   gtAimMsg(window.__aimOk === false);
@@ -181,7 +185,7 @@ function gtAimPaint() {
 window.gtAimCheck = function () {
   try {
     if (!window.__aimMove) return;
-    var c = map.getCenter(), lim = 1005, kx = 111320 * Math.cos(c.lat * Math.PI / 180), ky = 111320, best = Infinity;
+    var c = window.__aimAt || map.getCenter(), lim = 1005,   /* AIAREA-2026-12-02: checked at the ring */ kx = 111320 * Math.cos(c.lat * Math.PI / 180), ky = 111320, best = Infinity;
     var fs = (gtVis.trails && gtData.trails && gtData.trails.features) || [];
     function seg(a, b) {
       var ax = (a[0] - c.lng) * kx, ay = (a[1] - c.lat) * ky, bx = (b[0] - c.lng) * kx, by = (b[1] - c.lat) * ky;
@@ -201,13 +205,62 @@ window.gtAimCheck = function () {
 };
 window.showAimRing = function (on) {
   try {
-    if (!on) { if (window.__aimMove) { map.off('move', window.__aimMove); map.off('moveend', window.gtAimCheck); window.__aimMove = null; }
-               window.__aimOk = null; gtAimMsg(false); gtSet('gt-aim', AIM_L, EMPTY); return; }   // AIMCOLOUR-2026-11-03: moveend too
+    if (!on) { if (window.__aimMove) { map.off('moveend', window.gtAimCheck); map.off('move', window.__aimMove);
+                 map.off('styledata', window.__aimMove); window.__aimMove = null; console.log('AIMRING off'); }   // AIRING-2026-12-02
+               window.__aimAt = null; window.__aimOk = null; gtAimMsg(false); gtSet('gt-aim', AIM_L, EMPTY); return; }
     if (window.__aimMove) return;
-    window.__aimMove = function () { gtSet('gt-aim', AIM_L, gtAim(map.getCenter())); };   // AIFAILCHECK-2026-11-03
-    window.__aimMove(); map.on('move', window.__aimMove);
-    map.on('moveend', window.gtAimCheck); setTimeout(window.gtAimCheck, 300);   // AIMCOLOUR-2026-11-03: checked when the map stops
+    var c0 = map.getCenter(); window.__aimAt = { lng: c0.lng, lat: c0.lat };   // AIAREA-2026-12-02: starts at the centre, then stays put
+    window.__aimMove = function () { if (window.__aimAt) gtSet('gt-aim', AIM_L, gtAim(window.__aimAt)); };   // AIFAILCHECK-2026-11-03
+    window.__aimMove();
+    // AIRING-2026-12-02 (Fred 11:30): redraw where it stands whenever the map moves or rebuilds its layers -- one draw was lost
+    map.on('move', window.__aimMove); map.on('styledata', window.__aimMove);
+    console.log('AIMRING on at ' + window.__aimAt.lat.toFixed(5) + ',' + window.__aimAt.lng.toFixed(5));
+    map.on('moveend', window.gtAimCheck); setTimeout(window.gtAimCheck, 300);   // the trails drawn change as the map moves: recheck
   } catch (e) { console.log('aim ring: ' + e); }
+};
+// AIRINGDRAG-2026-12-02 (Fred 11:52): DRAG the bullseye. One finger that starts inside the ring moves the ring, not the map;
+// it is checked where it is let go. Outside the ring, or two fingers, the map pans / zooms as always. Only while the ring is up.
+var gtAimDrag = false;
+function gtAimHit(ll) {
+  if (!window.__aimMove || !window.__aimAt || !ll) return false;
+  var kx = 111320 * Math.cos(window.__aimAt.lat * Math.PI / 180), ky = 111320;
+  var dx = (ll.lng - window.__aimAt.lng) * kx, dy = (ll.lat - window.__aimAt.lat) * ky;
+  return Math.sqrt(dx * dx + dy * dy) <= 805;   // the ring's radius (gtAim)
+}
+function gtAimDown(e) {
+  if (e.originalEvent && e.originalEvent.touches && e.originalEvent.touches.length > 1) return;   // two fingers: zoom
+  if (!gtAimHit(e.lngLat)) return;
+  gtAimDrag = true;
+  try { map.dragPan.disable(); } catch (x) {}
+  console.log('AIMRING drag start');
+}
+function gtAimMoveTo(e) {
+  if (!gtAimDrag || !e.lngLat) return;
+  window.__aimAt = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+  if (window.__aimMove) window.__aimMove();
+}
+function gtAimUp() {
+  if (!gtAimDrag) return;
+  gtAimDrag = false;
+  try { map.dragPan.enable(); } catch (x) {}
+  gtMarkerTapAt = Date.now();   // the lift is not also a tap on the map
+  console.log('AIMRING drag to ' + window.__aimAt.lat.toFixed(5) + ',' + window.__aimAt.lng.toFixed(5));
+  try { window.gtAimCheck(); } catch (x) {}
+}
+gtWhenReady(function () {
+  map.on('touchstart', gtAimDown); map.on('mousedown', gtAimDown);
+  map.on('touchmove', gtAimMoveTo); map.on('mousemove', gtAimMoveTo);
+  map.on('touchend', gtAimUp); map.on('touchcancel', gtAimUp); map.on('mouseup', gtAimUp);
+});
+// AIAREA-2026-12-02 (Fred: move the bullseye, not the map): a tap moves the ring there and checks trail access at once.
+// A no-op unless the ring is up (the trailhead step).
+window.aimRingTo = function (lat, lng) {
+  try {
+    if (!window.__aimMove) return;
+    window.__aimAt = { lng: +lng, lat: +lat };
+    console.log('AIMRING to ' + (+lat).toFixed(5) + ',' + (+lng).toFixed(5));   // AIRING-2026-12-02
+    window.__aimMove(); window.gtAimCheck();
+  } catch (e) { console.log('aimRingTo ' + e); }
 };
 // AIPERIMETER-2026-11-11 (Fred 07:48): the planning perimeter -- the box the AI search reads trails from (ceiling / 3 each way), shown
 // while pins are added: on top, bold orange; the map fits the whole box once per box.
@@ -224,13 +277,18 @@ window.showPerimeter = function (n, s, e, w, nf) {
       var el = document.createElement('div');
       el.style.cssText = 'background:#FF6D00;color:#fff;font:bold 14px sans-serif;padding:4px 10px;border-radius:12px;' +
         'box-shadow:0 1px 4px rgba(0,0,0,0.5);white-space:nowrap;pointer-events:none';
-      el.textContent = 'Approximately ' + (nf == 1 ? '1 feature' : nf + ' features') + ' scattered through this area';
+      // AIAREA-2026-12-02 (Fred 10:03): the label explains the screen -- shaded box = planning area, green = reachable
+      el.style.textAlign = 'center'; el.style.whiteSpace = 'normal';
+      el.innerHTML = 'Shaded box: the planning area \u2014 approximately ' + (nf == 1 ? '1 feature' : nf + ' features') +
+        '<br>Green trails: reachable from the trailhead';
       window.__perimLabel = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([(+e + +w) / 2, +n]).addTo(map);
     }
     var k = n + ',' + s + ',' + e + ',' + w;
     if (k !== window.__perimKey) {
       window.__perimKey = k;
-      gtWhenReady(function () { try { map.fitBounds([[+w, +s], [+e, +n]], { padding: 24, duration: 0 }); } catch (e2) { console.log('PERIMETER fit ' + e2); } });
+      // AIGREEN-2026-12-02 (Fred 10:42): the shaded area fills 80% of the screen -- a 10% margin on each side (was a 24 px margin)
+      gtWhenReady(function () { try { var ct = map.getContainer(), px = ct.clientWidth * 0.1, py = ct.clientHeight * 0.1;
+        map.fitBounds([[+w, +s], [+e, +n]], { padding: { top: py, bottom: py, left: px, right: px }, duration: 0 }); } catch (e2) { console.log('PERIMETER fit ' + e2); } });
     }
     console.log('PERIMETER N=' + n + ' S=' + s + ' E=' + e + ' W=' + w);
   } catch (err) { console.log('PERIMETER ' + err); }

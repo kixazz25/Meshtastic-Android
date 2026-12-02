@@ -291,3 +291,63 @@ private fun GpButton(label: String, primary: Boolean, onClick: () -> Unit) {
     }
 }
 
+
+/** AIGREEN-2026-12-02 (Fred 10:40-10:41): THE FULL-AUTO MAP VIEW. After FIND MY RIDES in full auto the full-screen summary
+ *  gives way to this bar so the map shows the planning area (shaded) and the trails reachable from the trailhead (green);
+ *  the search runs after the green trails are drawn, and CONTINUE TO COMPARE appears when the rides are found. Shared --
+ *  both hosts draw it. [working] false = the rides are ready. */
+@Composable
+fun GtAiMapBar(
+    working: Boolean,
+    status: String,
+    onContinue: () -> Unit,
+    /** leave the AI flow -- the X, as on the summary panel. */
+    onCancelBuild: () -> Unit,
+    /** false while the search runs and once the rides are ready (the X would strand an open compare set). */
+    cancelEnabled: Boolean,
+    /** SEAMRULE-2026-11-19: the HOST passes the HELP control. */
+    help: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = gpPanel,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.widthIn(min = 280.dp, max = 600.dp).padding(12.dp)
+    ) {
+        Column(Modifier.padding(16.dp, 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (working) "BUILDING YOUR RIDES" else "YOUR RIDES ARE READY",
+                    color = if (working) gpBlue else gpGreen,
+                    fontSize = 12.sp, fontFamily = gpMono,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                help()
+                GtCloseButton(onCancelBuild, enabled = cancelEnabled)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Shaded box: the planning area. Green: the trails reachable from the trailhead.",
+                color = gpTxt, fontSize = 13.sp, lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (working) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = gpBlue, strokeWidth = 2.dp, modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(11.dp))
+                }
+                Text(
+                    status.ifBlank { "Working\u2026" },
+                    color = if (working) gpBlue else gpGreen, fontSize = 12.sp, fontFamily = gpMono
+                )
+            }
+            if (!working) {
+                Spacer(Modifier.height(10.dp))
+                GpButton("CONTINUE TO COMPARE", primary = true, onClick = onContinue)
+            }
+        }
+    }
+}

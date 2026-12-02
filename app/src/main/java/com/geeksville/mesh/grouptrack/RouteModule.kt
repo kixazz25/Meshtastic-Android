@@ -81,6 +81,11 @@ object GtRoute {
     // switches (Trails, Tracks, Waypoints, Routes), so the compare table can put them back exactly as they were.
     var wv: () -> android.webkit.WebView? = { null }
     var layersNow: () -> List<Int> = { emptyList() }
+    // AITRAILSOFF-2026-12-02 (Fred 10:58): the host's Trails switch (the FILTER's gtSetDisplay). Default does nothing -- the one
+    //  host (GroupTrackScreen, beside layersOnForAi) sets it; unset, the map view simply leaves the trails as they are.
+    var trailsShow: (Boolean) -> Unit   // AIHOST-2026-12-02: the shared seam
+        get() = GtAiHost.trailsShow
+        set(v) { GtAiHost.trailsShow = v }
     // GTAI2-2026-10-23: the compare table -- the planner's batch grid state, in one place.
     val batchOpen = mutableStateOf(false)
     val batchName = mutableStateOf("")
@@ -112,12 +117,12 @@ object GtRoute {
     val resumeReq get() = GtRouteLaunch.resumeReq
     /** IOSMANUAL-2026-11-24: SHARED state now. Delegated; the picker's wording still reads it. */
     val recoveryDetected get() = GtRouteLaunch.recoveryDetected
-    val notice = mutableStateOf("")            // "" = none (CODE RULE 1)
-    val noticeFilter = mutableStateOf(false)   // AIFAIL-2026-11-03: the notice is a failed AI build -- OPEN FILTER beside OK
-    val noticeAllLand = mutableStateOf(false)  // AIFAIL-2026-11-03 v4: the failed build had a land type hidden -- SHOW ALL LAND AND SEARCH AGAIN
-    val selection = mutableStateOf("")        // AIFAIL-2026-11-03 v5: the plan's trails selected / left out ("" = not counted yet)
+    val notice get() = GtAiHost.notice   // AIHOST-2026-12-02: shared ("" = none, CODE RULE 1)
+    val noticeFilter get() = GtAiHost.noticeFilter   // AIHOST-2026-12-02 / AIFAIL-2026-11-03: the notice is a failed AI build -- OPEN FILTER beside OK
+    val noticeAllLand get() = GtAiHost.noticeAllLand  // AIHOST-2026-12-02 / AIFAIL-2026-11-03 v4: the failed build had a land type hidden -- SHOW ALL LAND AND SEARCH AGAIN
+    val selection get() = GtAiHost.selection   // AIHOST-2026-12-02 / AIFAIL-2026-11-03 v5: the plan's trails selected / left out ("" = not counted yet)
     val checks get() = GtAiFlow.checks   // AIBUILD-2026-11-24 (moved to GtAiFlow)   // AIFAILCHECK-2026-11-03: the plan's CHECKS BEFORE THE SEARCH ("" = not run)
-    val trailheadOk = mutableStateOf(true)     // AIFAILCHECK-2026-11-03: a shown trail within 1/2 mile -- false = the search may not start
+    val trailheadOk get() = GtAiHost.trailheadOk   // AIHOST-2026-12-02 / AIFAILCHECK-2026-11-03: a shown trail within 1/2 mile -- false = the search may not start
     val selTable = mutableStateOf(com.geeksville.mesh.convoy.RouteExplorer.SelTable())   // PLANTABLE-2026-11-03: the plan's trail table
     val filterPeek get() = GtAiFlow.filterPeek   // AIBUILD-2026-11-24 (moved to GtAiFlow)   // AIFAIL-2026-11-03 v3: FILTER open over the AI plan -- the plan waits behind BACK TO THE PLAN
     val saveOrigName get() = GtRouteSave.saveOrigName   // ROUTESAVE-2026-12-02: shared state
@@ -210,7 +215,7 @@ object GtRoute {
     val aiSkipOverview get() = GtAiFlow.skipOverview   // AIFLOW-2026-11-23
     val pinNotice get() = GtAiFlow.pinNotice   // AISTATE-2026-11-24
     // AIPERIMCOUNT-2026-11-11 v6 (Fred 09:19): a poor area for AI route planning -> a pop-up the rider must answer (drop pins, or design it anyway)
-    val askWarn = mutableStateOf("")
+    val askWarn get() = GtAiHost.askWarn   // AIHOST-2026-12-02: shared
     val pinTrailName get() = GtAiFlow.pinTrailName   // AISTATE-2026-11-24
     val pinTrailLat get() = GtAiFlow.pinTrailLat   // AISTATE-2026-11-24
     val pinTrailLon get() = GtAiFlow.pinTrailLon   // AISTATE-2026-11-24
@@ -232,6 +237,11 @@ object GtRoute {
     private var pinAssessSeq = 0
     // AIPINWAIT-2026-11-11 (Fred 01:29): ONE pin check at a time -- each builds the whole search-area network (the 00:25 out-of-memory)
     @Volatile private var pinChecking = false
+    // AIGREEN-2026-12-02 (Fred 10:40-10:41): the full-auto MAP VIEW -- the bar over the map after FIND MY RIDES
+    val aiMapView get() = GtAiHost.aiMapView   // AIHOST-2026-12-02: shared
+    val aiFoundNote get() = GtAiHost.aiFoundNote   // AIHOST-2026-12-02 / non-empty = rides found, waiting for CONTINUE TO COMPARE
+    private var searchAfterConnected = false   // FIND MY RIDES pressed while the green trails were still being worked out
+    private var aiTrailsHidden = false         // AITRAILSOFF-2026-12-02: the map view turned Trails off -- it turns them back on
     private var pinCheckAgain = false
     var aiMapReady = false
     // set by the host map: turn Trails, Tracks and Waypoints on for the trailhead step (the planner's AISTEPS layer defaults).
@@ -246,237 +256,42 @@ object GtRoute {
 
     fun aiActive(): Boolean = aiStep.intValue != PIN_STEP_NONE
 
+    /** AIAREA-2026-12-02 (Fred 10:03, 10:06): the planning area and the trails reachable from the trailhead are drawn ONLY in
+     *  FULL AUTO, and only after YES to the loop question -- the box is the right shape for a loop; a point-to-point end could
+     *  sit outside it. Full auto = SUMMARY and the search with no pins. With pins: neither (a pin drop validates reach and
+     *  distance itself). */
+    fun aiAreaShown(): Boolean = GtAiHost.aiAreaShown()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
+
     /** GTAI3: Route panel › AI route design, or the selector's "+ AI route design". NOTHING IS DELETED (Fred 13:35, 14:34) --
      *  the planner cleared leftover AI routes and the unnamed draft here; the AI search does not use them. */
-    fun startAi() {
-        filterPeek.value = false   // AIFAIL-2026-11-03 v3
-        if (routeMode.value) return
-        if (RouteDraftStore.hasOpenBatch()) { openCompare(); return }   // an open compare set first, always
-        aiProgress.value = ""
-        aiBusy.value = false
-        clearPins()
-        routeMethod.intValue = ROUTE_METHOD_SUGGEST
-        addPointMode.value = false        // taps are pins, never vertices
-        routeEntryNonce.intValue++
-        routeMode.value = true            // the planner's outer gate: route mode on keeps popups off and taps coming to the app
-        js("window.__routeMode=true;setRouteMode(true)")
-        layersOnForAi()   // GTAI4-2026-10-23 (Fred 15:36): trails on for the AI build -- from the start, not at the trailhead step
-        aiMapReady = true
-        aiStep.intValue = PIN_STEP_WELCOME
-    }
+    fun startAi() = GtAiHost.startAi()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** AILAUNCH-2026-11-23: what the ADD ROUTE row calls now. It raises the launch panel and stops --
      *  the eval below ([startAi], unchanged) runs from the step effect and replaces the panel. */
-    fun aiLaunch() {
-        filterPeek.value = false   // AIFAIL-2026-11-03 v3, as startAi does
-        if (routeMode.value) return
-        aiStep.intValue = PIN_STEP_LAUNCH
-    }
+    fun aiLaunch() = GtAiHost.aiLaunch()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
-    private fun clearPins() {
-        pinTrailName.value = ""; pinTrailLat.value = 0.0; pinTrailLon.value = 0.0
-        pinNotice.value = ""; pinIsLoop.value = null; pinEndLat.value = 0.0; pinEndLon.value = 0.0
-        pinPoints.value = emptyList(); pinFeas.value = null
-    }
+    private fun clearPins() = GtAiHost.clearPins()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** the planner's pinReset (Start over): back to the trailhead step. */
-    fun pinReset() {
-        filterPeek.value = false   // AIFAIL-2026-11-03 v3
-        clearPins()
-        aiStep.intValue = PIN_STEP_TRAILHEAD
-    }
+    fun pinReset() = GtAiHost.pinReset()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** the planner's aiCancelBuild: leave the AI flow completely. Nothing on disk is touched. */
-    fun aiCancel() {
-        filterPeek.value = false   // AIFAIL-2026-11-03 v3
-        clearPins()
-        aiStep.intValue = PIN_STEP_NONE
-        aiBusy.value = false
-        routeMode.value = false
-        addPointMode.value = false
-        routeMethod.intValue = ROUTE_METHOD_P2P
-        js("window.__pinSelect=false;showAimRing(false);clearPins();window.__routeMode=false;setRouteMode(false)")
-    }
+    fun aiCancel() = GtAiHost.aiCancel()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** the planner's gpRunAssess, copied: is every pin reachable, and what does the ride come to? */
-    fun runAssess(ctx: android.content.Context) {
-        val aLat = pinTrailLat.value
-        val aLon = pinTrailLon.value
-        if (aLat == 0.0 && aLon == 0.0) { pinFeas.value = null; return }
-        val loop = pinIsLoop.value
-        val eLat = pinEndLat.value
-        val eLon = pinEndLon.value
-        val pts = pinPoints.value
-        val nm = pinRideName.value
-        val mLo = pinMiLow.intValue.toDouble()
-        val mHi = pinMiHigh.intValue.toDouble()
-        val sLo = pinMphLow.intValue.toDouble()
-        val sHi = pinMphHigh.intValue.toDouble()
-        if (pinChecking) { pinCheckAgain = true; return }   // AIPINWAIT-2026-11-11: runs when the check in progress finishes
-        pinChecking = true
-        pinAssessSeq += 1
-        val seq = pinAssessSeq
-        Thread {
-            var out: com.geeksville.mesh.convoy.RouteExplorer.PinFeasibility? = null
-            try {
-                SpatialDbManager.init(ctx)
-                val db = SpatialDbManager.getSpatialDb()
-                if (db != null) {
-                    val shape = if (loop == false) com.geeksville.mesh.convoy.RouteExplorer.RouteShape.PointToPoint(eLat, eLon)
-                                else com.geeksville.mesh.convoy.RouteExplorer.RouteShape.Loop
-                    out = com.geeksville.mesh.convoy.RouteExplorer.assess(db,
-                        com.geeksville.mesh.convoy.RouteExplorer.Request(anchorLat = aLat, anchorLon = aLon, name = nm,
-                            milesLow = mLo, milesHigh = mHi, mphLow = sLo, mphHigh = sHi), pts, shape)
-                }
-            } catch (e: Exception) {
-                gtLogger("GuidedPin").e { "assess failed: " + e.message }
-            }
-            val res = out
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                pinChecking = false   // AIPINWAIT-2026-11-11
-                if (pinCheckAgain) { pinCheckAgain = false; android.os.Handler(android.os.Looper.getMainLooper()).post { runAssess(ctx) } }
-                if (res != null && seq >= pinFeasSeq) {
-                    pinFeasSeq = seq
-                    pinFeas.value = res
-                    if (pinPoints.value.isNotEmpty()) {
-                        // PININDEX-2026-10-28: assess numbers the trailhead 0 and the pins 1..n -- the newest pin is pinPoints.size.
-                        // Was size - 1: the first pin was never checked and each later drop checked the PREVIOUS pin.
-                        val last = pinPoints.value.size
-                        val noRoute = res.unreachable.contains(last) || res.onFragment.contains(last)
-                        if (noRoute) {
-                            pinPoints.value = pinPoints.value.dropLast(1)
-                            pinNotice.value = "No route to this pin."
-                        } else if (res.overMiles > 0.0) {
-                            pinPoints.value = pinPoints.value.dropLast(1)
-                            pinNotice.value = "That pin puts the ride past your distance."
-                        }
-                    }
-                }
-            }
-        }.start()
-    }
+    @Suppress("UNUSED_PARAMETER") fun runAssess(ctx: android.content.Context) = GtAiHost.runAssess()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     // AICONNECTED-2026-11-11 (Fred 12:41): draw the trails connected to the trailhead while pins are dropped -- run like a pin check
     //  (AIPINWAIT), so a tap waits and two network builds never run at once
-    fun showConnected(ctx: android.content.Context) {
-        val aLat = pinTrailLat.value; val aLon = pinTrailLon.value
-        if (aLat == 0.0 && aLon == 0.0) return
-        if (pinChecking) return
-        pinChecking = true
-        val loop = pinIsLoop.value; val eLat = pinEndLat.value; val eLon = pinEndLon.value
-        val mLo = pinMiLow.intValue.toDouble(); val mHi = pinMiHigh.intValue.toDouble()
-        val sLo = pinMphLow.intValue.toDouble(); val sHi = pinMphHigh.intValue.toDouble()
-        Thread {
-            val sb = StringBuilder("[")
-            try {
-                SpatialDbManager.init(ctx)
-                val db = SpatialDbManager.getSpatialDb()
-                if (db != null) {
-                    val shape = if (loop == false) com.geeksville.mesh.convoy.RouteExplorer.RouteShape.PointToPoint(eLat, eLon)
-                                else com.geeksville.mesh.convoy.RouteExplorer.RouteShape.Loop
-                    val lines = com.geeksville.mesh.convoy.RouteExplorer.connectedLines(db,
-                        com.geeksville.mesh.convoy.RouteExplorer.Request(anchorLat = aLat, anchorLon = aLon, name = pinRideName.value,
-                            milesLow = mLo, milesHigh = mHi, mphLow = sLo, mphHigh = sHi), shape)
-                    for (ln in lines) {
-                        if (ln.size < 2) continue
-                        if (sb.length > 1) sb.append(',')
-                        sb.append('[')
-                        for ((pi, p) in ln.withIndex()) { if (pi > 0) sb.append(','); sb.append("[%.5f,%.5f]".format(java.util.Locale.US, p[0], p[1])) }
-                        sb.append(']')
-                    }
-                }
-            } catch (e: Exception) { gtLogger("GuidedPin").e { "AICONNECTED-2026-11-11: failed: " + e.message } }
-            sb.append(']')
-            val json = sb.toString()
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                pinChecking = false
-                if (pinCheckAgain) { pinCheckAgain = false; android.os.Handler(android.os.Looper.getMainLooper()).post { runAssess(ctx) } }
-                if (aiStep.intValue == PIN_STEP_INCLUDE) js("if (window.showConnected) showConnected('" + json + "')")
-            }
-        }.start()
-    }
+    @Suppress("UNUSED_PARAMETER") fun showConnected(ctx: android.content.Context) = GtAiHost.showConnected()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** the planner's onProximityTap, copied: a tap while the flow asks for a place (the page sends it only while __pinSelect). */
-    fun onPinTap(ctx: android.content.Context, lat: Double, lon: Double) {
-        val step = aiStep.intValue
-        if ((step == PIN_STEP_ENDPOINT || step == PIN_STEP_INCLUDE) && pinChecking) {   // AIPINWAIT-2026-11-11: the last pin is still being checked
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(ctx, "Checking your last pin -- one moment.", android.widget.Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
-        if (step == PIN_STEP_ENDPOINT) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                pinEndLat.value = lat
-                pinEndLon.value = lon
-                pinNotice.value = ""
-                runAssess(ctx)
-            }
-            return
-        }
-        if (step == PIN_STEP_INCLUDE) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                val cosLat = Math.cos(Math.toRadians(lat))
-                val hit = pinPoints.value.indexOfFirst { p ->
-                    val dy = (p.first - lat) * 69.0
-                    val dx = (p.second - lon) * 69.0 * cosLat
-                    Math.hypot(dy, dx) < PIN_REMOVE_MI
-                }
-                if (hit >= 0) {
-                    pinPoints.value = pinPoints.value.filterIndexed { i, _ -> i != hit }
-                    pinNotice.value = ""
-                } else if (pinPoints.value.size >= PIN_MAX) {
-                    pinNotice.value = "Five places is the most a ride can be planned around. Tap one of your pins to remove it first."
-                } else {
-                    pinPoints.value = pinPoints.value + (lat to lon)
-                    pinNotice.value = ""
-                }
-                android.widget.Toast.makeText(ctx, pinPoints.value.size.toString() + " of " + PIN_MAX + " places",
-                    android.widget.Toast.LENGTH_SHORT).show()
-                runAssess(ctx)
-            }
-            return
-        }
-        if (step == PIN_STEP_TRAILHEAD) {
-            Thread {
-                var nm: String? = null
-                var la = 0.0
-                var lo = 0.0
-                try {
-                    SpatialDbManager.init(ctx)
-                    val hit = gpNearestTrailhead(lat, lon, TRAILHEAD_SELECT_MI)
-                    if (hit != null) {
-                        nm = hit["name"] ?: "Trailhead"
-                        gpParsePointWkt(hit["geometry"])?.let { la = it[0]; lo = it[1] }
-                    }
-                } catch (e: Exception) {
-                    gtLogger("GuidedPin").e { "select failed: " + e.message }
-                }
-                val fnm = nm
-                val trailsOff = layersNow().getOrElse(0) { 0 } == 0   // 0 = DS_OFF (the planner's trailState == DS_OFF)
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (fnm == null) {
-                        pinNotice.value = "No trailhead there. Tap the trailhead marker itself, or add one with a long press."
-                    } else if (trailsOff || SpatialDbManager.getSpatialDb()?.let {
-                            com.geeksville.mesh.convoy.RouteExplorer.nearestShownTrailMeters(it, la, lo) } == null) {
-                        // AIFAILCHECK-2026-11-03 (Fred 07:16-07:18): 1/2 mile; FILTER, not the map key; a hidden trail inside the ring is named
-                        val hid = SpatialDbManager.getSpatialDb()?.let { com.geeksville.mesh.convoy.RouteExplorer.nearestShownTrailMeters(it, la, lo,
-                            com.geeksville.mesh.convoy.RouteExplorer.TRAILHEAD_CHECK_M, "") }
-                        pinNotice.value = "No trail you are showing is within 1/2 mile of this trailhead (the circle). " +
-                            (if (hid != null) "A trail FILTER is hiding is ${"%.0f".format(hid)} m away: turn its land or trail type on in FILTER, " +
-                                "or choose a trailhead within 1/2 mile of a trail."
-                            else "Choose a trailhead within 1/2 mile of a trail.")
-                    } else {
-                        pinTrailName.value = fnm
-                        pinTrailLat.value = la
-                        pinTrailLon.value = lo
-                        pinNotice.value = ""
-                        aiStep.intValue = PIN_STEP_RETURN
-                    }
-                }
-            }.start()
-        }
+    /** AIHOST-2026-12-02: the page's onProximityTap -> THE SHARED PIN TAP (GtAiFlow.onPinTap -- RouteModule.kt's own, moved
+     *  verbatim on 11-24 for the iPad; Android now runs it too, through the seams GtRouteHost installs). */
+    @Suppress("UNUSED_PARAMETER") fun onPinTap(ctx: android.content.Context, lat: Double, lon: Double) {
+        aiScope.launch { GtAiFlow.onPinTap(lat, lon) }
     }
+    private val aiScope = kotlinx.coroutines.MainScope()
 
     // HOME1-2026-10-23 (Fred 21:21 -- the planner-only functions get their home before the planner goes):
     //   a saved route's narrative ("" = none open), the work-in-progress narrative, and the host map's detail card opener.
@@ -600,51 +415,10 @@ object GtRoute {
     }
 
     /** AIFAIL-2026-11-03 v4 (Fred 06:52): one tap -- Public, Private and Restricted on, the map redrawn, the same search again. */
-    fun showAllLandAndSearch(ctx: android.content.Context) {
-        val f = com.geeksville.mesh.convoy.TrailFilterState
-        f.setLand("ALL"); f.setRestricted(true)
-        GtOpenModule.trailsTick.intValue++
-        notice.value = ""; noticeFilter.value = false; noticeAllLand.value = false
-        gtLogger("RouteExplorer").i { "AIFAIL: all land on, searching again -- ${f.whereOrEmpty()}" }
-        findRides(ctx)
-    }
+    @Suppress("UNUSED_PARAMETER") fun showAllLandAndSearch(ctx: android.content.Context) = GtAiHost.showAllLandAndSearch()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** AIFAIL-2026-11-03 v5 (Fred 06:54): count the plan's trails selected / left out for the current start, distance and FILTER. */
-    fun refreshSelection() {
-        val req = com.geeksville.mesh.convoy.RouteExplorer.Request(anchorLat = pinTrailLat.value, anchorLon = pinTrailLon.value,
-            name = pinRideName.value, milesLow = pinMiLow.intValue.toDouble(), milesHigh = pinMiHigh.intValue.toDouble(),
-            mphLow = pinMphLow.intValue.toDouble(), mphHigh = pinMphHigh.intValue.toDouble(), includePoints = pinPoints.value)
-        checks.value = "CHECKS BEFORE THE SEARCH\nchecking…"; trailheadOk.value = true   // AIFAILCHECK-2026-11-03
-        Thread {
-            val db = SpatialDbManager.getSpatialDb()
-            selection.value = if (db == null) "" else com.geeksville.mesh.convoy.RouteExplorer.selectionBreakdown(db, req)
-            selTable.value = if (db == null) com.geeksville.mesh.convoy.RouteExplorer.SelTable() else com.geeksville.mesh.convoy.RouteExplorer.selectionTable(db, req)   // PLANTABLE-2026-11-03
-            // AIFAILCHECK-2026-11-03 (Fred 07:14-07:18): the two common failures, before the search
-            if (db != null) try {
-                val RX = com.geeksville.mesh.convoy.RouteExplorer
-                val near = RX.nearestShownTrailMeters(db, req.anchorLat, req.anchorLon)
-                val c1 = if (near != null) "✓ Trailhead is ${"%.0f".format(near)} m from a trail you are showing" else {
-                    val hid = RX.nearestShownTrailMeters(db, req.anchorLat, req.anchorLon, RX.TRAILHEAD_CHECK_M, "")
-                    "✗ No trail you are showing is within 1/2 mile of the trailhead -- " +
-                        (if (hid != null) "a trail FILTER is hiding is ${"%.0f".format(hid)} m away (SEE / CHANGE FILTER)" else "START OVER with another trailhead")
-                }
-                // AICHECKNONET-2026-11-10 (Fred 22:48 "why build before the final selection"): no trail network before the search -- the
-                //  connected-miles check built the whole network on every plan / step / FILTER change, beside the search's own build
-                //  (three Moab networks at once = OutOfMemoryError, 11-10 22:12). -1 = not checked here: c2 below stays empty; the
-                //  search builds the network ONCE, on the final selection, and reports a network too short for the distance itself.
-                val mi = -1.0
-                val lo = req.milesLow.toInt(); val hi = req.milesHigh.toInt()
-                val c2 = when {
-                    near == null || mi < 0 -> ""
-                    mi >= req.milesLow -> "✓ Connected trails from the trailhead: ${mi.toInt()} mi"
-                    mi >= req.milesLow / 2 -> "⚠ Connected trails from the trailhead: ${mi.toInt()} mi -- short for $lo-$hi mi; rides may repeat trails or none may fit"
-                    else -> "✗ Connected trails from the trailhead: ${mi.toInt()} mi -- not enough for $lo-$hi mi. Lower the distance, or SEE / CHANGE FILTER"
-                }
-                trailheadOk.value = near != null
-                checks.value = "CHECKS BEFORE THE SEARCH\n$c1" + (if (c2.isNotEmpty()) "\n$c2" else "")
-            } catch (e: Exception) { checks.value = ""; trailheadOk.value = true; gtLogger("RouteExplorer").w { "AIFAILCHECK: ${e.message}" } }
-        }.start()
-    }
+    fun refreshSelection() = GtAiHost.refreshSelection()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** AIFAILCHECK-2026-11-03: the AI plan ("I am about to design ...") is on screen -- not searching. */
     fun planShowing(): Boolean = routeMode.value && aiStep.intValue == PIN_STEP_SUMMARY && !aiBusy.value
@@ -711,10 +485,7 @@ object GtRoute {
     /** the planner's FIND MY RIDES, copied: the search builds the routes and records the compare set; then the COMPARE TABLE
      *  opens on them (ONE MAP goes straight there -- the planner's results panel in between is not copied). */
     fun findRides(ctx: android.content.Context) {
-        if (pinChecking) {   // AIPINWAIT-2026-11-11: the search builds its own network -- not while a pin check is building one
-            android.widget.Toast.makeText(ctx, "Checking your last pin -- one moment, then press again.", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (!GtAiHost.searchMayStart()) return   // AIHOST-2026-12-02: the shared start (the map view, the green trails' wait)
         pinNotice.value = ""
         aiStep.intValue = PIN_STEP_SEARCH
         aiBusy.value = true
@@ -787,68 +558,22 @@ object GtRoute {
                 err = "Could not build rides: " + (e.message ?: "error")
             }
             val fMade = made
-            val fLow = lowUsed   // AIFLOOR10-2026-11-11
+            val fLow = lowUsed
             val fErr = err
-            val fSum = summary   // AIFAIL-2026-11-03
+            val fSum = summary
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                aiBusy.value = false
-                if (fMade > 0 && RouteDraftStore.hasOpenBatch()) {
-                    if (fLow < mLo) android.widget.Toast.makeText(ctx, "No $mLo-$mHi mile rides from this trailhead — showing rides from $fLow miles.",
-                        android.widget.Toast.LENGTH_LONG).show()   // AIFLOOR10-2026-11-11
-                    // the flow ends; the compare table takes over (it turns route mode off and fits the routes)
-                    aiStep.intValue = PIN_STEP_NONE
-                    routeMode.value = false
-                    routeMethod.intValue = ROUTE_METHOD_P2P
-                    js("window.__pinSelect=false;showAimRing(false);clearPins()")
-                    clearPins()
-                    openCompare()
-                } else {
-                    // VISIBLE: back to the summary with the reason -- Start over or Cancel build from there.
-                    aiStep.intValue = PIN_STEP_SUMMARY
-                    // AIFAIL-2026-11-03 (Fred 11-02): the full recipe and what was searched; with any land type hidden, lead with the one
-                    //  change that guarantees results -- Public, Private and Restricted on ("private on guarantees results"); OPEN FILTER.
-                    val tf = com.geeksville.mesh.convoy.TrailFilterState
-                    val allLand = tf.land != "PUBLIC" && tf.land != "PRIVATE" && tf.restricted
-                    noticeFilter.value = true
-                    noticeAllLand.value = !allLand   // AIFAIL-2026-11-03 v4
-                    // AIFEWFEAT-2026-11-10 (Fred 23:27): stopped for lack of features (and no pins dropped) -> say so, with the count, and how to
-                    //  get rides: drop points on the trails -- the planner builds around them (dropped points are features to it).
-                    val fst = com.geeksville.mesh.convoy.RouteExplorer.lastStats
-                    val fewFeatures = fErr.isEmpty() && pins.isEmpty() &&
-                        (fst.stop.startsWith("no features") || fst.stop.contains("features here, but no ride"))
-                    val nf = if (fst.features < 0) 0 else fst.features
-                    // AIFAILNOTICE-2026-11-11 (Fred 08:23): say what this trailhead can reach -- features AND miles of connected trail
-                    val tmi = fst.trailMiles
-                    val reach = "from this trailhead the planner can reach " + (if (nf == 1) "1 feature" else "$nf features") +
-                        (if (tmi >= 0.0) " on " + Math.round(tmi) + " miles of connected trail" else "")
-                    // AIFAILLONGEST-2026-11-11 (Fred 08:24): what IS possible from here -- the longest loop the search solved, when under the floor
-                    val lmi = fst.longestMiles
-                    val best = if (lmi > 0.0 && lmi < mLo) "The longest ride the planner can build here is about " + Math.round(lmi) +
-                        " miles (through " + fst.longestFeatures + " features). Over rough ground a ride that long can be a full day -- " +
-                        "set the distance to about " + Math.round(lmi) + " miles to see it.\n\n" else ""
-                    // AIFAILSHORT-2026-11-11 (Fred 08:29 "the message should be smaller"): one line of what is here, Fred's line, one line of what to do
-                    val here = (if (nf == 1) "1 feature" else "$nf features") +
-                        (if (tmi >= 0.0) " on " + Math.round(tmi) + " miles of connected trail" else "") + " from this trailhead." +
-                        (if (lmi > 0.0 && lmi < mLo) " The longest ride here is about " + Math.round(lmi) + " miles." else "")
-                    notice.value = (if (fErr.isNotEmpty()) fErr + "\n\n"
-                        else if (fewFeatures || fst.features >= 0) "Not a good area for a $mLo-$mHi mile ride: " + here + "\n\n"
-                        else "No rides could be built from that trailhead and distance.\n\n") +
-                        (if (!allLand) "Some land types are hidden. Turn on Public, Private and Restricted in FILTER and search again: " +
-                            "every trail is then searched, and the map shows which parts cross private land and which are closed to " +
-                            "motor vehicles.\n\n"
-                        else "") +
-                        // AIFAILNOTICE-2026-11-11 (Fred 08:22): the instruction on every failed search
-                        "With so few features and trail connections, the manual route planner is the better choice here. Or START OVER: " +   // AIFAILSHORT-2026-11-11
-                        "pick a trailhead with more connected trails inside the orange rectangle, or drop pins along connected trails.\n\n" +
-                        "What was searched:\n" + fSum.ifEmpty { "(not recorded)" } +
-                        (if (selection.value.isNotEmpty()) "\n\nTrails in this search:\n" + selection.value else "") +
-                        (if (!allLand) "\n\nSHOW ALL LAND AND SEARCH AGAIN does that in one tap. " else "\n\n") +
-                        "OPEN FILTER to see or change the trail selection, then BACK TO THE PLAN to search again. " +
-                        "To report it, tap ISSUE: the report carries this search and its recipe."
-                }
+                GtAiHost.searchDone(fMade, fLow, fErr, fSum, mLo, mHi, pins)   // AIHOST-2026-12-02: the shared finish
             }
         }.start()
     }
+
+    /** AIGREEN-2026-12-02 / AITRAILSOFF-2026-12-02: the map view ends -- the bar goes, and the Trails it turned off come back on.
+     *  Every way out passes here (clearPins: start, start over, cancel, CONTINUE TO COMPARE; and a failed search). */
+    private fun endMapView() = GtAiHost.endMapView()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
+
+    /** AIGREEN-2026-12-02: the AI flow ends and the compare table takes over (it turns route mode off and fits the routes) --
+     *  the body that stood at the end of [findRides], unchanged; the map view's CONTINUE TO COMPARE calls it too. */
+    fun continueToCompare() = GtAiHost.continueToCompare()   // AIHOST-2026-12-02: the shared body (GtAiHost.kt)
 
     /** GTROUTE1B-2026-10-23: the manual checks after the AI check. true = something pending was shown. */
     /** GTROUTE1C-2026-10-23 (Fred 14:05): drafts the rider is building -- an open AI compare set's routes are left out. */
@@ -942,18 +667,28 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
     // RouteExplorer.PinFeasibility (RouteExplorer.kt:91), so nothing is converted by hand twice.
     // TRAILTABLE-2026-11-24: the redraw half of a FILTER change, as Android has always done it.
     GtAiFlow.filterChanged = { GtOpenModule.trailsTick.intValue++; R.refreshSelection() }
-    GtAiFlow.refreshSelection = { R.refreshSelection() }
+    // AIHOST-2026-12-02: the AI flow is ONE COPY (GtAiHost.kt). This host supplies only what is its own: the search body
+    //  (AIHOST-7), the compare table (AIHOST-6), its database, its Trails switch, its portrait lock and the pin tap's lookups.
     GtAiFlow.findRides = { R.findRides(ctx) }
-    GtAiFlow.runAssess = { R.runAssess(ctx) }
-    GtAiFlow.pinReset = { R.pinReset() }
-    GtAiFlow.aiCancel = { R.aiCancel() }
-    GtAiFlow.pinFeas = {
-        R.pinFeas.value?.let { f ->
-            com.grouptrack.shared.route.GtRoute.PinFeasibility(
-                f.order, f.totalMiles, f.legMiles, f.snapFeet, f.onFragment,
-                f.unreachable, f.marginalMiles, f.overMiles, f.underMiles)
-        }
-    }
+    GtAiFlow.openCompare = { R.openCompare() }
+    GtAiFlow.dbConn = { SpatialDbManager.init(ctx); SpatialDbManager.getSpatialDb()?.let { GtAppDb.wrap(it) } }
+    GtAiFlow.waypointNameAt = { la, lo -> SpatialDbManager.waypointNameAt(la, lo) }
+    GtAiHost.selDb = { SpatialDbManager.init(ctx); SpatialDbManager.getSpatialDb()?.let { GtAppDb.wrap(it) } }
+    GtAiHost.selOnMain = false
+    GtAiHost.trailsLayerOff = { R.layersNow().getOrElse(0) { 0 } == 0 }   // 0 = DS_OFF (the planner's trailState == DS_OFF)
+    GtAiHost.lockPortrait = { on -> (ctx as? android.app.Activity)?.requestedOrientation =
+        if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    // OWNER1202-2026-12-02: the pin tap's five seams -- Android's own lookups (gpNearestTrailhead, nearestShownTrailMeters)
+    GtAiFlow.nearestTrailheadAt = { la, lo -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.init(ctx)
+        gpNearestTrailhead(la, lo, TRAILHEAD_SELECT_MI)?.let { h -> (h["name"] ?: "Trailhead") to (gpParsePointWkt(h["geometry"]) ?: doubleArrayOf(0.0, 0.0)) } } }
+    GtAiFlow.trailsShown = { !GtAiHost.trailsLayerOff() }
+    GtAiFlow.shownTrailMetersAt = { la, lo -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.getSpatialDb()?.let { com.geeksville.mesh.convoy.RouteExplorer.nearestShownTrailMeters(it, la, lo) } } }
+    GtAiFlow.hiddenTrailMetersAt = { la, lo -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.getSpatialDb()?.let { com.geeksville.mesh.convoy.RouteExplorer.nearestShownTrailMeters(it, la, lo,
+            com.geeksville.mesh.convoy.RouteExplorer.TRAILHEAD_CHECK_M, "") } } }
+    GtAiHost.install()
 
     GtRouteLaunch.listDrafts = { RouteDraftStore.listDrafts().map { it.name to it.pointCount } }
     GtRouteLaunch.isInOpenBatch = { n -> RouteDraftStore.isInOpenBatch(n) }
@@ -989,103 +724,7 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
     // GTROUTE1G-2026-10-23: clearing resumeReq restarts this effect, so the draw runs in scope.
     GtRouteLaunch.ResumeEffect()   // MANUALSTART-2026-12-02: this effect's body, moved to shared code unchanged
 
-    // ── GTAI3-2026-10-23: the AI flow's map effects (the planner's LaunchedEffect(pinStep) / LaunchedEffect(pinPoints), copied) ──
-    androidx.compose.runtime.LaunchedEffect(R.aiStep.intValue) {
-        val step = R.aiStep.intValue
-        /* AILAUNCH-2026-11-23: the launch panel is up; now run THE EXISTING EVAL, unchanged.
-         * [startAi] is called exactly as the row called it before -- its own hasOpenBatch check opens
-         * the compare table, or it begins the build and moves to step 1/6.
-         * ⚠ When compare wins, the launch panel stands down (the step goes back to NONE), because
-         *   startAi returns early there and would otherwise leave this panel over the table. */
-        if (step == PIN_STEP_LAUNCH) {
-            R.startAi()
-            if (R.batchOpen.value) R.aiStep.intValue = PIN_STEP_NONE
-            return@LaunchedEffect
-        }
-        val on = step == PIN_STEP_TRAILHEAD || step == PIN_STEP_ENDPOINT || step == PIN_STEP_INCLUDE
-        R.js("window.__pinSelect=" + on + ";")
-        if (step == PIN_STEP_WELCOME) {
-            (ctx as? android.app.Activity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
-        R.js("showAimRing(" + (step == PIN_STEP_TRAILHEAD) + ")")
-        // GTAI4B-2026-10-23 (Fred 15:44): Trails and Waypoints STAY ON through the build -- set again at every trailhead step.
-        if (step == PIN_STEP_TRAILHEAD) {
-            R.aiMapReady = true
-            R.layersOnForAi()
-        }
-        if (step == PIN_STEP_NONE) {
-            R.aiMapReady = false
-            // the lock cannot outlive the flow (the planner's DisposableEffect)
-            (ctx as? android.app.Activity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(R.pinPoints.value) {
-        val json = R.pinPoints.value.joinToString(",", "[", "]") { "[%.6f,%.6f]".format(it.first, it.second) }
-        R.js("renderPins('" + json + "')")
-    }
-    // AICONNECTED-2026-11-11 (Fred 12:41): the connected trails, in green, while pins are dropped; cleared on every other step
-    androidx.compose.runtime.LaunchedEffect(R.aiStep.intValue, R.pinTrailLat.value, R.pinTrailLon.value, R.pinMiHigh.intValue, R.pinIsLoop.value) {
-        if (R.aiStep.intValue == PIN_STEP_INCLUDE) R.showConnected(ctx) else R.js("if (window.clearConnected) clearConnected();")
-    }
-    // AIPERIMETER-2026-11-11 (Fred 07:48): the planning perimeter while pins are added -- the SAME box as the search's corridorBox
-    //  (ceiling / 3 each way from the trailhead). Loop rides only; cleared on every other step.
-    androidx.compose.runtime.LaunchedEffect(R.aiStep.intValue, R.pinTrailLat.value, R.pinTrailLon.value, R.pinMiHigh.intValue, R.pinIsLoop.value) {
-        val st = R.aiStep.intValue
-        val la = R.pinTrailLat.value; val lo = R.pinTrailLon.value
-        val show = (st == PIN_STEP_ASK || st == PIN_STEP_INCLUDE) && R.pinIsLoop.value != false && !(la == 0.0 && lo == 0.0)   // AIPERIMCOUNT-2026-11-11 v3: from the ASK step
-        if (!show) { R.js("if (window.clearPerimeter) clearPerimeter();") } else {
-            val rMi = R.pinMiHigh.intValue.toDouble() / 3.0
-            val dLat = rMi / 69.0
-            val dLon = rMi / (69.0 * maxOf(0.2, Math.cos(Math.toRadians(la))))
-            // AIPERIMCOUNT-2026-11-11 (Fred 08:36 / 09:09-09:10): the features inside the rectangle and how far out they reach -- one query,
-            //  the search's own feature rule (no network). Reach decides: a ride is a loop through features, so they must reach out.
-            val nb = la + dLat; val sb = la - dLat; val eb = lo + dLon; val wb = lo - dLon
-            val kx = 69.0 * Math.cos(Math.toRadians(la))
-            val fr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                var c = -1; var far = 0.0
-                try {
-                    SpatialDbManager.init(ctx)
-                    SpatialDbManager.getSpatialDb()?.rawQuery(
-                        "SELECT lat, lon FROM reference_points WHERE name IS NOT NULL AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? " +
-                            "AND COALESCE(fclass, 'other') NOT IN ('county','city','town','tree','village','locality','hamlet','suburb','farm')",
-                        arrayOf(sb.toString(), nb.toString(), wb.toString(), eb.toString()))?.use { cur ->
-                        c = 0
-                        while (cur.moveToNext()) {
-                            c++
-                            val dy = (cur.getDouble(0) - la) * 69.0; val dx = (cur.getDouble(1) - lo) * kx
-                            far = maxOf(far, Math.sqrt(dx * dx + dy * dy))
-                        }
-                    }
-                } catch (e: Exception) { gtLogger("GuidedPin").e { "AIPERIMCOUNT-2026-11-11: count failed: " + e.message } }
-                c to far
-            }
-            val nf = fr.first; val farMi = fr.second
-            val mLoAsk = R.pinMiLow.intValue
-            gtLogger("GuidedPin").i { ("AIPERIMCOUNT-2026-11-11: " + nf + " feature(s) in the planning perimeter, the farthest " +
-                "%.1f".format(farMi) + " mi from the trailhead (minimum asked " + mLoAsk + " mi)") }
-            if (st == PIN_STEP_ASK && nf >= 0) {   // AIPERIMCOUNT-2026-11-11 v5 (Fred 09:10): good candidate, or drop pins -- decided on REACH
-                val nfs = "approximately " + nf + (if (nf == 1) " feature" else " features") +
-                    (if (nf > 0) ", the farthest about " + Math.round(farMi) + " miles from the trailhead" else "")
-                val goodAi = nf > 0 && farMi * AI_REACH_FACTOR >= mLoAsk
-                R.pinNotice.value = if (goodAi) "This area contains " + nfs +
-                        " and is a good candidate for the AI build. Answer NO and the ride is designed for you, or drop pins to steer it."
-                    else "This area is not a good candidate for AI route planning because of the lack of connected trails and features " +
-                        "(" + nfs + ")." + (if (mLoAsk > AI_RETRY_FLOOR) " The minimum ride distance has been lowered from " + mLoAsk + " to " +
-                        AI_RETRY_FLOOR + " miles so the planner builds what this network can carry." else "") +
-                        " We suggest you add pins: each adds a feature and the trails it is on, to extend the ride network. " +
-                        "Pins can only be dropped on trails connected to this trailhead's trail network: a pin with no route to connect it is not accepted."
-                R.askWarn.value = if (goodAi) "" else R.pinNotice.value   // AIPERIMCOUNT-2026-11-11 v6: the pop-up
-                // AIPERIMCOUNT-2026-11-11 v11 (Fred 09:34 "do not require the failure before we lower trail distance"): a poor area lowers the
-                //  request's minimum NOW, so the first search already runs from 10 miles (the review screen shows it)
-                if (!goodAi && mLoAsk > AI_RETRY_FLOOR) {
-                    R.pinMiLow.intValue = AI_RETRY_FLOOR
-                    gtLogger("GuidedPin").i { "AIPERIMCOUNT-2026-11-11: poor area -- minimum lowered from " + mLoAsk + " to " + AI_RETRY_FLOOR + " mi" }
-                }
-            }
-            R.js("if (window.showPerimeter) showPerimeter(" + "%.6f,%.6f,%.6f,%.6f".format(java.util.Locale.US,
-                nb, sb, eb, wb) + "," + nf + ");")
-        }
-    }
+    // AIHOST-2026-12-02: the AI flow's map effects are in GtAiLayer (GtAiHost.kt), shared.
 
     // ── the toolbar: LOCKED to the launched method (one mode; the other is not shown) ──
     if (R.routeMode.value && !R.aiActive()) {   // GTAI3-2026-10-23: the AI flow has its own screens
@@ -1099,145 +738,12 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
         )
     }
 
-    // ── GTAI3-2026-10-23: the AI flow's screens (the planner's, copied): overview + distance, the guided steps with the
-    //    mileage HUD, then the summary and the search. Cancel build leaves completely; Back does not drop it.
-    if (R.aiActive()) {
-        androidx.activity.compose.BackHandler(enabled = true) {
-            android.widget.Toast.makeText(ctx, "Use Cancel build to leave AI route design.", android.widget.Toast.LENGTH_SHORT).show()
-        }
-        val step = R.aiStep.intValue
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-            if (step == PIN_STEP_LAUNCH) {
-                // AILAUNCH-2026-11-23: the SHARED panel, in the same place and the same frame as 1/6.
-                GtAiLaunchPanel(
-                    onCancel = { R.aiCancel() },
-                    help = { GtHelpButton("route.ai") },
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.94f).fillMaxHeight(0.55f)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                )
-            } else if (step == PIN_STEP_WELCOME || step == PIN_STEP_DISTANCE) {
-                GtAiStepPanel(   /* GTAI4-2026-10-23: ONE MAP's copy, HELP X */
-                    isOverview = step == PIN_STEP_WELCOME,
-                    stepLabel = if (step == PIN_STEP_WELCOME) "1 / 6" else "2 / 6",
-                    dontShowAgain = R.aiSkipOverview.value,
-                    onDontShowAgain = { R.aiSkipOverview.value = it },
-                    miLow = R.pinMiLow.intValue, miHigh = R.pinMiHigh.intValue,
-                    mphLow = R.pinMphLow.intValue, mphHigh = R.pinMphHigh.intValue,
-                    onMiles = { lo, hi -> R.pinMiLow.intValue = lo; R.pinMiHigh.intValue = hi },
-                    onSpeed = { lo, hi -> R.pinMphLow.intValue = lo; R.pinMphHigh.intValue = hi },
-                    hoursText = run {
-                        val lo = Math.round(R.pinMiLow.intValue.toDouble() / R.pinMphHigh.intValue.toDouble().coerceAtLeast(1.0))
-                        val hi = Math.round(R.pinMiHigh.intValue.toDouble() / R.pinMphLow.intValue.toDouble().coerceAtLeast(1.0))
-                        "$lo to $hi hours"
-                    },
-                    // AISTEPSHARED-2026-11-23: the panel is shared now, so the HOST passes HELP.
-                    help = { GtHelpButton("route.ai") },
-                    onCancel = { R.aiCancel() },
-                    onContinue = {
-                        if (step == PIN_STEP_WELCOME) R.aiStep.intValue = PIN_STEP_DISTANCE
-                        else { R.pinRideName.value = ""; R.aiProgress.value = ""; R.pinReset() }
-                    },
-                    // GTAI5-2026-10-23 (Fred 15:57): a centred panel half the screen high -- full screen ran the text off the edges.
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.94f).fillMaxHeight(0.55f)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                )
-            } else {
-                // AIGUIDED-2026-11-24: SUMMARY / STEPS / ACTIONS are computed in commonMain now
-                // (GtAiFlow.summaryText / guidedSteps / guidedActions) so the iPad draws the same
-                // steps 3-6 from the same lists. The LaunchedEffect stays HERE: refreshSelection
-                // and the FILTER peek are host state. The panels below are unchanged.
-                val miLo = R.pinMiLow.intValue; val miHi = R.pinMiHigh.intValue
-                val pts = R.pinPoints.value
-                // AIFAIL-2026-11-03 v5 (Fred 06:54): the trails selected / left out, counted again when the start, distance or FILTER changes
-                val selKey = "" + R.pinTrailLat.value + "," + R.pinTrailLon.value + "," + miLo + "," + miHi + "," + com.geeksville.mesh.convoy.TrailFilterState.whereOrEmpty() + R.filterPeek.value
-                androidx.compose.runtime.LaunchedEffect(selKey, step) { if (step >= PIN_STEP_SUMMARY) R.refreshSelection() }
-                val summary = GtAiFlow.summaryText()
-                val steps = GtAiFlow.guidedSteps()
-                val actions = GtAiFlow.guidedActions()
-                if (step == PIN_STEP_ENDPOINT || step == PIN_STEP_INCLUDE) {
-                    val f = R.pinFeas.value
-                    val problem = when {
-                        f == null -> ""
-                        f.onFragment.any { it in 1..pts.size } -> "One place sits on a trail that does not join the rest of the network."
-                        f.unreachable.any { it in 1..pts.size } -> "One place is too far from any trail to reach."
-                        else -> ""
-                    }
-                    com.geeksville.mesh.convoy.ConvoyPinMileageHud(
-                        floorMiles = f?.totalMiles ?: 0.0,
-                        overMiles = f?.overMiles ?: 0.0,
-                        underMiles = f?.underMiles ?: 0.0,
-                        floorBand = miLo,
-                        ceiling = miHi,
-                        problem = problem,
-                        busy = f == null,
-                        onCeilingChange = { d ->
-                            R.pinMiHigh.intValue = (R.pinMiHigh.intValue + d).coerceIn(R.pinMiLow.intValue + 5, 200)
-                            R.runAssess(ctx)
-                        },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 110.dp)
-                    )
-                }
-                // GTAI5B-2026-10-23 (Fred 16:07): the trailhead SEARCH lives IN the step panel (below) -- it opens and closes with it.
-                if (step < PIN_STEP_SUMMARY) {
-                    GtAiStepScreen(   /* GTAI4 */
-                        // AIGUIDEDSHARED-2026-11-23: the panel is shared now, so the host passes HELP.
-                        help = { GtHelpButton("route.ai", color = GtScheme.current.value.panelText) },
-                        steps = steps,
-                        onStartOver = { R.pinReset() },
-                        onCancelBuild = { R.aiCancel() },
-                        actions = actions,
-                        notice = R.pinNotice.value,
-                        // GTAI5B-2026-10-23 (Fred 16:07): SEARCH inside "Select your trailhead" -- a place found moves the map, the ring follows.
-                        // GTAI5D-2026-10-23 (Fred 16:26): a picked result RESETS the search -- results gone, the panel shrinks back.
-                        header = {
-                            if (step == PIN_STEP_TRAILHEAD) {
-                                // GTAI5E-2026-10-23 (Fred 16:34): a TWISTIE -- collapsed by default; picking a result folds it again.
-                                val searchOpen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                                val sc = GtScheme.current.value
-                                androidx.compose.foundation.layout.Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clickable { searchOpen.value = !searchOpen.value }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Text(if (searchOpen.value) "\u25be" else "\u25b8", color = sc.panelText, fontSize = 16.sp,
-                                        modifier = Modifier.padding(end = 8.dp))
-                                    Text("SEARCH \u2014 find your area", color = sc.panelText, fontSize = 14.sp,
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                }
-                                if (searchOpen.value) GtSearchBody(search, close = { searchOpen.value = false }, autoFocus = false)
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                } else if (R.filterPeek.value) {
-                    // AIFAIL-2026-11-03 v3 (Fred 06:51): FILTER is open over the map -- the plan waits; this brings it back to search again
-                    GtButton("BACK TO THE PLAN", { R.filterPeek.value = false },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-                } else {
-                    GtGuidedSummaryPanel(   /* GTAI4 */
-                        // AIGUIDEDSHARED-2026-11-23: the panel is shared now, so the host passes HELP.
-                        help = { GtHelpButton("route.ai") },
-                        title = R.pinRideName.value,
-                        body = summary,
-                        onFilter = { R.filterPeek.value = true; GtOpenModule.req.value = "filter" },   // AIFAIL-2026-11-03 v3
-                        details = { GtTrailTable(R.selTable.value.shared()) },   // TRAILTABLE-2026-11-24   // PLANTABLE-2026-11-03
-                        working = step == PIN_STEP_SEARCH,
-                        progress = R.aiProgress.value,
-                        // AIFAILCHECK-2026-11-03 (Fred 07:16): no search from a trailhead with no shown trail within 1/2 mile
-                        onProceed = { if (!R.aiBusy.value) {
-                            if (R.trailheadOk.value) actions.firstOrNull()?.second?.invoke()
-                            else { R.noticeFilter.value = true; R.noticeAllLand.value = false
-                                R.notice.value = R.checks.value + "\n\nThe search cannot start: the trailhead must be within 1/2 mile of a trail you " +
-                                    "are showing. OPEN FILTER to show more trails, or START OVER with another trailhead." }
-                        } },
-                        onStartOver = { if (!R.aiBusy.value) R.pinReset() },
-                        onCancelBuild = { if (!R.aiBusy.value) R.aiCancel() }
-                    )
-                }
-            }
-        }
-    }
+    // AIHOST-2026-12-02: the AI flow's effects, screens, the poor-area pop-up and the notice -- ONE COPY (GtAiHost.kt).
+    GtAiLayer(
+        help = { id, onPanel -> if (onPanel) GtHelpButton(id, color = GtScheme.current.value.panelText) else GtHelpButton(id) },
+        search = search,
+        backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled = enabled) { onBack() } },
+    )
 
     // HOME1-2026-10-23: a saved route's narrative (the planner's savedNotesRouteId panel) -- Build from recipe and the detail card from it.
     if (R.savedNotesRouteId.value.isNotEmpty()) {
@@ -1265,25 +771,7 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
     }
     // ROUTEHOST-2026-12-02: the work-in-progress notes are in GtRouteDialogsLayer (below), shared.
 
-    // AIPERIMCOUNT-2026-11-11 v6 (Fred 09:19 "a pop up warning message that you must respond to: add dropped pins to add features and connected
-    //  trail diversity"): no tap-outside dismiss -- the rider answers with the panel's own two choices.
-    if (R.askWarn.value.isNotEmpty() && R.aiStep.intValue == PIN_STEP_ASK) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Not a good candidate for AI route planning") },
-            text = { Text(R.askWarn.value) },
-            confirmButton = {
-                TextButton(onClick = { R.askWarn.value = ""; R.pinNotice.value = ""; R.aiStep.intValue = PIN_STEP_INCLUDE }) {
-                    Text("YES — I'LL DROP PINS (RECOMMENDED)")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { R.askWarn.value = ""; R.pinNotice.value = ""; R.pinPoints.value = emptyList(); R.aiStep.intValue = PIN_STEP_SUMMARY }) {
-                    Text("NO — DESIGN IT FOR ME")
-                }
-            }
-        )
-    }
+    // AIHOST-2026-12-02: the poor-area pop-up is in GtAiLayer, shared.
 
     GtRouteSaveLayer()   // ROUTESAVE-2026-12-02: the save choice and the missing-trailhead prompt, shared
 
@@ -1297,24 +785,7 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
 
     // ROUTESAVE-2026-12-02: the missing-trailhead prompt is in GtRouteSaveLayer (above), shared.
 
-    // ── notice ──
-    if (R.notice.value.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { R.notice.value = ""; R.noticeFilter.value = false },
-            title = { GtDialogTitle("Route", "route", { R.notice.value = ""; R.noticeFilter.value = false }) },
-            text = { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) { Text(R.notice.value) } },   // AIFAIL-2026-11-03: long text scrolls
-            confirmButton = {
-                val nctx = androidx.compose.ui.platform.LocalContext.current
-                androidx.compose.foundation.layout.Row {
-                    // AIFAIL-2026-11-03 v4 (Fred 06:52): one tap -- all land on, search again
-                    if (R.noticeAllLand.value) TextButton(onClick = { R.showAllLandAndSearch(nctx) }) { Text("SHOW ALL LAND AND SEARCH AGAIN") }
-                    TextButton(onClick = { R.notice.value = ""; R.noticeFilter.value = false; R.noticeAllLand.value = false }) { Text("OK") }   // GTAI2-2026-10-23: the stage-1 OK path is gone
-                }
-            },
-            // AIFAIL-2026-11-03: a failed AI build -- OPEN FILTER beside OK
-            dismissButton = { if (R.noticeFilter.value) TextButton(onClick = { R.notice.value = ""; R.noticeFilter.value = false; R.noticeAllLand.value = false; R.filterPeek.value = true; GtOpenModule.req.value = "filter" }) { Text("OPEN FILTER") } },
-        )
-    }
+    // AIHOST-2026-12-02: the notice is in GtAiLayer, shared (R.notice IS GtAiHost.notice).
 
     // ── GTAI2-2026-10-23: the compare table -- the planner's BATCHFORK grid, copied. EXIT leaves everything: the set stays open. ──
     if (R.batchOpen.value && R.batchRows.value.isNotEmpty()) {

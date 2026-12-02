@@ -2268,6 +2268,8 @@ fun GroupTrackScreen(
             gtSetDisplay("Trails", DS_ON)
             gtSetDisplay("Waypoints", DS_ON)
         }
+        // AITRAILSOFF-2026-12-02 (Fred 10:58): the full-auto map view shows ONLY the green trails -- Trails off while it is up, on after
+        com.geeksville.mesh.grouptrack.GtRoute.trailsShow = { on -> gtSetDisplay("Trails", if (on) DS_ON else DS_OFF) }
         com.geeksville.mesh.grouptrack.GtRoute.hideAll = {
             val g = com.geeksville.mesh.grouptrack.GtRoute
             g.compareHid = gtHideSaved.isEmpty()

@@ -177,7 +177,7 @@ function gtDrawWpts() {
     el.addEventListener('click', function (ev) {
       ev.stopPropagation(); gtMarkerTapAt = Date.now();
       console.log('ARTIFACTTAP waypoint name=' + (p.name || '') + ' routeMode=' + window.__routeMode);
-      if (window.__pinSelect && window.Android && Android.onProximityTap) { Android.onProximityTap(c[1], c[0]); return; }
+      if (window.__pinSelect && window.Android && Android.onProximityTap) { if (window.aimRingTo) aimRingTo(c[1], c[0]); Android.onProximityTap(c[1], c[0]); return; }   // AIAREA-2026-12-02: the bullseye moves to the tap
       if (p.waypoint_id && window.Android && Android.onWaypointTap) Android.onWaypointTap(p.waypoint_id);
     });
     gtWptMarkers.push(new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '1' /* VECMARKER3D-2026-10-31: visible in 3D */ }).setLngLat(c).addTo(map));
@@ -264,7 +264,7 @@ map.on('click', function (e) {
        the flag unconditionally (GroupTrackScreen.kt:1034), so this only ever cleared route
        mode on the iPad. __routeMode is the single global. */
     if (window.__routeMode && window.Android) {
-      if (window.__pinSelect && Android.onProximityTap) Android.onProximityTap(e.lngLat.lat, e.lngLat.lng);
+      if (window.__pinSelect && Android.onProximityTap) { if (window.aimRingTo) aimRingTo(e.lngLat.lat, e.lngLat.lng); Android.onProximityTap(e.lngLat.lat, e.lngLat.lng); }   // AIAREA-2026-12-02
       else if (Android.onMapTap) Android.onMapTap(e.lngLat.lat, e.lngLat.lng);
       return;
     }

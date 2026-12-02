@@ -221,10 +221,7 @@ object GtAiFlow {
      *   two failures; the real fix is a second db handle for the search, not a dispatcher.
      */
     suspend fun runSearch() {
-        if (pinBusy()) {   // AIPINWAIT-2026-11-11
-            GtRouteLaunch.toast("Checking your last pin -- one moment, then press again.")
-            return
-        }
+        if (!GtAiHost.searchMayStart()) return   // AIHOST-2026-12-02: the shared start (the map view, the green trails' wait)
         pinNotice.value = ""
         step.intValue = STEP_SEARCH
         aiBusy.value = true
@@ -300,58 +297,7 @@ object GtAiFlow {
             err = "Could not build rides: " + (e.message ?: "error")
         }
         }
-        val fMade = made
-        val fLow = lowUsed
-        val fErr = err
-        val fSum = summary
-        aiBusy.value = false
-        if (fMade > 0 && hasOpenBatch()) {
-            if (fLow < mLo) GtRouteLaunch.toast(
-                "No $mLo-$mHi mile rides from this trailhead \u2014 showing rides from $fLow miles")
-            // the flow ends; the compare table takes over (it turns route mode off and fits the routes)
-            step.intValue = STEP_NONE
-            routeMode.value = false
-            GtRouteLaunch.routeMethod.intValue = com.geeksville.mesh.convoy.ROUTE_METHOD_P2P
-            GtRouteLaunch.js("window.__pinSelect=false;showAimRing(false);clearPins()")
-            clearPins()
-            openCompare()
-        } else {
-            // VISIBLE: back to the summary with the reason -- Start over or Cancel build from there.
-            step.intValue = STEP_SUMMARY
-            val tf = com.grouptrack.shared.filter.TrailFilterState
-            val allLand = tf.land != "PUBLIC" && tf.land != "PRIVATE" && tf.restricted
-            val fst = com.grouptrack.shared.route.GtRoute.lastStats
-            // AIFEWFEAT-2026-11-10 (Fred 23:27)
-            val fewFeatures = fErr.isEmpty() && pins.isEmpty() &&
-                (fst.stop.startsWith("no features") || fst.stop.contains("features here, but no ride"))
-            val nf = if (fst.features < 0) 0 else fst.features
-            // AIFAILNOTICE-2026-11-11 (Fred 08:23) / AIFAILLONGEST-2026-11-11 (Fred 08:24)
-            val tmi = fst.trailMiles
-            val lmi = fst.longestMiles
-            // AIFAILSHORT-2026-11-11 (Fred 08:29 "the message should be smaller")
-            val here = (if (nf == 1) "1 feature" else "$nf features") +
-                (if (tmi >= 0.0) " on " + com.grouptrack.shared.text.GtJava.round(tmi) +
-                    " miles of connected trail" else "") + " from this trailhead." +
-                (if (lmi > 0.0 && lmi < mLo) " The longest ride here is about " +
-                    com.grouptrack.shared.text.GtJava.round(lmi) + " miles." else "")
-            val text = (if (fErr.isNotEmpty()) fErr + "\n\n"
-                else if (fewFeatures || fst.features >= 0)
-                    "Not a good area for a $mLo-$mHi mile ride: " + here + "\n\n"
-                else "No rides could be built from that trailhead and distance.\n\n") +
-                (if (!allLand) "Some land types are hidden. Turn on Public, Private and Restricted in FILTER and search again: " +
-                    "every trail is then searched, and the map shows which parts cross private land and which are closed to " +
-                    "motor vehicles.\n\n"
-                else "") +
-                // AIFAILNOTICE-2026-11-11 (Fred 08:22): the instruction on every failed search
-                "With so few features and trail connections, the manual route planner is the better choice here. Or START OVER: " +
-                "pick a trailhead with more connected trails inside the orange rectangle, or drop pins along connected trails.\n\n" +
-                "What was searched:\n" + fSum.ifEmpty { "(not recorded)" } +
-                (if (selectionNow().isNotEmpty()) "\n\nTrails in this search:\n" + selectionNow() else "") +
-                (if (!allLand) "\n\nSHOW ALL LAND AND SEARCH AGAIN does that in one tap. " else "\n\n") +
-                "OPEN FILTER to see or change the trail selection, then BACK TO THE PLAN to search again. " +
-                "To report it, tap ISSUE: the report carries this search and its recipe."
-            showNotice(text, true, !allLand)
-        }
+        GtAiHost.searchDone(made, lowUsed, err, summary, mLo, mHi, pins)   // AIHOST-2026-12-02: the shared finish
     }
 
     // TRAILTABLE-2026-11-24: the plan's trail table state, and the ONE host act a FILTER change
@@ -473,8 +419,9 @@ object GtAiFlow {
             com.geeksville.mesh.convoy.GuidedStep(
                 title = "Select your trailhead / long press to add the trailhead",
                 instruction = "Use search to navigate to your area — follow the area name with the two-character " +
-                    "state, since names repeat across states.\n\nThe blue circle shows the trails that can start your " +
-                    "route. Move the map if the trail you want to launch from is not inside it.\n\nTap the trailhead " +
+                    "state, since names repeat across states.\n\nThe circle shows the trails that can start your route: " +
+                    "green when a trail you are showing is close enough, red when none is. Tap the map to move the circle " +
+                    "-- the map stays where it is.\n\nTap the trailhead " +   // AIAREA-2026-12-02 (Fred: move the bullseye, not the map)
                     "you are starting from, or press and hold for a second to add one.",
                 answer = thName,
                 state = if (s == STEP_TRAILHEAD) GC else GD),
@@ -500,7 +447,7 @@ object GtAiFlow {
                 state = when { s < STEP_ASK -> GS; s == STEP_ASK -> GC; else -> GD }),
             com.geeksville.mesh.convoy.GuidedStep(
                 title = "Places to pass through",
-                instruction = "Green trails are connected to your trailhead -- drop pins on them. " +   // AICONNECTED-2026-11-11
+                instruction =   // AIAREA-2026-12-02 (Fred 10:16): pins mode shows no green trails until its rules are written (C28-26454)
                     "Tap the closest trail to each place you want the ride to reach — up to " + PIN_MAX +
                     ". Tap a pin again to remove it. I will favour rides that pass named points of interest.",
                 answer = if (pts.isEmpty()) "" else pts.size.toString() + " place" + (if (pts.size == 1) "" else "s") + " included",

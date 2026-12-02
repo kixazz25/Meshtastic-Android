@@ -1427,7 +1427,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 // check against what the map is showing. The answer therefore matches Android in
                 // every case EXCEPT trails-layer-entirely-off, where the iPad will report the
                 // distance notice instead of the layer notice. Flagged, not hidden.
-                com.geeksville.mesh.grouptrack.GtAiFlow.trailsShown = { true }
+                com.geeksville.mesh.grouptrack.GtAiFlow.trailsShown = { trails.intValue != 0 }   // AIHOST-2026-12-02: Android's layersNow()[0] != DS_OFF
                 kotlinx.coroutines.MainScope().launch { com.geeksville.mesh.grouptrack.GtAiFlow.onPinTap(c[0], c[1]) }
             }
         }
@@ -1759,7 +1759,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "route.clear" to { com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // ROUTECLEAR2-2026-12-01
         // AIFLOW-2026-11-23: ADD ROUTE row 2. Android is "route.ai" to { GtRoute.aiLaunch() }
         // (GroupTrackScreen.kt:3100) -- the same launch, raising the same shared panel.
-        "route.ai" to { com.geeksville.mesh.grouptrack.GtAiFlow.launch() },
+        "route.ai" to { com.geeksville.mesh.grouptrack.GtAiHost.aiLaunch() },   // AIHOST-2026-12-02: Android's aiLaunch, shared
         "group.configure" to {
             com.geeksville.mesh.convoy.RadioConfigLauncher.open()
         },
@@ -2874,191 +2874,42 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             com.grouptrack.shared.text.GtFmt.f(mi / rows.size.coerceAtLeast(1), 1) +
                             " miles average. Drag the table or collapse it to see them.")
                 }
-                val aiStep = com.geeksville.mesh.grouptrack.GtAiFlow.step.intValue
-                if (aiStep != com.geeksville.mesh.grouptrack.GtAiFlow.STEP_NONE) {
-                    Box(Modifier.fillMaxSize()) {
-                        val panelMod = Modifier.fillMaxSize().padding(24.dp)
-                        val aiHelp: @androidx.compose.runtime.Composable () -> Unit = {
-                            // IOSSTD-2026-11-23: the same control the radio screens are given.
-                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { chrome.openHelp("route.ai") },
-                                ) {
-                                    androidx.compose.material3.Text(
-                                        "HELP",
-                                        color = com.geeksville.mesh.grouptrack.Gt.accent,
-                                        fontSize = androidx.compose.ui.unit.TextUnit(
-                                            15f, androidx.compose.ui.unit.TextUnitType.Sp,
-                                        ),
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    )
-                                }
-                                chrome.IssueButton("route.ai", com.geeksville.mesh.grouptrack.Gt.accent)
-                            }
-                        }
-                        if (aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_LAUNCH) {
-                            androidx.compose.runtime.LaunchedEffect(Unit) {
-                                if (com.geeksville.mesh.grouptrack.GtAiFlow.eval()) {
-                                    // COMPAREIOS-2026-11-24: Android's startAi():254 --
-                                    //   if (hasOpenBatch()) { openCompare(); return }
-                                    // An open batch opens COMPARE; it does not start a search and it
-                                    // does not post a message into a flow eval() has just closed.
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.openCompare()
-                                }
-                            }
-                            com.geeksville.mesh.grouptrack.GtAiLaunchPanel(
-                                onCancel = { com.geeksville.mesh.grouptrack.GtAiFlow.cancel() },
-                                modifier = panelMod,
-                                help = aiHelp,
-                            )
-                        } else if (aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_WELCOME ||
-                            aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_DISTANCE) {
-                            val overview = aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_WELCOME
-                            com.geeksville.mesh.grouptrack.GtAiStepPanel(
-                                isOverview = overview,
-                                stepLabel = if (overview) "1 / 6" else "2 / 6",
-                                dontShowAgain = com.geeksville.mesh.grouptrack.GtAiFlow.skipOverview.value,
-                                onDontShowAgain = { com.geeksville.mesh.grouptrack.GtAiFlow.skipOverview.value = it },
-                                miLow = com.geeksville.mesh.grouptrack.GtAiFlow.miLow.intValue,
-                                miHigh = com.geeksville.mesh.grouptrack.GtAiFlow.miHigh.intValue,
-                                mphLow = com.geeksville.mesh.grouptrack.GtAiFlow.mphLow.intValue,
-                                mphHigh = com.geeksville.mesh.grouptrack.GtAiFlow.mphHigh.intValue,
-                                onMiles = { lo, hi ->
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.miLow.intValue = lo
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.miHigh.intValue = hi
-                                },
-                                onSpeed = { lo, hi ->
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.mphLow.intValue = lo
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.mphHigh.intValue = hi
-                                },
-                                hoursText = com.geeksville.mesh.grouptrack.GtAiFlow.hoursText(),
-                                onCancel = { com.geeksville.mesh.grouptrack.GtAiFlow.cancel() },
-                                onContinue = {
-                                    if (overview) {
-                                        com.geeksville.mesh.grouptrack.GtAiFlow.step.intValue =
-                                            com.geeksville.mesh.grouptrack.GtAiFlow.STEP_DISTANCE
-                                    } else {
-                                        // AIPIN-2026-11-24: step 3 IS reachable -- the page sends
-                                        // onProximityTap and the relay now has a branch for it.
-                                        com.geeksville.mesh.grouptrack.GtAiFlow.step.intValue = com.geeksville.mesh.grouptrack.GtAiFlow.STEP_TRAILHEAD
-                                    }
-                                },
-                                modifier = panelMod,
-                                help = aiHelp,
-                            )
-                        } else {
-                            // AIPIN-2026-11-24: STEPS 3-7. Both panels are already in commonMain and
-                            // both lists come from GtAiFlow (guidedSteps / guidedActions / summaryText),
-                            // so this draws exactly what Android draws. header is Android's trailhead
-                            // SEARCH twistie and is not on the iPad yet -- passed empty DELIBERATELY,
-                            // and said so, rather than left to a default nobody can see.
-                            // help is the REAL control (SEAMRULE-2026-11-19), never {}.
-                            val armed = aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_TRAILHEAD ||
-                                aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_ENDPOINT || aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_INCLUDE
-                            androidx.compose.runtime.LaunchedEffect(armed) {
-                                // RouteModule.kt:1041 arms it exactly this way; :296 / :800 clear it.
-                                js("window.__pinSelect=" + armed + ";showAimRing(" + armed + ")")
-                            }
-                            // TRAILTABLE-2026-11-24: fill the table, and wire the redraw.
-                            // Android runs the query on its own Thread (RouteModule.kt:616); here it
-                            // runs in the effect on the main thread DELIBERATELY -- IosWriteDb's pair
-                            // is the map's own connection and is not guarded for concurrent use, and
-                            // the query is one corridor box.
-                            com.geeksville.mesh.grouptrack.GtAiFlow.refreshSelection = {
-                                IosWriteDb.conns()?.let { pr ->
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.selTable.value =
-                                        com.grouptrack.shared.route.GtRoute.selectionTable(
-                                            pr.first,
-                                            com.grouptrack.shared.route.GtRoute.Request(
-                                                anchorLat = com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailLat.value,
-                                                anchorLon = com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailLon.value,
-                                                name = com.geeksville.mesh.grouptrack.GtAiFlow.pinRideName.value,
-                                                milesLow = com.geeksville.mesh.grouptrack.GtAiFlow.miLow.intValue.toDouble(),
-                                                milesHigh = com.geeksville.mesh.grouptrack.GtAiFlow.miHigh.intValue.toDouble(),
-                                                mphLow = com.geeksville.mesh.grouptrack.GtAiFlow.mphLow.intValue.toDouble(),
-                                                mphHigh = com.geeksville.mesh.grouptrack.GtAiFlow.mphHigh.intValue.toDouble(),
-                                                includePoints = com.geeksville.mesh.grouptrack.GtAiFlow.pinPoints.value))
-                                }
-                                Unit
-                            }
-                            com.geeksville.mesh.grouptrack.GtAiFlow.filterChanged = {
-                                js(viewportJs)
-                                com.geeksville.mesh.grouptrack.GtAiFlow.refreshSelection()
-                            }
-                            androidx.compose.runtime.LaunchedEffect(
-                                aiStep,
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailLat.value,
-                                com.geeksville.mesh.grouptrack.GtAiFlow.miLow.intValue,
-                                com.geeksville.mesh.grouptrack.GtAiFlow.miHigh.intValue,
-                            ) {
-                                if (aiStep >= com.geeksville.mesh.grouptrack.GtAiFlow.STEP_SUMMARY) {
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.refreshSelection()
-                                }
-                            }
-                            // FINDRIDES-2026-11-24 (B2): the AI search's host half.
-                            // ⚠ dbConn hands back the MAP's connection pair; runSearch therefore
-                            //   runs on the main thread on purpose -- see its own comment.
-                            // SEARCHOFFMAIN-2026-11-24: the search's own read-only handle, not the map's.
-                            com.geeksville.mesh.grouptrack.GtAiFlow.dbConn = { IosAiSearchDb.conn() }
-                            com.geeksville.mesh.grouptrack.GtAiFlow.waypointNameAt = { la, lo ->
-                                IosWriteDb.reader()?.waypointNameAt(la, lo)
-                            }
-                            com.geeksville.mesh.grouptrack.GtAiFlow.trace = { a, b -> onMessage("route", a + ": " + b) }
-                            com.geeksville.mesh.grouptrack.GtAiFlow.showNotice = { t, _, _ -> onMessage("route", t) }
-                            com.geeksville.mesh.grouptrack.GtAiFlow.findRides = {
-                                kotlinx.coroutines.MainScope().launch {
-                                    com.geeksville.mesh.grouptrack.GtAiFlow.runSearch()
-                                }
-                            }
-                            val startOver: () -> Unit = {
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinNotice.value = ""
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailName.value = ""
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailLat.value = 0.0
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinTrailLon.value = 0.0
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinIsLoop.value = null
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinEndLat.value = 0.0
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinEndLon.value = 0.0
-                                com.geeksville.mesh.grouptrack.GtAiFlow.pinPoints.value = emptyList()
-                                com.geeksville.mesh.grouptrack.GtAiFlow.step.intValue = com.geeksville.mesh.grouptrack.GtAiFlow.STEP_WELCOME
-                            }
-                            if (aiStep < com.geeksville.mesh.grouptrack.GtAiFlow.STEP_SUMMARY) {
-                                com.geeksville.mesh.grouptrack.GtAiStepScreen(
-                                    steps = com.geeksville.mesh.grouptrack.GtAiFlow.guidedSteps(),
-                                    actions = com.geeksville.mesh.grouptrack.GtAiFlow.guidedActions(),
-                                    notice = com.geeksville.mesh.grouptrack.GtAiFlow.pinNotice.value,
-                                    onStartOver = startOver,
-                                    onCancelBuild = { com.geeksville.mesh.grouptrack.GtAiFlow.cancel() },
-                                    header = {},
-                                    help = aiHelp,
-                                    // AIPINFIT-2026-11-24: BOTTOM, not fillMaxSize -- the map has to
-                                    // stay tappable so a trailhead can be selected. Android:
-                                    // RouteModule.kt:1342, the same Box, the same alignment.
-                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-                                )
-                            } else {
-                                com.geeksville.mesh.grouptrack.GtGuidedSummaryPanel(
-                                    title = com.geeksville.mesh.grouptrack.GtAiFlow.pinRideName.value,
-                                    body = com.geeksville.mesh.grouptrack.GtAiFlow.summaryText(),
-                                    working = aiStep == com.geeksville.mesh.grouptrack.GtAiFlow.STEP_SEARCH,
-                                    progress = com.geeksville.mesh.grouptrack.GtAiFlow.aiProgress.value,
-                                    onProceed = { com.geeksville.mesh.grouptrack.GtAiFlow.guidedActions().firstOrNull()?.second?.invoke() },
-                                    onStartOver = startOver,
-                                    onCancelBuild = { com.geeksville.mesh.grouptrack.GtAiFlow.cancel() },
-                                    onFilter = { onMessage("route", "FILTER over the plan is not on the iPad yet") },
-                                    // TRAILTABLE-2026-11-24: the trail sections, the same
-                                    // composable Android draws, from the shared SelTable.
-                                    details = { com.geeksville.mesh.convoy.GtTrailTable(
-                                        com.geeksville.mesh.grouptrack.GtAiFlow.selTable.value) },
-                                    help = aiHelp,
-                                    // AIPINFIT-2026-11-24: Android passes NO modifier here
-                                    // (RouteModule.kt:1349-1367) -- the panel's own default is the
-                                    // certified layout. Overriding it was my addition, not Android's.
-                                )
-                            }
-                        }
-                    }
+                // AIHOST-2026-12-02: THE AI FLOW IS ONE COPY (GtAiHost.kt) -- Android's process, effects and screens. This host
+                // supplies only its own: the js, its two database handles, its Trails switch, the search body (AIHOST-7) and HELP.
+                com.geeksville.mesh.grouptrack.GtRouteLaunch.js = { s -> js(s) }
+                com.geeksville.mesh.grouptrack.GtAiFlow.dbConn = { IosAiSearchDb.conn() }   // SEARCHOFFMAIN: the network builds' own handle
+                com.geeksville.mesh.grouptrack.GtAiHost.selDb = { IosWriteDb.conns()?.first }   // the map's pair -- main thread only
+                com.geeksville.mesh.grouptrack.GtAiHost.selOnMain = true
+                com.geeksville.mesh.grouptrack.GtAiHost.trailsShow = { on -> trails.intValue = if (on) 1 else 0; js(viewportJs) }
+                com.geeksville.mesh.grouptrack.GtAiHost.trailsLayerOff = { trails.intValue == 0 }
+                com.geeksville.mesh.grouptrack.GtAiFlow.filterChanged = {
+                    js(viewportJs)
+                    com.geeksville.mesh.grouptrack.GtAiFlow.refreshSelection()
                 }
+                com.geeksville.mesh.grouptrack.GtAiFlow.waypointNameAt = { la, lo -> IosWriteDb.reader()?.waypointNameAt(la, lo) }
+                com.geeksville.mesh.grouptrack.GtAiFlow.trace = { a, b -> onMessage("route", a + ": " + b) }
+                com.geeksville.mesh.grouptrack.GtAiFlow.findRides = {
+                    kotlinx.coroutines.MainScope().launch { com.geeksville.mesh.grouptrack.GtAiFlow.runSearch() }
+                }
+                com.geeksville.mesh.grouptrack.GtAiHost.install()
+                com.geeksville.mesh.grouptrack.GtAiLayer(
+                    // IOSSTD-2026-11-23: the same HELP + ISSUE control the radio screens are given.
+                    help = { id, _ ->
+                        val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            androidx.compose.material3.TextButton(onClick = { chrome.openHelp(id) }) {
+                                androidx.compose.material3.Text(
+                                    "HELP", color = com.geeksville.mesh.grouptrack.Gt.accent,
+                                    fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                )
+                            }
+                            chrome.IssueButton(id, com.geeksville.mesh.grouptrack.Gt.accent)
+                        }
+                    },
+                    search = search,
+                    backHandler = { _, _ -> },   // the iPad has no back
+                )
                 // COMPAREIOS-2026-11-24: THE COMPARE TABLE. Shared since Build D1; the drag and the
                 // collapse are its own local state, so it can be moved and shrunk to see the routes
                 // underneath (Fred 16:29). Drawn outside the AI gate -- see the note above.
@@ -3163,7 +3014,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // ROUTEHOST-2026-12-02: the in-progress picker, Discard and the work-in-progress notes -- shared, outside
                 // the route-mode gate because the picker opens BEFORE a route is building (the row, with drafts saved).
                 com.geeksville.mesh.grouptrack.GtRouteDialogsLayer(
-                    onAiRoute = { com.geeksville.mesh.grouptrack.GtAiFlow.launch() },
+                    onAiRoute = { com.geeksville.mesh.grouptrack.GtAiHost.startAi() },   // AIHOST-2026-12-02: Android's onAiRoute = R.startAi()
                     backHandler = { _, _ -> },
                 )
                 if (recipePickOpen.value) {
