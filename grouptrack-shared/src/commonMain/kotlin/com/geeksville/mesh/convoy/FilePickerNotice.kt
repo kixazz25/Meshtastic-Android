@@ -1,4 +1,5 @@
 package com.geeksville.mesh.convoy
+// PICKNOTICE2-2026-12-01: moved to shared code from app/ (same package -- every call site unchanged)
 
 import com.geeksville.mesh.grouptrack.Gt   // STD1-2026-10-24
 import androidx.compose.foundation.Canvas
@@ -32,6 +33,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * FILEPICKNOTICE-2026-10-10 (Fred): a panel before EVERY GroupTrack file picker.
@@ -52,33 +56,54 @@ class PickerNotice internal constructor() {
     fun ask(open: () -> Unit) { pending = open }
 }
 
+/** PICKNOTICE2-2026-12-01: which file picker this platform opens -- the notice says how to get back from IT. */
+enum class PickerSystem { ANDROID, IPAD }
+object PickerNoticeHost {
+    var system: () -> PickerSystem = { throw IllegalStateException("PickerNoticeHost.system was not set by the platform") }
+}
+
 @Composable
-fun rememberPickerNotice(purpose: String, item: String): PickerNotice {
+fun rememberPickerNotice(purpose: String, item: String): PickerNotice = rememberPickerNotice(purpose, item, "")
+
+/** PICKNOTICE2-2026-12-01: [warning] = a line shown overt and red above the text ("" = none -- CODE RULE 1: empty, not null). */
+@Composable
+fun rememberPickerNotice(purpose: String, item: String, warning: String): PickerNotice {
     val notice = remember { PickerNotice() }
+    val sys = PickerNoticeHost.system()
     val open = notice.pending
     if (open != null) {
         AlertDialog(
             onDismissRequest = { notice.pending = null },
-            title = {   // GTRIDES-2026-10-22: HELP ✕ top right
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("Opening the Android file picker", modifier = Modifier.weight(1f))
-                    com.geeksville.mesh.grouptrack.GtHelpButton("files")
-                    com.geeksville.mesh.grouptrack.GtCloseButton({ notice.pending = null })
-                }
+            title = {   // PICKNOTICE2-2026-12-01: the common header -- HELP, ISSUE, X
+                com.geeksville.mesh.grouptrack.GtDialogHead(
+                    if (sys == PickerSystem.IPAD) "Opening the Files picker" else "Opening the Android file picker", "files", { notice.pending = null })
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(pickerNoticeText(purpose, item), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(14.dp))
-                    PickerBackPicture()
+                    if (warning.isNotEmpty()) {   // PICKNOTICE2-2026-12-01: overt and red -- the scheme's own warning colour, boxed
+                        val red = com.geeksville.mesh.grouptrack.GtScheme.current.value.bad
+                        Text(warning, color = red, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth().border(2.dp, red).padding(10.dp))
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Text(if (sys == PickerSystem.IPAD) pickerNoticeTextIpad(purpose, item) else pickerNoticeText(purpose, item),
+                        color = Gt.text, fontSize = 14.sp)
+                    if (sys == PickerSystem.ANDROID) { Spacer(Modifier.height(14.dp)); PickerBackPicture() }
                 }
             },
-            confirmButton = { TextButton(onClick = { notice.pending = null; open() }) { Text("CONTINUE") } },
+            confirmButton = { com.geeksville.mesh.grouptrack.GtButton("CONTINUE", { notice.pending = null; open() }) },
+            containerColor = Gt.panel,
             // GTRIDES-2026-10-22: the bottom CANCEL moved to the top (✕); CONTINUE stays
         )
     }
     return notice
 }
+
+/** PICKNOTICE2-2026-12-01: the iPad's version -- the Files picker has its own Cancel at the top. */
+fun pickerNoticeTextIpad(purpose: String, item: String): String =
+    "You are leaving GroupTrack OG for the Files picker, " + purpose + ".\n\n" +
+        "To return to GroupTrack OG, select your " + item + ", or tap Cancel at the top of the picker.\n\n" +
+        "If you chose this by mistake, tap X. Otherwise tap CONTINUE."
 
 /** Fred's text (10-10). [purpose] e.g. "to choose the ride file you want to import"; [item] "file" / "files" / "folder". */
 fun pickerNoticeText(purpose: String, item: String): String =
@@ -112,7 +137,7 @@ private fun PickerBackPicture() {
                     size = androidx.compose.ui.geometry.Size(8.dp.toPx(), 8.dp.toPx()), style = Stroke(1.5.dp.toPx()))
             }
             Text("tap the back arrow", fontSize = 12.sp, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = Gt.text)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size(width = 92.dp, height = 128.dp)) {
@@ -125,7 +150,7 @@ private fun PickerBackPicture() {
                 drawLine(PicMark, to, Offset(to.x + 9.dp.toPx(), y + 8.dp.toPx()), 3.dp.toPx(), cap = StrokeCap.Round)
             }
             Text("or swipe in from\nthe right edge", fontSize = 12.sp, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = Gt.text)
         }
     }
 }

@@ -736,6 +736,19 @@ internal fun installIosStateImportSeams() {
     }
     // IOSPICKER-2026-12-01: the iOS Files picker (import mode -- iOS copies the files in); the shared screen stages the paths
     h.systemPicker = { onPicked -> { com.grouptrack.shared.platform.IosDocPicker.open { paths -> if (paths.isNotEmpty()) onPicked(paths) } } }
+    // RIDEIMPORT4-2026-12-01: Rides > Import a ride -- the Files picker opened at GroupTrack/GroupTrack Rides; the shared import
+    com.geeksville.mesh.convoy.GtRideImportHost.pickOne = { onPicked -> {
+        val dir = iosStorage().root().toString() + "/" + com.geeksville.mesh.convoy.GtFileFamily.RIDES.dirName
+        runCatching { okio.FileSystem.SYSTEM.createDirectories(with(okio.Path.Companion) { dir.toPath() }) }
+        com.grouptrack.shared.platform.IosDocPicker.openIn(dir, "convoy") { paths -> paths.firstOrNull()?.let(onPicked) }   // RIDECONVOY-2026-12-01
+    } }
+    com.geeksville.mesh.convoy.PickerNoticeHost.system = { com.geeksville.mesh.convoy.PickerSystem.IPAD }   // PICKNOTICE2-2026-12-01
+    com.geeksville.mesh.convoy.GtRideImportHost.nameOf = { h -> h.substringAfterLast('/') }   // RIDECONVOY-2026-12-01
+    com.geeksville.mesh.convoy.GtRideImportHost.readText = { h -> okio.FileSystem.SYSTEM.read(with(okio.Path.Companion) { h.toPath() }) { readUtf8() } }
+    com.geeksville.mesh.convoy.GtRideImportHost.importRide = { t ->
+        com.grouptrack.shared.ride.GtRideImport.importRide(com.grouptrack.shared.platform.IosRideFiles(), t, bringForward = false,
+            platform = com.grouptrack.shared.platform.IosRideImportPlatform())
+    }
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared.
     c.landBusy = { false }   // ⚠ the public / private land JOB is Android-only today (UtahPrivatePanel draws nothing) -- a missing process, on the checklist
     c.lastFix = { com.grouptrack.shared.platform.GtIosLocation.here() }
@@ -1026,7 +1039,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     val grpPanelOpen = remember { mutableStateOf(false) }
     // IOSRIDEPICK-2026-11-22: Rides > Import a ride. LaunchModules.kt:137 declares the row;
     // iOS had no action for it, so it drew as 'not attached yet'.
-    val ridePickOpen = remember { mutableStateOf(false) }
+    // RIDEIMPORT4-2026-12-01: ridePickOpen retired -- the shared launch
     // ROUTECLEAR-2026-11-23: ADD ROUTE row 4's confirm, the same shape as trailClearAsk (:2105).
     // ROUTECLEAR2-2026-12-01: routeClearAsk retired -- RouteClearLauncher
     // ROUTERECIPE-2026-11-23: ADD ROUTE row 3's route picker.
@@ -1546,6 +1559,17 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // ATTACH1: a row with no entry stays "not attached yet" AND DISABLED (GroupTrack.kt:339).
     // These three are the launch points whose whole function is one line of the page's JS, so they
     // are transcription; everything else stays unattached until its function is ported.
+    val rideImportOpen = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01
+    // MODESWITCH-2026-12-01: the iPad's steps for a mode change -- ConvoyViewModel.setGroupMode's, as far as the iPad has the pieces.
+    // The other carts: the iPad holds no convoy state yet (see the HUD note: level B/G work), so there is nothing to clear.
+    val applyMode: (Boolean) -> Unit = { on ->
+        com.grouptrack.shared.settings.GtGroupMode.set(IosSettings(), on)
+        commScope.launch { comm.setActive(on) }
+        if (!on) {
+            if (hudView.value == com.geeksville.mesh.grouptrack.GtHudView.GROUP) hudView.value = com.geeksville.mesh.grouptrack.GtHudView.MY_CART
+            grpPanelOpen.value = false
+        }
+    }
     val actions = mapOf<String, () -> Unit>(
         // GroupTrackScreen.kt:3125-3126
         "view.3d" to {
@@ -1599,7 +1623,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // IOSRIDEPICK-2026-11-22: Android is "rides.import" to { gtRideImport() }
         // (GroupTrackScreen.kt:3088). Same row, same id -- a picker over GroupTrack's own
         // rides folder instead of Android's OpenDocument launcher (Fred 13:47, 14:03).
-        "rides.import" to { ridePickOpen.value = true },
+        "rides.import" to { rideImportOpen() },   // RIDEIMPORT4-2026-12-01: Android's line (the shared launch)
         // IOSQLAUNCH-2026-11-25: Android is "map.queues" to { queuesOpen = true } (GroupTrackScreen.kt)
         "map.queues" to { com.geeksville.mesh.convoy.QueuesLauncher.open() },   // the shared launch standard (RidesLauncher)
         // DLSETTINGS-2026-11-25: Android is "map.dl_settings" to { DlSettingsLauncher.open() } (GroupTrackScreen.kt). Same row, same id.
@@ -1655,45 +1679,30 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         //             which removes the in-memory dependency and the after-a-ride rule entirely.
         // ⚠⚠ The map may capture BLANK: the map is a WKWebView and draws out of process
         // (GtIosScreenCapture.kt:28-38). It must be eyeballed on a real iPad before this is trusted.
-        "rides.email" to {
-            val stamp = com.grouptrack.shared.text.GtTime.local(IosClock.localNow(), "yyyy-MM-dd_HHmm")
-            val handles = ArrayList<String>()
-            // the map first, as Android puts it at index 0
-            com.grouptrack.shared.platform.IosScreenCapture()
-                .capture("map_" + stamp + ".jpg")?.let { handles.add(it) }
-            val report = rideStatsNow()
-            com.grouptrack.shared.platform.IosArtifactSink()
-                .saveToMapFeatures("ride_stats_" + stamp + ".txt", report)
-                ?.let { handles.add(it) }
-            // the newest my_cart track, as Android attaches. RideFiles has no modification time, so
-            // okio is used directly -- tracksDir() already hands back an okio Path, so nothing is
-            // added to a shared interface and the WRONG track cannot be picked.
-            runCatching {
-                val tracks = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
-                okio.FileSystem.SYSTEM.list(tracks)
-                    .filter { it.name.endsWith(".gpx", ignoreCase = true) }
-                    .maxByOrNull { okio.FileSystem.SYSTEM.metadata(it).lastModifiedAtMillis ?: 0L }
-                    ?.let { handles.add(it.toString()) }
-            }.onFailure { e ->
-                // said, never swallowed -- an absent tracks folder is normal, a read error is not
-                gtLogger("GtIosRideEmail").i { "IOSRIDEEMAIL-2026-11-22: no track to attach: " + e.message }
-            }
-            if (handles.isEmpty()) {
-                // CODE RULE 1 territory: nothing to send is said, never a silent success.
-                onMessage("rides.email", "Could not build the ride statistics files.")
-            } else {
-                // ⚠ UIActivityViewController drops the subject, so it leads the body
-                // (EMAILALL-2026-11-20) -- the same shape as the issue report at :590.
-                val subject = "GroupTrack ride statistics \u00b7 " + stamp
-                val body = subject + "\n\n" + report
-                val ok = com.grouptrack.shared.platform.IosArtifactSink()
-                    .emailAll(handles, subject, body)
-                onMessage(
-                    "rides.email",
-                    if (ok) "Ride statistics \u2014 " + handles.size + " file(s) ready to send."
-                    else "Nothing took the email; the files are in GroupTrack Map Features.",
-                )
-            }
+        "rides.email" to {   // RIDESTATS2-2026-12-01: the shared send (Android's line) -- the iPad's own copy retired
+            com.geeksville.mesh.grouptrack.GtRideStatsSend.send(object : com.geeksville.mesh.grouptrack.GtRideStatsPlatform {
+                override fun report() = rideStatsNow()
+                override fun statsJson() = com.geeksville.mesh.convoy.RideStatsJson.json(IosClock.epochMs())   // the shared builder, as the Droid
+                // the iPad has no lead cart until group tracking is ported (level B/G) -- nothing drawn, so no file; the body says what IS attached
+                override fun leadRows() = emptyList<String>()
+                override fun lastTrackPath(): String = runCatching {
+                    val tracks = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
+                    okio.FileSystem.SYSTEM.list(tracks).filter { it.name.endsWith(".gpx", ignoreCase = true) }
+                        .maxByOrNull { okio.FileSystem.SYSTEM.metadata(it).lastModifiedAtMillis ?: 0L }?.toString() ?: ""
+                }.getOrDefault("")
+                override fun workDir() = platform.Foundation.NSTemporaryDirectory() + "ride_stats"
+                override fun capture(path: String, done: () -> Unit) {
+                    runCatching {
+                        val shot = com.grouptrack.shared.platform.IosScreenCapture().capture("ride_stats_map.jpg")
+                        if (shot != null) okio.FileSystem.SYSTEM.copy(shot.toPath(), path.toPath())
+                    }
+                    done()
+                }
+                override fun version() = com.grouptrack.shared.platform.IosBuildInfo().appVersion()
+                // the share sheet cannot take a recipient, so the address leads the body
+                override fun emailTo(to: String, paths: List<String>, subject: String, body: String) =
+                    com.grouptrack.shared.platform.IosArtifactSink().emailAll(paths, subject, "To: " + to + "\n\n" + body)
+            }) { m -> onMessage("toast", m) }
         },
         // IOSCOMMWIRE-2026-11-20: RADIO SETUP (LaunchModules slot 5, groupOnly) had NO actions entry, so
         // both rows drew as "not attached yet" even once the button could appear. Attached now.
@@ -1738,17 +1747,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "group.archive" to {
             com.geeksville.mesh.convoy.ConfigReviewLauncher.open()
         },
-        "mode.switch" to {
-            if (recState.value == RecordingState.CHECK_IN || recState.value == RecordingState.IDLE) {
-                // IOSCOMMWIRE-2026-11-20: was `group.value = !group.value`, which after GRPMODESHARED
-                // updated the shared state WITHOUT persisting it and without telling the comm side. Both
-                // now happen here, as ConvoyViewModel.setGroupMode does on Android (:723).
-                val next = !group.value
-                com.grouptrack.shared.settings.GtGroupMode.set(IosSettings(), next)
-                commScope.launch { comm.setActive(next) }
-                onMessage("mode", if (next) "Group" else "My device")
-                if (next) onMessage("mode", grpThresholds())   // GRPDEFAULTS-2026-11-22
-            } else onMessage("mode", "End the ride before changing mode.")
+        "mode.switch" to {   // MODESWITCH-2026-12-01: the shared rule, Android's line
+            com.geeksville.mesh.grouptrack.GtModeSwitch.toggle(recState.value, rideSettings, apply = applyMode,
+                say = { m -> onMessage("toast", m) })
         },
         // IOSPROFILE-2026-11-19: Android is "menu.account" to { onNavigateToProfile() }
         // (GroupTrackScreen.kt:3063). Same row, same id, an overlay instead of a navigation.
@@ -2317,8 +2318,8 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         // `group.value = v` alone was forgotten on the next launch because
                         // load() then finds nothing stored and falls back to the default.
                         onGroup = { v ->
-                            com.grouptrack.shared.settings.GtGroupMode.set(IosSettings(), v)
-                            if (v) onMessage("mode", grpThresholds())   // GRPDEFAULTS-2026-11-22
+                            applyMode(v)   // MODESWITCH-2026-12-01: store AND the radio link (this switch never switched the link)
+                            onMessage("toast", com.geeksville.mesh.grouptrack.GtModeSwitch.said(v, rideSettings))
                         },
                         // FUNCTIONAL as a setting; Android also writes it through GtIssue.setSendsEmail,
                         // which needs a Context. Where ISSUE reports actually go on the iPad is D work.
@@ -3346,12 +3347,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onClose = { com.geeksville.mesh.convoy.RidesLauncher.close() },
                     )
                 }
-                if (ridePickOpen.value) {
-                    GtIosRidePicker(
-                        onClose = { ridePickOpen.value = false },
-                        onMessage = onMessage,
-                    )
-                }
+                com.geeksville.mesh.convoy.GtRideImportLayer()   // RIDEIMPORT4-2026-12-01: the shared panel + message (the iPad's own list retired)
                 // IOSRADIOWIRE-2026-11-23: RADIO SETUP's two rows, drawn from the SHARED screens
                 // (commonMain/convoy). The launchers moved with them, so open/close is the same object
                 // Android uses. device = null: there is no iOS CommIdentity actual yet (see :2072) and
@@ -3491,7 +3487,11 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
  */
 fun gtGroupTrackController(onMessage: (String, String) -> Unit): UIViewController =
     ComposeUIViewController(configure = { enforceStrictPlistSanityCheck = false }) {
-        GtGroupTrackScreen(onMessage)
+        // CHROMEROOT-2026-12-01: the chrome around the WHOLE screen, as Android's ConvoyNavigation.gtComposable -- anything the screen
+        // composes above its own provider (:2078), such as a picker notice, reads it here
+        CompositionLocalProvider(LocalGtPanelChrome provides GtPanelChromeIos) {
+            GtGroupTrackScreen(onMessage)
+        }
     }
 
 /**

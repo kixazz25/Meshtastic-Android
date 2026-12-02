@@ -164,6 +164,12 @@ object GtOrgJson {
         require(!d.isNaN() && !d.isInfinite()) { "Forbidden numeric value: $d" }
         return JsonUnquotedLiteral(GtJava.jd(d))   // jd always has '.' or 'E' -> orgKind = Double, as the box was
     }
+    /** RIDESTATS2-2026-12-01: put(k, Float) as Android's numberToString writes it -- a whole value as the integer, -0f as "0" (Float -0 is not
+     *  Double -0 to org.json's equals), otherwise java.lang.Float.toString. NaN / Infinity refused, as num(Double). */
+    fun num(f: Float): JsonElement {
+        require(!f.isNaN() && !f.isInfinite()) { "Forbidden numeric value: $f" }
+        return JsonUnquotedLiteral(if (f == 0f) "0" else GtJava.jf(f))   // the writer re-reads it: whole -> integer text, else jd = jf (proved)
+    }
     fun num(l: Long): JsonElement = JsonUnquotedLiteral(l.toString())
     fun num(i: Int): JsonElement = JsonUnquotedLiteral(i.toString())
     fun str(s: String): JsonElement = JsonPrimitive(s)

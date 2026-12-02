@@ -8,3 +8,5 @@ package com.grouptrack.shared.text
  *   huge GPX (INVENTORY G12) before any per-frame use.
  */
 actual fun gtJavaDoubleText(x: Double): String = GtJava.shortestJavaText(x)
+/** RIDESTATS2-2026-12-01 */
+actual fun gtJavaFloatText(x: Float): String = GtJava.shortestJavaFloatText(x)

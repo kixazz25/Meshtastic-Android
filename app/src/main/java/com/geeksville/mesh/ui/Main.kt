@@ -594,13 +594,7 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
 
         // ── Convoy submenu overlay ────────────────────────────────────────────
         // RIDEIMPORT2-2026-09-24: an imported ride's GPX -- the existing import panel, file ticked, no picker.
-        com.geeksville.mesh.convoy.RideImportLauncher.pending?.let { rideGpx ->
-            com.geeksville.mesh.convoy.ConvoyTrackImportScreen(
-                onDismiss = { com.geeksville.mesh.convoy.RideImportLauncher.clear() },
-                preloaded = listOf(with(okio.Path.Companion) { rideGpx.toOkioPath() }),   // IMPMOVE-2026-12-01: the shared screen takes okio paths
-                fromDownloads = false   // IMPDL-2026-12-01
-            )
-        }
+        com.geeksville.mesh.convoy.GtRideImportLayer()   // RIDEIMPORT4-2026-12-01: the shared panel + the import's message
 
         // WWRLAUNCH-2026-09-24: the WORK WITH RIDES menu, opened from either map's label.
         // DEADCODE3-2026-10-25: the WORK WITH RIDES menu removed -- nothing opens it (its rows are Rides and RADIO SETUP on ONE MAP).

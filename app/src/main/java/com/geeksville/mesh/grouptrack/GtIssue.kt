@@ -64,7 +64,7 @@ import java.util.Locale
  * Every report is also written to issues/ as <stamp>.txt beside its pictures, whichever way it goes.
  */
 object GtIssue {
-    const val TO = "support@grouptrack.org"
+    const val TO = GtSupport.TO   // RIDESTATS2-2026-12-01: one address, in shared code
     private const val PREF = "gt_issue"
     private const val KEY = "send_to"          // "email" | "device"
 

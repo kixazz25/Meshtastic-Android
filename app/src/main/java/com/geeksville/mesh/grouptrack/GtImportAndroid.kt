@@ -256,6 +256,29 @@ fun installStateImportSeams(ctx: Context) {
  * FILEPICKNOTICE + OpenMultipleDocuments started in Downloads (IMPDL).
  */
 private fun installTrackImportHost(app: Context) {
+    com.geeksville.mesh.convoy.PickerNoticeHost.system = { com.geeksville.mesh.convoy.PickerSystem.ANDROID }   // PICKNOTICE2-2026-12-01
+    // RIDEIMPORT4-2026-12-01: Rides > Import a ride -- the picker opens in Download/GroupTrack Rides, after the picker notice
+    com.geeksville.mesh.convoy.GtRideImportHost.pickOne = { onPicked ->
+        val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+            object : androidx.activity.result.contract.ActivityResultContracts.OpenDocument() {
+                override fun createIntent(context: Context, input: Array<String>): android.content.Intent =
+                    super.createIntent(context, input).putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                        android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
+                            "primary:Download/" + com.geeksville.mesh.convoy.GtFileFamily.RIDES.dirName))
+            }
+        ) { uri -> if (uri != null) onPicked(uri.toString()) }
+        val open: () -> Unit = { launcher.launch(arrayOf("*/*")) }   // PICKNOTICE2-2026-12-01: the notice is the shared launch's
+        open
+    }
+    com.geeksville.mesh.convoy.GtRideImportHost.nameOf = { h ->   // RIDECONVOY-2026-12-01: the document's display name
+        app.contentResolver.query(android.net.Uri.parse(h), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) ?: "" else "" } ?: ""
+    }
+    com.geeksville.mesh.convoy.GtRideImportHost.readText = { h ->
+        app.contentResolver.openInputStream(android.net.Uri.parse(h))?.use { it.readBytes().decodeToString() }
+            ?: throw IllegalStateException("could not read the file")
+    }
+    com.geeksville.mesh.convoy.GtRideImportHost.importRide = { t -> com.geeksville.mesh.convoy.RideImport.importRide(app, t, bringForward = false) }
     val h = com.geeksville.mesh.convoy.GtTrackImportHost
     val db = com.geeksville.mesh.convoy.SpatialDbManager
     h.io = { kotlinx.coroutines.Dispatchers.IO }
@@ -305,10 +328,10 @@ private fun installTrackImportHost(app: Context) {
                     )
             }
         ) { uris: List<android.net.Uri> -> onPicked(uris.map { it.toString() }) }
-        val notice = com.geeksville.mesh.convoy.rememberPickerNotice("to choose the files you want to import. It opens in your Downloads folder", "files")
+        // PICKNOTICE2-2026-12-01: the notice is the shared screen's now (ConvoyTrackImportScreen)
         // ⚠ GPX and KML are frequently reported as octet-stream -- the wildcard has to be there or the rider sees an empty picker.
-        val open: () -> Unit = { notice.ask { launcher.launch(arrayOf("application/gpx+xml", "application/vnd.google-earth.kml+xml",
-            "application/octet-stream", "text/xml", "*/*")) } }
+        val open: () -> Unit = { launcher.launch(arrayOf("application/gpx+xml", "application/vnd.google-earth.kml+xml",
+            "application/octet-stream", "text/xml", "*/*")) }
         open
     }
 }

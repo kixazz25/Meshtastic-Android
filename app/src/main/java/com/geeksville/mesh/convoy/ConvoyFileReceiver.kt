@@ -144,7 +144,7 @@ object RideImport {
                     MapSourceManager.init(context.applicationContext)   // MAPINIT-2026-09-24: real sources, even from cold
                 }
                 override fun offer(gpxPath: String) {
-                    RideImportLauncher.offer(java.io.File(gpxPath))
+                    RideImportLauncher.offer(gpxPath)   // RIDEIMPORT4-2026-12-01: the shared launcher
                 }
                 override fun bringForward() {
                     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
@@ -195,7 +195,7 @@ object GpxOpen {
             val f = java.io.File(stage, base + ext)
             f.writeText(content)
             MapSourceManager.init(context.applicationContext)   // real map sources, even from cold (as RideImport)
-            RideImportLauncher.offer(f)
+            RideImportLauncher.offer(f.path)   // RIDEIMPORT4-2026-12-01
             if (bringForward) {
                 context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
                     launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or

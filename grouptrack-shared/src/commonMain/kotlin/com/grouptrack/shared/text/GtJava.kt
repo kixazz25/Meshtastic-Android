@@ -22,6 +22,8 @@ object GtJava {
     const val RADIANS_TO_DEGREES = 57.29577951308232
 
     fun jd(x: Double): String = gtJavaDoubleText(x)
+    /** RIDESTATS2-2026-12-01: java.lang.Float.toString(x) (Android 14 / JDK 19+). Android = the platform's own; iOS = [shortestJavaFloatText]. */
+    fun jf(x: Float): String = gtJavaFloatText(x)
 
     fun round(x: Double): Long {
         if (x.isNaN()) return 0L
@@ -118,6 +120,53 @@ object GtJava {
         return javaLayout(neg, stripped, ds.length + t)
     }
 
+    /**
+     * RIDESTATS2-2026-12-01: java.lang.Float.toString as JDK 19+ / Android 14 define it -- [shortestJavaText]'s rule at FLOAT widths (24-bit
+     * significand, exponents -149..104, at most 9 digits), computed exactly with the same helpers. CERTIFIED 12-01: the Java transcription
+     * (gt_jfloat_cert_2026-12-01_Jf.java) against an independent BigDecimal definition -- 7.8 million floats, 0 differences.
+     */
+    fun shortestJavaFloatText(x: Float): String {
+        when {
+            x.isNaN() -> return "NaN"
+            x == Float.POSITIVE_INFINITY -> return "Infinity"
+            x == Float.NEGATIVE_INFINITY -> return "-Infinity"
+            x == 0f -> return if (1f / x < 0) "-0.0" else "0.0"
+        }
+        val neg = x < 0
+        val bits = (if (neg) -x else x).toRawBits()
+        val eb = (bits ushr 23) and 0xff
+        val mant = (bits and 0x7fffff).toLong()
+        val c: Long; val q: Int; val irregular: Boolean
+        if (eb == 0) { c = mant; q = -149; irregular = false } else { c = mant or (1L shl 23); q = eb - 150; irregular = mant == 0L && eb > 1 }
+        val even = (c and 1L) == 0L
+        val s = q - 2
+        val lo = exactDecimal(4 * c - (if (irregular) 1 else 2), s)
+        val hi = exactDecimal(4 * c + 2, s)
+        val v = exactDecimal(4 * c, s)
+        val p = v.second
+        var m = -1; var dlo = 0L; var dhi = 0L; var t = 0
+        for (n in 1..9) {
+            t = p - n
+            val fl = floorScaled(lo, t); dlo = if (fl.second && even) fl.first else fl.first + 1
+            val fh = floorScaled(hi, t); dhi = if (fh.second && !even) fh.first - 1 else fh.first
+            if (dlo <= dhi) { m = n; break }
+        }
+        if (m == 1) {
+            t = p - 2
+            val fl = floorScaled(lo, t); dlo = if (fl.second && even) fl.first else fl.first + 1
+            val fh = floorScaled(hi, t); dhi = if (fh.second && !even) fh.first - 1 else fh.first
+        }
+        val fv = floorScaled(v, t)
+        val h = fracVsHalf(v, t)
+        var d = fv.first
+        if (h > 0 || (h == 0 && (fv.first and 1L) == 1L)) d = fv.first + 1
+        if (d < dlo) d = dlo
+        if (d > dhi) d = dhi
+        val ds = d.toString()
+        val stripped = ds.trimEnd('0').ifEmpty { "0" }
+        return javaLayout(neg, stripped, ds.length + t)
+    }
+
     /** The exact decimal digits of [m] x 2^[e2] (m > 0): (digits without leading zeros, how many come before the point). */
     internal fun exactDecimal(m: Long, e2: Int): Pair<String, Int> {
         val base = 1_000_000_000L
@@ -185,3 +234,6 @@ object GtJava {
 
 /** STEP15A-2026-11-08: java.lang.Double.toString(x). Android = x.toString(); iOS = GtJava.shortestJavaText(x) (STEP15A-B). */
 expect fun gtJavaDoubleText(x: Double): String
+
+/** RIDESTATS2-2026-12-01: java.lang.Float.toString(x). Android = x.toString(); iOS = GtJava.shortestJavaFloatText(x). */
+expect fun gtJavaFloatText(x: Float): String

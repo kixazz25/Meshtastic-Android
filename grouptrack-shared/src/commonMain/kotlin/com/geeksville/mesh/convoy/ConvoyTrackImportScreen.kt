@@ -178,7 +178,10 @@ fun ConvoyTrackImportScreen(
 
     // IMPMOVE-2026-12-01: the notice and the system picker are the platform's (Android: FILEPICKNOTICE + OpenMultipleDocuments,
     // started in Downloads, IMPDL-2026-12-01).
-    val openDownloads = host.systemPicker { handles -> stageAndList(handles) }
+    // PICKNOTICE2-2026-12-01: the notice is the SHARED screen now, on both platforms (the iPad had none); then the platform's picker
+    val dlNotice = rememberPickerNotice("to choose the files you want to import. It opens in your Downloads folder", "files")
+    val openDownloadsPicker = host.systemPicker { handles -> stageAndList(handles) }
+    val openDownloads: () -> Unit = { dlNotice.ask(openDownloadsPicker) }
     // IMPDL-2026-12-01: the Downloads row opens the instructions at once; CANCEL leaves the CHOOSE button below.
     LaunchedEffect(fromDownloads) { if (fromDownloads && preloaded.isEmpty()) openDownloads() }
 

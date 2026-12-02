@@ -20,10 +20,20 @@ object IosDocPicker {
     // ⚠ the picker holds its delegate WEAKLY -- kept here until the rider picks or cancels, or it is collected mid-pick.
     private var live: Del? = null
 
-    fun open(onPicked: (List<String>) -> Unit) {
+    fun open(onPicked: (List<String>) -> Unit) = present("", true, "", onPicked)
+
+    /** RIDEIMPORT4-2026-12-01: ONE file, the picker opened at [dir] (the folder must exist). RIDECONVOY-2026-12-01: only files ending
+     *  in [ext] (no dot) can be chosen -- the type is made from the file extension. */
+    fun openIn(dir: String, ext: String, onPicked: (List<String>) -> Unit) = present(dir, false, ext, onPicked)
+
+    /** [dir] "" = the picker's own starting place; [ext] "" = any file (CODE RULE 1: empty, not null). */
+    private fun present(dir: String, many: Boolean, ext: String, onPicked: (List<String>) -> Unit) {
         try {
-            val vc = UIDocumentPickerViewController(documentTypes = listOf("public.item"), inMode = UIDocumentPickerMode.UIDocumentPickerModeImport)
-            vc.allowsMultipleSelection = true
+            val only = if (ext.isEmpty()) null else platform.UniformTypeIdentifiers.UTType.typeWithFilenameExtension(ext)
+            val vc = if (only != null) UIDocumentPickerViewController(forOpeningContentTypes = listOf(only), asCopy = true)
+                else UIDocumentPickerViewController(documentTypes = listOf("public.item"), inMode = UIDocumentPickerMode.UIDocumentPickerModeImport)
+            vc.allowsMultipleSelection = many
+            if (dir.isNotEmpty()) vc.directoryURL = NSURL.fileURLWithPath(dir)
             val d = Del { paths -> live = null; onPicked(paths) }
             live = d
             vc.delegate = d

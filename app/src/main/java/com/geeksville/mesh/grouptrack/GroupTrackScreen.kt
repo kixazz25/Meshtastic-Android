@@ -2908,7 +2908,8 @@ fun GroupTrackScreen(
                 },
             )
         val gtRecipeFile = com.geeksville.mesh.grouptrack.rememberRecipeFile()   // AIFAIL-2026-11-03: Route > Build from a recipe file
-        val gtRideImport = rememberRideImport(onDone = {})   // GTRIDES-2026-10-22: Rides › Import a ride (ONE MAP has no menu to close)
+        val gtRideImport = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01: the shared launch
+          // GTRIDES-2026-10-22: Rides › Import a ride (ONE MAP has no menu to close)
         // SCAFFOLD-2026-11-19: what the launch layer used to do for itself, reinstated here VERBATIM.
         // The help table is loaded once, not per menu row.
         com.geeksville.mesh.grouptrack.GtHelp.load(context)
@@ -2968,8 +2969,11 @@ fun GroupTrackScreen(
                 "group.configure" to { com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // RADIOSETUP-2026-10-22: the radio configurator
                 "group.archive" to { com.geeksville.mesh.convoy.ConfigReviewLauncher.open() },   // RADIOSETUP-2026-10-22: Saved configs
                 "mode.switch" to {   // ATTACH3-2026-10-22: the Settings switch's call; blocked while recording
-                    if (recordingState == RecordingState.CHECK_IN || recordingState == RecordingState.IDLE) viewModel.setGroupMode(!GroupMode.on.value)
-                    else android.widget.Toast.makeText(context, "End the ride before changing mode.", android.widget.Toast.LENGTH_LONG).show()
+                    com.geeksville.mesh.grouptrack.GtModeSwitch.toggle(recordingState,   // MODESWITCH-2026-12-01: the shared rule
+                        com.grouptrack.shared.settings.GtRideSettings(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context),
+                            com.grouptrack.shared.settings.GtRideSettings.STORE) { java.time.LocalDate.now().toEpochDay() },
+                        apply = { on -> viewModel.setGroupMode(on) },
+                        say = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() })
                 },
                 "rides.carts" to { CartPickerLauncher.open() },   // GTRIDES-2026-10-22: View checked-in carts / change roles
                 // RIDESEARCH-2026-10-24 (Fred 10:30): Create a ride = Search positions the map, then the form lists the routes in the map area.
@@ -2979,10 +2983,11 @@ fun GroupTrackScreen(
                 "rides.import" to { gtRideImport() },   // GTRIDES: Import a ride (the shared action)
                 "rides.mine" to { RidesLauncher.open() },
                 "rides.email" to {   // RIDESTATSSEND-2026-10-26 (Fred 13:26): the email app opens with the ride's map, statistics and tracks
-                    com.geeksville.mesh.grouptrack.GtRideStatsSend.send(context, viewModel.rideStatsReport(), viewModel.rideStatsJson(),
-                        viewModel.leadTrackWritten(),
-                        com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
-                            ?.maxByOrNull { it.lastModified() })
+                    com.geeksville.mesh.grouptrack.GtRideStatsSend.send(   // RIDESTATS2-2026-12-01: the shared send, Android's pieces
+                        com.geeksville.mesh.grouptrack.GtRideStatsAndroid(context, viewModel.rideStatsReport(), viewModel.rideStatsJson(),
+                            viewModel.leadTrackWritten(),
+                            com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
+                                ?.maxByOrNull { it.lastModified() })) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
                 },   // GTRIDES: My rides -- Send / Edit / Delete
                 // ROUTESTART-2026-10-22: ADD ROUTE -> the planning map's Route+ (all its start-up checks), method set and locked.
                 // Same gates as the old Ride Planning button: a known position, and internet.

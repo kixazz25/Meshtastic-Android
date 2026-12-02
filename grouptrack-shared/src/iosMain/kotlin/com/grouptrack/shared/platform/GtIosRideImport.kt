@@ -44,12 +44,9 @@ class IosRideImportPlatform : RideImportPlatform {
      * it says so on every occurrence rather than once in a design note.
      */
     override fun offer(gpxPath: String) {
+        com.geeksville.mesh.convoy.RideImportLauncher.offer(gpxPath)   // RIDEIMPORT4-2026-12-01: the SHARED launcher -- the iPad draws the panel now
         IosRideImportLauncher.offer(gpxPath)
-        log.w {
-            "IOSRIDEIMP-2026-11-17: offer(" + gpxPath + ") held -- the staged ride GPX is waiting in " +
-                "IosRideImportLauncher.pending, and NO iPad screen consumes it yet, so the rider will " +
-                "not be shown the import. Android's ui/Main.kt reads the equivalent holder."
-        }
+        log.i { "RIDEIMPORT4-2026-12-01: offer(" + gpxPath + ") -- the shared import panel opens with it" }
     }
 
     /**
