@@ -103,9 +103,9 @@ object GtRoute {
     val routeName get() = GtRouteLaunch.routeName
     val routeLifecycleState get() = GtRouteLaunch.routeLifecycleState
     val routeEntryNonce get() = GtRouteLaunch.routeEntryNonce
-    val showSaveChoice = mutableStateOf(false)
-    val showDiscardChoice = mutableStateOf(false)
-    val showPicker = mutableStateOf(false)
+    val showSaveChoice get() = GtRouteSave.saveAsk   // ROUTESAVE-2026-12-02: shared state
+    val showDiscardChoice get() = GtRouteDialogs.discardAsk   // ROUTEHOST-2026-12-02: shared state
+    val showPicker get() = GtRouteDialogs.pickerOpen          // ROUTEHOST-2026-12-02: shared state
     val showResolver = mutableStateOf(false)
     /** IOSMANUAL-2026-11-24: SHARED state now. Delegated as routeMode is, so every R.resumeReq call
      *  site is unchanged. GTROUTE1F-2026-10-23: a draft to resume ("" = none). */
@@ -120,16 +120,16 @@ object GtRoute {
     val trailheadOk = mutableStateOf(true)     // AIFAILCHECK-2026-11-03: a shown trail within 1/2 mile -- false = the search may not start
     val selTable = mutableStateOf(com.geeksville.mesh.convoy.RouteExplorer.SelTable())   // PLANTABLE-2026-11-03: the plan's trail table
     val filterPeek get() = GtAiFlow.filterPeek   // AIBUILD-2026-11-24 (moved to GtAiFlow)   // AIFAIL-2026-11-03 v3: FILTER open over the AI plan -- the plan waits behind BACK TO THE PLAN
-    val saveOrigName = mutableStateOf("")
-    val thPrompt = mutableStateOf(false)
-    val thName = mutableStateOf("")
-    val draftTick = mutableIntStateOf(0)
+    val saveOrigName get() = GtRouteSave.saveOrigName   // ROUTESAVE-2026-12-02: shared state
+    val thPrompt get() = GtRouteSave.thPrompt
+    val thName get() = GtRouteSave.thName
+    val draftTick get() = GtRouteDialogs.draftTick   // ROUTEHOST-2026-12-02: shared state
     /** true = the in-progress picker's "+ new route" asked for the Route panel's choices (GroupTrack opens it). */
     val wantChooser = mutableStateOf(false)
 
     /** RouteState for the host map's save: open while Route+ runs (crash recovery reads it). */
-    fun routeState(): MapStateStore.RouteState? =
-        if (routeMode.value && !aiActive()) MapStateStore.RouteState(open = true, status = "draft", draftName = routeName.value) else null   // GTAI3: a hand-built route only
+    fun routeState(): MapStateStore.RouteState? =   // ROUTERECOVER-2026-12-02: the rule is shared (GtRouteDialogs.routeStateNow)
+        GtRouteDialogs.routeStateNow()?.let { MapStateStore.RouteState(open = it.open, status = it.status, draftName = it.draftName) }
 
     /**
      * The Route button, BEFORE its choices (Fred 13:18). true = something pending was shown -- do not open the choices.
@@ -481,7 +481,7 @@ object GtRoute {
     // HOME1-2026-10-23 (Fred 21:21 -- the planner-only functions get their home before the planner goes):
     //   a saved route's narrative ("" = none open), the work-in-progress narrative, and the host map's detail card opener.
     val savedNotesRouteId = mutableStateOf("")
-    val showWipNotes = mutableStateOf(false)
+    val showWipNotes get() = GtRouteDialogs.wipNotesOpen   // ROUTEHOST-2026-12-02: shared state
     var openDetail: (String, String) -> Unit = { _, _ -> }
     var addRide: (String) -> Unit = { _ -> }   // ROUTERIDE-2026-11-05: the host's CREATE A RIDE for a route id
 
@@ -958,75 +958,36 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
     GtRouteLaunch.listDrafts = { RouteDraftStore.listDrafts().map { it.name to it.pointCount } }
     GtRouteLaunch.isInOpenBatch = { n -> RouteDraftStore.isInOpenBatch(n) }
     GtRouteLaunch.recoveryOpen = { MapStateStore.readMap(MapStateStore.rideKey()).routeState?.open == true }
-    GtRouteLaunch.showPicker = { R.draftTick.intValue++; R.showPicker.value = true }
+    // ROUTEHOST-2026-12-02: GtRouteLaunch.showPicker's default is the shared picker -- nothing to install.
+    com.geeksville.mesh.convoy.RouteExplorer.hashCode()   // touching RouteExplorer installs GtRoute.env (its init) for the shared draft reads
     GtRouteLaunch.loadDraft = { n -> RouteDraftStore.loadIntoRouteManager(n)?.method }
     GtRouteLaunch.buildLineById = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { R.buildLineById(ctx) } }
     GtRouteLaunch.toast = { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() }
+    // ROUTESAVE-2026-12-02: the save's database calls -- each the SpatialDbManager call the old body made, on IO as it did.
+    GtRouteSave.trailheadsNear = { la, lo, mi -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.init(ctx); SpatialDbManager.trailheadsNear(la, lo, mi).map { Triple(it.name, it.lat, it.lon) } } }
+    GtRouteSave.linesInView = { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.init(ctx)
+        SpatialDbManager.queryTrailsByViewport(b[0], b[1], b[2], b[3]) + SpatialDbManager.queryTracksByViewport(b[0], b[1], b[2], b[3]) } }
+    GtRouteSave.insertRoute = { n, wkt, bb -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.insertRoute(n, wkt, bb[0], bb[1], bb[2], bb[3]) } }
+    GtRouteSave.writeRouteNotes = { id, text -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.writeRouteNotes(id, org.json.JSONObject(text)); Unit } }
+    GtRouteSave.setRouteAnchor = { id, la, lo, n -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        SpatialDbManager.setRouteAnchor(id, la, lo, n) } }
+    GtRouteSave.insertTrailhead = { n, la, lo -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { SpatialDbManager.insertWaypoint(n, la, lo, "trailhead") }.isSuccess } }
+    GtRouteSave.routeNameExists = { n -> SpatialDbManager.routeNameExists(n) }
 
     // The planner's saveCompleted, as is: trailhead within 0.1 mi of the start (else the prompt), then the route, its
     // notes and its trailhead anchor; drafts deleted; route mode off.
-    val saveCompleted: () -> Unit = {
-        val b = R.vp
-        val name = R.routeName.value
-        kotlinx.coroutines.MainScope().launch {
-            val thFirst = RouteManager.routeVertices().firstOrNull()
-            val thNear = thFirst?.let { f ->
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    SpatialDbManager.init(ctx); SpatialDbManager.trailheadsNear(f.lat, f.lon, 0.1)
-                }
-            } ?: emptyList()
-            if (thFirst != null && thNear.isEmpty()) {
-                gtLogger("RouteSave").i { "GTROUTE1 save stopped -- no trailhead near the start" }
-                R.thName.value = name.ifBlank { "Route" } + " trailhead"
-                R.thPrompt.value = true
-                return@launch
-            }
-            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                SpatialDbManager.init(ctx)
-                val lines = SpatialDbManager.queryTrailsByViewport(b[0], b[1], b[2], b[3]) +
-                    SpatialDbManager.queryTracksByViewport(b[0], b[1], b[2], b[3])
-                val byId = HashMap<String, String>()
-                for (m in lines) { val id = m["trail_id"] ?: m["track_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
-                val built = RouteManager.buildWktAndBbox { lineId -> byId[lineId]?.let { RouteManager.parseWktLine(it) } }
-                if (built != null) {
-                    val (wkt, bbox) = built
-                    val newRouteId = SpatialDbManager.insertRoute(name.ifBlank { "Route " + System.currentTimeMillis() },
-                        wkt, bbox[0], bbox[1], bbox[2], bbox[3])
-                    RouteDraftStore.readNotes(name)?.let { nts -> SpatialDbManager.writeRouteNotes(newRouteId, nts) }
-                    RouteManager.routeVertices().firstOrNull()?.let { first ->
-                        SpatialDbManager.trailheadsNear(first.lat, first.lon, 0.1).firstOrNull()?.let { th ->
-                            val ok = SpatialDbManager.setRouteAnchor(newRouteId, th.lat, th.lon, th.name)
-                            gtLogger("RouteSave").i { "GTROUTE1 anchor '${th.name}' -> $newRouteId ok=$ok" }
-                        }
-                    }
-                    true
-                } else false
-            }
-            if (res) {
-                RouteManager.clearRoute()
-                RouteDraftStore.deleteDraft(name)
-                RouteDraftStore.deleteDraft(RouteDraftStore.UNNAMED)
-                R.draftTick.intValue++
-                R.endBuild()
-                R.js("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-                android.widget.Toast.makeText(ctx, "Route “$name” saved.", android.widget.Toast.LENGTH_LONG).show()
-            } else {
-                android.widget.Toast.makeText(ctx, "Need at least 2 points to save", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    val saveCompleted: () -> Unit = { GtRouteSave.saveCompleted() }   // ROUTESAVE-2026-12-02: the body is shared (GtRouteHost.kt)
 
     // GTROUTE1F-2026-10-23: THE resume path (selector row, the unnamed route) -- the picker's body, moved unchanged.
     // IOSMANUAL-2026-11-24: the resume is ONE SHARED BODY now (GtRouteLaunch.resumeDraft) -- load,
     // state, draw by id, centre at z10, say it, redraw. This host supplies only the scope.
     // GTROUTE1G-2026-10-23: clearing resumeReq restarts this effect, so the draw runs in scope.
-    androidx.compose.runtime.LaunchedEffect(R.resumeReq.value) {
-        val name = R.resumeReq.value
-        if (name.isNotEmpty()) {
-            R.resumeReq.value = ""
-            scope.launch { GtRouteLaunch.resumeDraft(name) }
-        }
-    }
+    GtRouteLaunch.ResumeEffect()   // MANUALSTART-2026-12-02: this effect's body, moved to shared code unchanged
 
     // ── GTAI3-2026-10-23: the AI flow's map effects (the planner's LaunchedEffect(pinStep) / LaunchedEffect(pinPoints), copied) ──
     androidx.compose.runtime.LaunchedEffect(R.aiStep.intValue) {
@@ -1132,42 +1093,9 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
         androidx.activity.compose.BackHandler(enabled = true) {
             android.widget.Toast.makeText(ctx, "Use X on the route panel to leave route building.", android.widget.Toast.LENGTH_SHORT).show()
         }
-        ConvoyRouteToolbar(
-            isConvoyMap = false,
-            // ROUTETOOLBAR-2026-11-23: the panel is shared now, so the host passes HELP.
-            help = { GtHelpButton("route") },
-            vertexCount = RouteManager.routeVertexCount(),
-            routeEntryNonce = R.routeEntryNonce.intValue,
-            presetMethod = R.routeMethod.intValue,
-            methodLocked = true,
+        // ROUTEHOST-2026-12-02: the toolbar and every callback are shared (GtRouteHost.kt); this host passes its save dialog.
+        GtRouteToolbarHost(   // ROUTESAVE-2026-12-02: SAVE and SAVE COMPLETED are GtRouteSave's
             modifier = toolbarModifier,   // GTROUTE1D-2026-10-23
-            selectedMethod = R.routeMethod.intValue,
-            onNewRoute = { R.routeLifecycleState.intValue = ROUTE_LS_NEW; R.routeName.value = RouteDraftStore.UNNAMED },
-            addArmed = R.addPointMode.value,
-            onAddModeChanged = { armed ->
-                R.addPointMode.value = armed
-                R.js("window.__routeMode=$armed;setRouteMode($armed)")
-            },
-            onUndo = {
-                RouteManager.undoVertex()
-                R.autosave()
-                scope.launch {
-                    val pts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { R.buildLine(ctx) }
-                    R.js("drawBuildLine('$pts')")
-                }
-            },
-            onSaveCompleted = saveCompleted,
-            routeLifecycleState = R.routeLifecycleState.intValue,
-            onSaveRequested = { R.saveOrigName.value = R.routeName.value; R.showSaveChoice.value = true },
-            onDiscardRequested = { R.showDiscardChoice.value = true },
-            onSelectInProgress = { R.draftTick.intValue++; R.showPicker.value = true },
-            onClose = { R.close() },
-            onExit = {
-                RouteManager.clearRoute()
-                RouteDraftStore.deleteDraft(R.routeName.value)
-                R.draftTick.intValue++
-                R.endBuild()
-            }
         )
     }
 
@@ -1335,24 +1263,7 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
             onCreateRide = { R.savedNotesRouteId.value = ""; R.addRide(rid) }   // ROUTERIDE-2026-11-05
         )
     }
-    // HOME1-2026-10-23: the work-in-progress narrative (the planner's WIPNOTES ROUTE DETAILS button) -- only when the open draft HAS notes.
-    if (R.routeMode.value && !R.aiActive() && !R.showWipNotes.value && R.routeName.value.isNotBlank() &&
-        RouteDraftStore.hasNotes(R.routeName.value)) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-            GtButton("ROUTE DETAILS", { R.showWipNotes.value = true },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
-        }
-    }
-    if (R.showWipNotes.value) {
-        androidx.activity.compose.BackHandler(enabled = true) { R.showWipNotes.value = false }
-        GtNotesPanel(
-            title = R.routeName.value,
-            subtitle = "Work in progress \u2014 not saved yet",
-            sections = com.geeksville.mesh.convoy.notesFromDraft(RouteDraftStore.readNotes(R.routeName.value)),
-            onClose = { R.showWipNotes.value = false },
-            help = { hid -> GtHelpButton(hid) }   // NOTESMOVE-2026-11-19, as above
-        )
-    }
+    // ROUTEHOST-2026-12-02: the work-in-progress notes are in GtRouteDialogsLayer (below), shared.
 
     // AIPERIMCOUNT-2026-11-11 v6 (Fred 09:19 "a pop up warning message that you must respond to: add dropped pins to add features and connected
     //  trail diversity"): no tap-outside dismiss -- the rider answers with the panel's own two choices.
@@ -1374,159 +1285,17 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
         )
     }
 
-    // ── save choice (the planner's, with rename) ──
-    if (R.showSaveChoice.value) {
-        // SAVEDIALOGLIFT-2026-11-23: the dialog is shared now (convoy/GtRouteSaveDialog.kt) -- Android's own
-        // body, moved, with these four pieces passed in. Same strings, same rules, same order.
-        com.geeksville.mesh.convoy.GtRouteSaveDialog(
-            title = { GtDialogTitle("Save route", "route.save", { R.showSaveChoice.value = false }) },
-            name = R.routeName.value,
-            origName = R.saveOrigName.value,
-            pointCount = RouteManager.routeVertexCount(),
-            resumed = R.routeLifecycleState.intValue == ROUTE_LS_RESUMED,
-            onName = { R.routeName.value = it },
-            onToast = { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show() },
-            onDismiss = { R.showSaveChoice.value = false },
-            rename = { o, n -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RouteDraftStore.renameDraft(o, n) } },
-            onSaveCompleted = saveCompleted,
-            onSaveInProgress = { RouteManager.clearRoute(); R.draftTick.intValue++; R.endBuild() },
-        )
-    }
+    GtRouteSaveLayer()   // ROUTESAVE-2026-12-02: the save choice and the missing-trailhead prompt, shared
 
     // ── discard choice (the planner's) ──
-    if (R.showDiscardChoice.value) {
-        AlertDialog(
-            onDismissRequest = { R.showDiscardChoice.value = false },
-            title = { GtDialogTitle("Discard in-progress route", "route.discard", { R.showDiscardChoice.value = false }) },
-            text = { Text("Roll back to the last saved draft, or delete this in-progress route entirely.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    R.showDiscardChoice.value = false
-                    RouteDraftStore.loadIntoRouteManager(R.routeName.value)
-                    scope.launch {
-                        val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { R.buildLine(ctx) }
-                        R.js("drawBuildLine('$p')")
-                    }
-                }) { Text("Roll back") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    R.showDiscardChoice.value = false
-                    RouteManager.clearRoute()
-                    if (RouteDraftStore.isInOpenBatch(R.routeName.value))
-                        android.widget.Toast.makeText(ctx, "This route is part of an open compare set -- keep or discard it from the compare table.", android.widget.Toast.LENGTH_LONG).show()
-                    else RouteDraftStore.deleteDraft(R.routeName.value)
-                    R.draftTick.intValue++
-                    R.endBuild()
-                    R.routeName.value = ""
-                }) { Text("Delete in-progress") }
-            }
-        )
-    }
+    // ROUTEHOST-2026-12-02: the work-in-progress notes, the Discard dialog and the in-progress picker -- shared
+    // (GtRouteHost.kt). The "Unfinished route" resolver that stood here is removed: showResolver was never set true.
+    GtRouteDialogsLayer(
+        onAiRoute = { R.startAi() },
+        backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled = enabled) { onBack() } },
+    )
 
-    // ── unnamed-draft resolver (the planner's) ──
-    if (R.showResolver.value) {
-        val pts = remember { RouteDraftStore.listDrafts().firstOrNull { it.name == RouteDraftStore.UNNAMED }?.pointCount ?: 0 }
-        val nm = remember { mutableStateOf("") }
-        val err = remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { },
-            title = { GtDialogTitle("Unfinished route", "route.resolve", { R.showResolver.value = false }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("A route with $pts points was left unnamed by your last session. Name it to keep it, or discard it.")
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(value = nm.value, onValueChange = { nm.value = it; err.value = "" }, singleLine = true,
-                        isError = err.value.isNotEmpty(), label = { Text("Route name") })
-                    if (err.value.isNotEmpty()) Text(err.value, color = Gt.bad)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val n = nm.value.trim()
-                    if (n.isBlank()) err.value = "Enter a name"
-                    else if (RouteDraftStore.isNameTaken(n)) err.value = "That name is already used"
-                    else if (RouteDraftStore.renameDraft(RouteDraftStore.UNNAMED, n)) {
-                        R.showResolver.value = false; R.draftTick.intValue++; R.showPicker.value = true   // then the in-progress list
-                    } else err.value = "Rename failed"
-                }) { Text("Keep") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    RouteDraftStore.deleteDraft(RouteDraftStore.UNNAMED)
-                    R.showResolver.value = false; R.draftTick.intValue++
-                    if (R.manualDrafts().isNotEmpty()) R.showPicker.value = true else R.wantChooser.value = true   // GTROUTE1C-2026-10-23
-                }) { Text("Discard") }
-            }
-        )
-    }
-
-    // ── in-progress picker (the planner's): resume / delete / + a new route (-> the Route panel's choices) ──
-    if (R.showPicker.value) {
-        val drafts = remember(R.draftTick.intValue) { R.manualDrafts().sortedBy { it.createdAt } }   // GTROUTE1C-2026-10-23
-        AlertDialog(
-            onDismissRequest = { R.showPicker.value = false },
-            title = { GtDialogTitle(if (R.recoveryDetected.value) "Route recovery — continue or start new" else "Continue editing or create a new route",
-                "route.inprogress", { R.showPicker.value = false }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (R.recoveryDetected.value) Text("A route was left open from your last session.", fontSize = 13.sp, color = Gt.warn)
-                    if (drafts.isEmpty()) Text("No routes in progress.")
-                    drafts.forEach { di ->
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(modifier = Modifier.weight(1f), onClick = {
-                                R.showPicker.value = false; R.resumeReq.value = di.name   // GTROUTE1F-2026-10-23: the one resume path
-                            }) { Column { Text(di.name); Text("${di.pointCount} points", fontSize = 12.sp, color = Gt.dim) } }
-                            TextButton(onClick = {
-                                if (RouteDraftStore.isInOpenBatch(di.name)) {
-                                    android.widget.Toast.makeText(ctx, "This route is part of an open compare set -- keep or discard it from the compare table.", android.widget.Toast.LENGTH_LONG).show()
-                                } else { RouteDraftStore.deleteDraft(di.name); R.draftTick.intValue++ }
-                            }) { Text("Delete", color = Gt.bad) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (RouteDraftStore.draftExists(RouteDraftStore.UNNAMED)) {
-                        android.widget.Toast.makeText(ctx, "Rename or delete \"" + RouteDraftStore.UNNAMED + "\" before starting a new route.", android.widget.Toast.LENGTH_LONG).show()
-                    } else { R.showPicker.value = false; R.startNew(ROUTE_METHOD_P2P) }   // GTROUTE1C-2026-10-23: straight into Build it myself
-                }) { Text("+ Build it myself") }   // GTAI3-2026-10-23: the selector offers both ways to start a new route
-            },
-            dismissButton = { TextButton(onClick = { R.showPicker.value = false; R.startAi() }) { Text("+ AI route design") } }
-        )
-    }
-
-    // ── missing trailhead (the planner's ROUTETHB prompt) ──
-    if (R.thPrompt.value) {
-        AlertDialog(
-            onDismissRequest = { R.thPrompt.value = false },
-            title = { GtDialogTitle("This route needs a trailhead", "route.trailhead", { R.thPrompt.value = false }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Every route is saved with its trailhead — where riders meet and unload. There is none within a tenth of a " +
-                        "mile of the route's first point, so one will be created there.")
-                    OutlinedTextField(value = R.thName.value, onValueChange = { R.thName.value = it }, singleLine = true,
-                        label = { Text("New trailhead's name") })
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = R.thName.value.isNotBlank(), onClick = {
-                    val f = RouteManager.routeVertices().firstOrNull()
-                    R.thPrompt.value = false
-                    if (f != null) scope.launch {
-                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { SpatialDbManager.insertWaypoint(R.thName.value.trim(), f.lat, f.lon, "trailhead") }.isSuccess
-                        }
-                        R.js("triggerViewportUpdate()")
-                        android.widget.Toast.makeText(ctx, if (ok) "Trailhead added — tap SAVE again." else "The trailhead could not be added.",
-                            android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }) { Text("CREATE TRAILHEAD") }
-            },
-            dismissButton = { TextButton(onClick = { R.thPrompt.value = false }) { Text("Cancel") } }
-        )
-    }
+    // ROUTESAVE-2026-12-02: the missing-trailhead prompt is in GtRouteSaveLayer (above), shared.
 
     // ── notice ──
     if (R.notice.value.isNotEmpty()) {

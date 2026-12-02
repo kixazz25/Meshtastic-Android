@@ -407,6 +407,19 @@ private object IosRouteSeams {
             com.geeksville.mesh.convoy.GtRouteDraft.loadIntoRouteManager(n)?.method
         }
         com.geeksville.mesh.grouptrack.GtRouteLaunch.trailsInView = { b -> sp?.queryTrails(b[0], b[1], b[2], b[3], LIMIT) ?: emptyList() }
+        // ROUTESAVE-2026-12-02: the save's database calls -- the same GtRead / GtWrite / GtTracks Android's SpatialDbManager
+        // delegates to. Viewport limit 500 = SpatialDbManager.queryTrailsByViewport's default, so the save sees what Android's saw.
+        com.geeksville.mesh.grouptrack.GtRouteSave.trailheadsNear = { la, lo, mi ->
+            rd?.trailheadsNear(la, lo, mi)?.map { Triple(it.name, it.lat, it.lon) } ?: emptyList() }
+        com.geeksville.mesh.grouptrack.GtRouteSave.linesInView = { b ->
+            val s = sp
+            if (s == null) emptyList() else s.queryTrails(b[0], b[1], b[2], b[3], 500) + s.queryTracks(b[0], b[1], b[2], b[3], 500) }
+        com.geeksville.mesh.grouptrack.GtRouteSave.insertRoute = { n, wkt, bb -> IosWriteDb.writer()?.insertRoute(n, wkt, bb[0], bb[1], bb[2], bb[3]) }
+        com.geeksville.mesh.grouptrack.GtRouteSave.writeRouteNotes = { id, text -> IosWriteDb.writer()?.writeRouteNotes(id, text); Unit }
+        com.geeksville.mesh.grouptrack.GtRouteSave.setRouteAnchor = { id, la, lo, n -> IosWriteDb.writer()?.setRouteAnchor(id, la, lo, n) ?: false }
+        com.geeksville.mesh.grouptrack.GtRouteSave.insertTrailhead = { n, la, lo ->
+            runCatching { IosWriteDb.tracks()?.insertWaypoint(n, la, lo, "trailhead") ?: throw IllegalStateException("no database") }.isSuccess }
+        com.geeksville.mesh.grouptrack.GtRouteSave.routeNameExists = { n -> rd?.routeNameExists(n) ?: true }
         com.geeksville.mesh.grouptrack.GtRouteLaunch.trailheadCountNear = { la, lo -> rd?.trailheadsNear(la, lo)?.size ?: 0 }
         com.geeksville.mesh.grouptrack.GtRouteLaunch.buildLine = {
             val s = sp
@@ -420,8 +433,21 @@ private object IosRouteSeams {
         // PINPATH-2026-11-23: persist is NOT assigned on the iPad. It has nothing to do with
         // placing a vertex -- it is the map-state save, read back at startup as recoveryDetected.
         // Left unassigned deliberately, and it says so rather than looking done.
+        // ROUTERECOVER-2026-12-02: the map-state save Android makes (saveConvoyState -> GtMapState), for the part the next
+        // start reads back: the open route. The frame the map already saves on settle is kept (copy, not replace).
         com.geeksville.mesh.grouptrack.GtRouteLaunch.persist = {
-            log.i { "PINPATH-2026-11-23: no iPad map-state save yet -- the route is not recoverable after a restart" }
+            runCatching {
+                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
+                val k = com.grouptrack.shared.mapstate.GtMapState.rideKey()
+                st.saveMap(k, st.readMap(k).copy(routeState = com.geeksville.mesh.grouptrack.GtRouteDialogs.routeStateNow()))
+            }.onFailure { log.w { "ROUTERECOVER-2026-12-02: route state save failed: " + it.message } }
+        }
+        // Android's read (RouteModule.kt:960): a route was left open in the map's saved state.
+        com.geeksville.mesh.grouptrack.GtRouteLaunch.recoveryOpen = {
+            runCatching {
+                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
+                st.readMap(com.grouptrack.shared.mapstate.GtMapState.rideKey()).routeState?.open == true
+            }.getOrElse { false }
         }
         // STUBRULE: not built for the iPad -- these SAY so, they do not silently no-op.
         // AUTOSAVE-2026-11-23: Android is RouteModule.kt:876-882. The draft is written after every
@@ -1724,14 +1750,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // (MANUALRECHECK-2026-11-24: the recheck belongs to the manual start, not to the menu).
             // install() first -- the iPad wires its route seams on this row and the recheck needs them.
             IosRouteSeams.install { s -> js(s) }
-            com.geeksville.mesh.grouptrack.GtRouteLaunch.toast = { m -> onMessage("route", m) }
-            val rPending = com.geeksville.mesh.grouptrack.GtRouteLaunch.manualChecks()
-            val rName = com.geeksville.mesh.grouptrack.GtRouteLaunch.resumeReq.value
-            if (rName.isNotEmpty()) {
-                com.geeksville.mesh.grouptrack.GtRouteLaunch.resumeReq.value = ""
-                endScope.launch { com.geeksville.mesh.grouptrack.GtRouteLaunch.resumeDraft(rName) }
-            }
-            if (!rPending) com.geeksville.mesh.grouptrack.GtAiFlow.manualLaunch { s -> js(s) }
+            // MANUALSTART-2026-12-02: the one shared launch (Android's row body). The resume runs from
+            // GtRouteLaunch.ResumeEffect() in this host; messages use the shared toast installed at start.
+            com.geeksville.mesh.grouptrack.GtRouteLaunch.manualStart()
         },
         // ROUTECLEAR-2026-11-23: ADD ROUTE row 4. Android is "route.clear" to { gtClearAsk = true }
         // (GroupTrackScreen.kt:3105) -- the same ask-first row, over the shared json primitives.
@@ -2814,6 +2835,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     waypoints.intValue = 1
                     js(viewportJs)
                 }
+                com.geeksville.mesh.grouptrack.GtRouteLaunch.ResumeEffect()   // MANUALSTART-2026-12-02: Android's resume effect, shared
 
                 com.geeksville.mesh.grouptrack.GtAiFlow.openCompare = {
                     // \u2b50 COMPAREMAP-2026-11-24: THE JS SEAM FIRST. drawBatch draws through
@@ -3132,108 +3154,18 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 //   saveCompleted and its dialogs) and are not on the iPad yet; each says so rather
                 //   than doing nothing silently.
                 if (com.geeksville.mesh.grouptrack.GtAiFlow.routeMode.value) {
-                    com.geeksville.mesh.convoy.ConvoyRouteToolbar(
-                        isConvoyMap = false,
-                        vertexCount = com.geeksville.mesh.convoy.RouteManager.routeVertexCount(),
-                        routeEntryNonce = com.geeksville.mesh.grouptrack.GtAiFlow.routeEntryNonce.intValue,
-                        // TOOLBARPARAMS-2026-11-23: Android passes routeMethod, not a constant
-                        // (RouteModule.kt:1125/1128). selectedMethod and routeLifecycleState were
-                        // never passed at all, and onNewRoute did nothing -- all three defaulted
-                        // silently because the panel gives every parameter a default.
-                        presetMethod = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeMethod.intValue,
-                        selectedMethod = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeMethod.intValue,
-                        routeLifecycleState = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeLifecycleState.intValue,
-                        onNewRoute = {
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.routeLifecycleState.intValue = com.geeksville.mesh.convoy.ROUTE_LS_NEW
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value = com.geeksville.mesh.grouptrack.GtRouteLaunch.UNNAMED
-                        },
-                        methodLocked = true,
-                        addArmed = com.geeksville.mesh.grouptrack.GtAiFlow.addPointMode.value,
-                        // TAPHANDLER-2026-11-23: Android is RouteModule.kt:1133-1136 -- it sets
-                        // __routeMode and NEVER touches __pinSelect (that is the AI flow's,
-                        // RouteModule.kt:1031). This is that callback, exactly.
-                        onAddModeChanged = { armed ->
-                            com.geeksville.mesh.grouptrack.GtAiFlow.addPointMode.value = armed
-                            js("window.__routeMode=" + armed + ";setRouteMode(" + armed + ")")
-                        },
-                        // UNDOREDRAW-2026-11-23: Android is RouteModule.kt:1135-1142 -- undo, autosave,
-                        // then REDRAW. The iPad had only undoVertex(), so the line never changed.
-                        onUndo = {
-                            com.geeksville.mesh.convoy.RouteManager.undoVertex()
-                            IosRouteSeams.install { s -> js(s) }
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.autosave()
-                            kotlinx.coroutines.MainScope().launch {
-                                js("drawBuildLine('" + com.geeksville.mesh.grouptrack.GtRouteLaunch.buildLine() + "')")
-                            }
-                        },
-                        // TOOLBARPARAMS-2026-11-23: Android is onClose = { R.close() } (RouteModule.kt:1148).
-                        // close() is already shared and does exactly these three things plus persist;
-                        // the iPad was running its own copy of the body.
-                        onClose = {
-                            IosRouteSeams.install { s -> js(s) }
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.close()
-                        },
-                        // IOSSAVE-2026-11-24: the save dialog is SHARED now (convoy/GtRouteSaveDialog.kt,
-                        // Android's own body, SAVEDIALOGLIFT-2026-11-23). These two stubs become the
-                        // same two actions Android takes: SAVE opens it, SAVE COMPLETED is its commit.
-                        onSaveCompleted = { routeSaveAsk.value = true },
-                        onSaveRequested = { routeSaveAsk.value = true },
-                        // DISCARD-2026-11-23: Android is RouteModule.kt:1495-1504, the "Delete
-                        // in-progress" branch. Roll back needs the draft store, which the iPad
-                        // does not have yet, so only this branch runs and the message says so.
-                        onDiscardRequested = {
-                            IosRouteSeams.install { s -> js(s) }
-                            // RECOVERDELETE-2026-11-24 (Fred 13:24: "discard should delete the file that is
-                            // the auto recovery. it does not on iPad"): Android's onExit deletes it
-                            // (RouteModule.kt:1146, RouteDraftStore.deleteDraft). This said "deleted" and
-                            // deleted nothing. Over the json primitive, the same path GtRouteDraft writes.
-                            // Taken BEFORE endBuild, while routeName is still set.
-                            val dName = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value
-                            if (dName.isNotEmpty()) {
-                                com.grouptrack.shared.route.GtRoute.env.jsonDelete(dName + ".json")
-                                com.grouptrack.shared.log.gtLogger("RouteDraft").i {
-                                    "RECOVERDELETE-2026-11-24 discarded draft '" + dName + "'" }
-                            }
-                            com.geeksville.mesh.convoy.RouteManager.clearRoute()
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.endBuild()
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value = ""
-                            onMessage("route", "In-progress route deleted. Rolling back to a saved draft is not on the iPad yet.")
-                        },
-                        onSelectInProgress = { onMessage("route", "In-progress routes are not on the iPad yet") },
-                        // EXITCLEAR-2026-11-23: Android is RouteModule.kt:1149-1154. DISCARD on a NEW
-                        // route fires onExit (ConvoyRouteToolbar.kt:341), and this is what it
-                        // must do: clear the vertices, then endBuild -- whose clearBuildLine()
-                        // is what takes the line off the map. The draft delete is moot here.
-                        onExit = {
-                            IosRouteSeams.install { s -> js(s) }
-                            com.geeksville.mesh.convoy.RouteManager.clearRoute()
-                            com.geeksville.mesh.grouptrack.GtRouteLaunch.endBuild()
-                        },
-                        help = {
-                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { chrome.openHelp("route") },
-                                ) {
-                                    androidx.compose.material3.Text(
-                                        "HELP",
-                                        color = com.geeksville.mesh.grouptrack.Gt.accent,
-                                        fontSize = androidx.compose.ui.unit.TextUnit(
-                                            15f, androidx.compose.ui.unit.TextUnitType.Sp,
-                                        ),
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    )
-                                }
-                                chrome.IssueButton("route", com.geeksville.mesh.grouptrack.Gt.accent)
-                            }
-                        },
-                        // ROUTEBARWIDTH-2026-11-23: the panel sets its OWN width
-                        // (ConvoyRouteToolbar.kt:164 widthIn 280..340.dp). fillMaxWidth()
-                        // overrode it and made the panel the width of the screen. Android
-                        // passes no width either (GroupTrackScreen.kt:3212), only the offset.
+                    // ROUTEHOST-2026-12-02: Android's toolbar host, shared -- every callback is GtRouteDialogs'.
+                    // The iPad keeps only its save dialog's opener (IOSSAVE-2026-11-24).
+                    com.geeksville.mesh.grouptrack.GtRouteToolbarHost(   // ROUTESAVE-2026-12-02: SAVE / SAVE COMPLETED are shared
                         modifier = Modifier.padding(top = 110.dp),
                     )
                 }
+                // ROUTEHOST-2026-12-02: the in-progress picker, Discard and the work-in-progress notes -- shared, outside
+                // the route-mode gate because the picker opens BEFORE a route is building (the row, with drafts saved).
+                com.geeksville.mesh.grouptrack.GtRouteDialogsLayer(
+                    onAiRoute = { com.geeksville.mesh.grouptrack.GtAiFlow.launch() },
+                    backHandler = { _, _ -> },
+                )
                 if (recipePickOpen.value) {
                     // ROUTERECIPE-2026-11-23: the route picker. Both reads are existing services with
                     // iOS actuals -- GtRideStore.listRoutes() and env.spatial.routeRecipe(id).
@@ -3287,36 +3219,8 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         },
                     )
                 }
-                // IOSSAVE-2026-11-24: THE SHARED SAVE DIALOG. Android renders it in GtRouteHost when
-    // showSaveChoice is true; this is that render, with the iPad's four pieces.
-    // "Save as in progress" works here: it is a rename over the json primitive, which the iPad has.
-    // "Save as completed route" still needs saveCompleted -- trailhead proximity, buildWktAndBbox and
-    // the spatial insert (RouteModule.kt:941) -- which is a real port, not a seam, so it says so.
-    if (routeSaveAsk.value) {
-        com.geeksville.mesh.convoy.GtRouteSaveDialog(
-            title = { androidx.compose.material3.Text("Save route") },
-            name = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value,
-            origName = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value,
-            pointCount = com.geeksville.mesh.convoy.RouteManager.routeVertexCount(),
-            resumed = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeLifecycleState.intValue ==
-                com.geeksville.mesh.convoy.ROUTE_LS_RESUMED,
-            onName = { com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value = it },
-            onToast = { m -> onMessage("route", m) },
-            onDismiss = { routeSaveAsk.value = false },
-            rename = { o, n ->
-                com.grouptrack.shared.route.GtRoute.env.jsonRename(o + ".json", n + ".json")
-                Unit
-            },
-            onSaveCompleted = {
-                onMessage("route", "Saving as a completed route needs the spatial insert, which is not ported yet. Save as in progress works.")
-            },
-            onSaveInProgress = {
-                IosRouteSeams.install { s -> js(s) }
-                com.geeksville.mesh.convoy.RouteManager.clearRoute()
-                com.geeksville.mesh.grouptrack.GtRouteLaunch.endBuild()
-            },
-        )
-    }
+                // ROUTESAVE-2026-12-02: the save choice and the missing-trailhead prompt -- Android's, shared.
+    com.geeksville.mesh.grouptrack.GtRouteSaveLayer()
 
     // ROUTECLEAR2-2026-12-01: the shared screen and rule (the iPad's own dialog, ROUTECLEAR-2026-11-23, retired)
     if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)

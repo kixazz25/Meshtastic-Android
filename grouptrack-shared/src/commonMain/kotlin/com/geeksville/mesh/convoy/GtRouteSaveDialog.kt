@@ -10,6 +10,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,10 @@ import kotlinx.coroutines.launch
  * own message channel), [rename] (the draft rename, on the host's IO) and [onSaveCompleted] (the
  * route commit).
  */
+/** SAVESCOPE-2026-12-02: the buttons' work outlives the dialog -- onDismiss() runs first and takes the dialog (and any
+ *  rememberCoroutineScope) out of composition, which cancelled "Save as completed" at its 400 ms wait. */
+private val saveScope = kotlinx.coroutines.MainScope()
+
 @Composable
 fun GtRouteSaveDialog(
     title: @Composable () -> Unit,
@@ -45,7 +51,7 @@ fun GtRouteSaveDialog(
     /** RouteManager.clearRoute(); draftTick++; endBuild() */
     onSaveInProgress: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = saveScope   // SAVESCOPE-2026-12-02 (was rememberCoroutineScope())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = title,
@@ -56,9 +62,12 @@ fun GtRouteSaveDialog(
                     else "Save as a completed route (needs 2+ points), or keep as in-progress."
                 )
                 Spacer(Modifier.height(12.dp))
+                // SAVENAME-2026-12-02: the box keeps its own text, seeded once; every edit still goes out through onName.
+                // Deriving it from the held name (UNNAMED shown as "") lost the FIRST keystroke on the iPad.
+                val boxText = remember { mutableStateOf(if (name == GtRouteLaunch.UNNAMED) "" else name) }
                 OutlinedTextField(
-                    value = if (name == GtRouteLaunch.UNNAMED) "" else name,
-                    onValueChange = onName, singleLine = true,
+                    value = boxText.value,
+                    onValueChange = { boxText.value = it; onName(it) }, singleLine = true,
                     label = { Text("Route name (required)") }
                 )
             }

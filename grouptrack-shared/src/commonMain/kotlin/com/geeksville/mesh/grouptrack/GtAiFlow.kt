@@ -117,24 +117,7 @@ object GtAiFlow {
         return true
     }
 
-    /**
-     * ROW 1's ACTION -- RouteModule.startNew's state work, for a host that has no RouteModule.
-     * \u26a0 Android still runs its own startNew (frozen, and it also sets the method and lifecycle
-     *   ints and calls its two host lambdas). This is the same five steps in the same order; the
-     *   duplication closes when RouteModule moves.
-     * [js] is the host's map channel -- Android's GtRoute.js, the iPad's own js(), same script.
-     */
-    fun manualLaunch(js: (String) -> Unit) {
-        log.i { "ROUTEMANUALLOG-2026-11-23: manualLaunch ENTERED" }   // ROUTEMANUALLOG-2026-11-23
-        routeName.value = UNNAMED
-        routeEntryNonce.intValue++
-        addPointMode.value = true        // taps are vertices, not pins
-        routeMode.value = true           // the planner's outer gate
-        js("window.__routeMode=true;setRouteMode(true)")
-        log.i { "ROUTEMANUALLOG-2026-11-23: state set routeMode=" + routeMode.value +
-            " addPointMode=" + addPointMode.value + " name=" + routeName.value +
-            " nonce=" + routeEntryNonce.intValue }   // ROUTEMANUALLOG-2026-11-23
-    }
+    // MANUALSTART-2026-12-02: manualLaunch removed -- both rows call GtRouteLaunch.manualStart(), the full startNew.
 
     /** CANCEL on any of the panels. */
     fun cancel() { step.intValue = STEP_NONE }

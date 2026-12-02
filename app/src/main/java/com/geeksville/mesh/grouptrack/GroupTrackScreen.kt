@@ -2999,7 +2999,7 @@ fun GroupTrackScreen(
                 // MANUALRECHECK-2026-11-24: the recheck is part of the MANUAL START, not the menu.
                 // true = it handled it (resume, or the WIP picker); false = nothing pending, start new.
                 // precheck()'s body is unchanged -- this only moves WHERE it is called from.
-                "route.manual" to { if (!com.geeksville.mesh.grouptrack.GtRoute.manualChecks()) com.geeksville.mesh.grouptrack.GtRoute.startNew(ROUTE_METHOD_P2P) },   // GTROUTE1-2026-10-23: Build it myself, LOCKED (one mode)
+                "route.manual" to { com.geeksville.mesh.grouptrack.GtRouteLaunch.manualStart() },   // MANUALSTART-2026-12-02: the one shared launch (same body, moved)   // GTROUTE1-2026-10-23: Build it myself, LOCKED (one mode)
                 "route.recipefile" to { gtRecipeFile() },   // AIFAIL-2026-11-03
                 "route.clear" to { com.geeksville.mesh.convoy.RouteExplorer.hashCode()   // ROUTECLEAR2-2026-12-01: touching RouteExplorer installs GtRoute.env (its init)
                     com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // CLEARROUTES-2026-10-22   // GTRIDES (Fred 13:22): ADD ROUTE -- New route or In progress, as +ROUTE

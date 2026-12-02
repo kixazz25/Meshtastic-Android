@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlinx.coroutines.launch
 
 /**
  * ROUTELAUNCH-2026-11-23: Route+'s LAUNCH and TAP, moved out of app/ RouteModule.kt so the iPad
@@ -62,8 +63,8 @@ object GtRouteLaunch {
     var isInOpenBatch: (String) -> Boolean = { n -> draftIsInOpenBatch(n) }
     /** A route was left open in the map's saved state. Android: MapStateStore. iPad: false. */
     var recoveryOpen: () -> Boolean = { false }
-    /** Show the WIP picker. Android: draftTick++/showPicker. iPad: not ported -> no-op. */
-    var showPicker: () -> Unit = {}
+    /** Show the WIP picker. ROUTEHOST-2026-12-02: the shared picker (GtRouteHost.kt) on both platforms. */
+    var showPicker: () -> Unit = { GtRouteDialogs.openPicker() }
     /** Load a draft into RouteManager; returns its method or null. Android:
      *  RouteDraftStore.loadIntoRouteManager(name)?.method. iPad: GtRouteDraft's. */
     var loadDraft: (String) -> String? = { null }
@@ -264,5 +265,31 @@ object GtRouteLaunch {
         autosave()
         log.i { "ROUTETRACE-2026-11-24 onTap DREW verts=" + RouteManager.routeVertices().size + " name='" + routeName.value + "' (autosave written from memory)" }
         js("drawBuildLine('" + buildLine() + "')")
+    }
+
+    /**
+     * MANUALSTART-2026-12-02: ADD ROUTE row 1 ("Build it myself"), ONE body for both rows -- Android's
+     * GroupTrackScreen row body, moved: the manual checks (resume the autosave, or the in-progress picker),
+     * and only when nothing is pending, a new route in point-to-point mode.
+     */
+    fun manualStart() {
+        if (!manualChecks()) startNew(ROUTE_METHOD_P2P)
+    }
+
+    /**
+     * MANUALSTART-2026-12-02: THE resume path -- RouteModule.kt's LaunchedEffect(resumeReq), moved unchanged.
+     * Any writer of resumeReq (the row's autosave check, the in-progress picker) resumes through here.
+     * GTROUTE1G-2026-10-23: clearing resumeReq restarts the effect, so the resume runs in the host's own scope.
+     */
+    @androidx.compose.runtime.Composable
+    fun ResumeEffect() {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.LaunchedEffect(resumeReq.value) {
+            val name = resumeReq.value
+            if (name.isNotEmpty()) {
+                resumeReq.value = ""
+                scope.launch { resumeDraft(name) }
+            }
+        }
     }
 }
