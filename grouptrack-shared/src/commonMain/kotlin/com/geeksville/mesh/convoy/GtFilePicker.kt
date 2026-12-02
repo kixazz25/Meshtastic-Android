@@ -187,9 +187,8 @@ fun GtFilePickerBody(
 
         if (all.isNotEmpty()) {
             // PICKERSEARCH-2026-12-01: search on the name.
-            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("Search names", color = Gt.dim) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            com.geeksville.mesh.grouptrack.GtTextField(query, { query = it },   // TEXTFIELD-2026-12-01: the framework field, scheme colours
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "Search names")
             if (rows.isEmpty()) Text("No names contain \"" + query.trim() + "\".", color = Gt.dim, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }

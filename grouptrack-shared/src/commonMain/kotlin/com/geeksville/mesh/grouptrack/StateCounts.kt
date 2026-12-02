@@ -1,6 +1,5 @@
 package com.geeksville.mesh.grouptrack
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geeksville.mesh.convoy.HomeStateImportController
-import com.geeksville.mesh.convoy.SpatialDbManager
-import kotlinx.coroutines.Dispatchers
+import com.grouptrack.shared.text.GtFmt
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray   // CTRLSEAMS-2026-11-30: records are kotlinx JsonObject now
 import com.geeksville.mesh.convoy.has
@@ -45,19 +42,14 @@ object GtStateCounts {
     /** -1 = could not be read. */
     class Totals(val trails: Int, val privateTrails: Int, val waypoints: Int, val points: Int)
 
-    fun totals(): Totals {
-        val s = SpatialDbManager.getSpatialDb()
-        fun q(sql: String): Int = if (s == null) -1 else
-            runCatching { s.rawQuery(sql, null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 } }.getOrDefault(-1)
-        return Totals(q("SELECT COUNT(*) FROM trails"), q("SELECT COUNT(*) FROM trails WHERE land_status='PRIVATE'"),
-            q("SELECT COUNT(*) FROM waypoints"), q("SELECT COUNT(*) FROM reference_points"))
-    }
+    /** STATECOUNTS-2026-12-01: the four counts through the shared reader (GtRead.stateTotals -- the same SQL), from the platform's database. */
+    fun totals(): Totals = GtMapHost.stateTotals().let { v -> Totals(v.getOrElse(0) { -1 }, v.getOrElse(1) { -1 }, v.getOrElse(2) { -1 }, v.getOrElse(3) { -1 }) }
 
     private fun names(a: JsonArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
-    fun byState(ctx: Context): List<StateRow> {
+    fun byState(): List<StateRow> {
         val map = LinkedHashMap<String, MutableList<Import>>()
-        for (m in HomeStateImportController.importRecords(ctx).sortedByDescending { it.optString("started_at", "") }) {
+        for (m in HomeStateImportController.importRecords(Unit).sortedByDescending { it.optString("started_at", "") }) {
             if (m.optString("process_state") != "completed") continue
             val area = m.optJSONObject("area") ?: continue
             val whole = area.optString("type") == "state"
@@ -78,17 +70,16 @@ object GtStateCounts {
         return map.entries.sortedBy { it.key }.map { StateRow(it.key, it.value) }
     }
 
-    fun n(v: Int): String = if (v < 0) "\u2014" else "%,d".format(v)
+    fun n(v: Int): String = if (v < 0) "\u2014" else GtFmt.d(v)   // STATECOUNTS-2026-12-01: the JVM-only thousands format replaced
 }
 
 @Composable
 fun GtStateCountsScreen(onClose: () -> Unit) {
-    val ctx = LocalContext.current
     var loaded by remember { mutableStateOf(false) }
     var totals by remember { mutableStateOf(GtStateCounts.Totals(-1, -1, -1, -1)) }
     var rows by remember { mutableStateOf(emptyList<GtStateCounts.StateRow>()) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { totals = GtStateCounts.totals(); rows = GtStateCounts.byState(ctx) }
+        withContext(GtMapHost.io()) { totals = GtStateCounts.totals(); rows = GtStateCounts.byState() }   // STATECOUNTS-2026-12-01
         loaded = true
     }
     GtScreenFrame("Display trail, waypoint counts by state", "map.imported", onClose) {

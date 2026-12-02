@@ -149,6 +149,54 @@ object GtFileHome {
     fun save(ctx: Context, family: GtFileFamily, f: File): String? =
         save(ctx, family, f.name) { out -> f.inputStream().use { it.copyTo(out) } }
 
+    /**
+     * BACKUPDR-2026-12-01 (Fred 12-01 16:54-16:55): [content] as [name] into the SUBFOLDER [sub] of [family]'s directory
+     * (Download/GroupTrack/<sub>), replacing a file of that name THERE. The replace lookup is the subfolder's own -- rowsIn() matches
+     * the family's directory exactly, so it never sees a subfolder's files (ROWSIN-2026-11-17's exact-match rule, kept).
+     */
+    fun saveIn(ctx: Context, family: GtFileFamily, sub: String, name: String, content: String): String? {
+        try {
+            if (Build.VERSION.SDK_INT < 29) {
+                val dir = File(legacyDir(family), sub).also { it.mkdirs() }
+                File(dir, name).writeText(content)
+                log.i { "BACKUPDR-2026-12-01: ${family.dirName}/$sub/$name (legacy)" }
+                return name
+            }
+            val cr = ctx.contentResolver
+            val rel = relativePath(family) + File.separator + sub
+            var found = -1L
+            cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
+                null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    if (!(c.getString(2) ?: "").trimEnd('/').equals(rel, ignoreCase = true)) continue
+                    if ((c.getString(1) ?: "").equals(name, ignoreCase = true)) { found = c.getLong(0); break }
+                }
+            }
+            val existing = found >= 0
+            val uri = if (existing) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, found)
+            else {
+                val v = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")   // CONVERTFIX-2026-10-30
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, rel)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("could not create $rel/$name")
+            }
+            cr.openOutputStream(uri, if (existing) "wt" else "w").use { o ->
+                if (o == null) throw IllegalStateException("could not write $rel/$name")
+                o.write(content.toByteArray())
+            }
+            if (!existing) cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            log.i { "BACKUPDR-2026-12-01: $rel/$name (${if (existing) "replaced" else "new"})" }
+            return name
+        } catch (e: Exception) {
+            log.e { "BACKUPDR-2026-12-01: ${family.dirName}/$sub/$name FAILED: ${e.message}" }
+            return null
+        }
+    }
+
     private fun save(ctx: Context, family: GtFileFamily, name: String, body: (java.io.OutputStream) -> Unit): String? {
         try {
             if (Build.VERSION.SDK_INT < 29) {

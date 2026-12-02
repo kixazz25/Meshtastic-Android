@@ -256,6 +256,40 @@ class GtRead(private val conn: SQLiteConnection, private val dataConn: SQLiteCon
      * (MYTRACKSDB-2026-09-12), which is why both come back. Android falls back to the id for each
      * when the row is missing, and so does this.
      */
+    /** EXPORTSHARE-2026-12-01: every id of an export type -- ExportAll.kt's SQL ("routes" | "tracks" | "waypoints"). Empty = none or unreadable. */
+    fun exportIds(type: String): List<String> = try {
+        val sql = when (type) {
+            "routes" -> "SELECT route_id FROM routes"
+            "tracks" -> "SELECT track_id FROM tracks WHERE (type='TRACK' OR type IS NULL)"   // DBAUDIT-2026-11-03: not the old ROUTE rows
+            else -> "SELECT waypoint_id FROM waypoints"
+        }
+        rows(conn, sql, emptyList(), 1).mapNotNull { it[0] }
+    } catch (e: Exception) { log.e { "exportIds($type): ${e.message}" }; emptyList() }
+
+    /** EXPORTSHARE-2026-12-01: the trails the rider made -- imported ("import") and from tracks ("rider"): (name, WKT). TRAILEXPORT-2026-11-03. */
+    fun riderTrailRows(): List<Pair<String, String>> = try {
+        rows(conn, "SELECT name, geometry FROM trails WHERE carto_code_source IN ('import','rider')", emptyList(), 2)
+            .mapNotNull { r -> val g = r[1] ?: return@mapNotNull null; (r[0]?.ifBlank { null } ?: "Trail") to g }
+    } catch (e: Exception) { log.e { "riderTrailRows: ${e.message}" }; emptyList() }
+
+    /** BACKUPDR-2026-12-01: what the DR fingerprint reads (FASTPRINT-2026-11-30) -- every row's (geom_hash, name) sorted by geom_hash, the
+     *  rows each export takes; a null reads as "". */
+    fun backupRows(type: String): List<Pair<String, String>> = try {
+        val sql = when (type) {
+            "routes" -> "SELECT geom_hash, name FROM routes ORDER BY geom_hash"
+            "tracks" -> "SELECT geom_hash, name FROM tracks WHERE (type='TRACK' OR type IS NULL) ORDER BY geom_hash"
+            "waypoints" -> "SELECT geom_hash, name FROM waypoints ORDER BY geom_hash"
+            else -> "SELECT geom_hash, name FROM trails WHERE carto_code_source IN ('import','rider') ORDER BY geom_hash"
+        }
+        rows(conn, sql, emptyList(), 2).map { r -> (r[0] ?: "") to (r[1] ?: "") }
+    } catch (e: Exception) { log.e { "backupRows($type): ${e.message}" }; emptyList() }
+
+    /** STATECOUNTS-2026-12-01: trails, trails on private land, waypoints, map points -- StateCounts' four counts; -1 = could not be read. */
+    fun stateTotals(): List<Int> = listOf("SELECT COUNT(*) FROM trails", "SELECT COUNT(*) FROM trails WHERE land_status='PRIVATE'",
+        "SELECT COUNT(*) FROM waypoints", "SELECT COUNT(*) FROM reference_points").map { sql ->
+        try { rows(conn, sql, emptyList(), 1).firstOrNull()?.get(0)?.toIntOrNull() ?: 0 } catch (e: Exception) { -1 }
+    }
+
     fun trackNameAndHash(trackId: String): Pair<String, String>? = try {
         val r = rows(conn, "SELECT name, geom_hash FROM tracks WHERE track_id=? LIMIT 1", listOf(trackId), 2).firstOrNull()
         if (r == null) trackId to trackId else (r[0] ?: trackId) to (r[1] ?: trackId)

@@ -211,18 +211,18 @@ object GtPanelChromeIos : GtPanelChrome {
                                 ". Say what went wrong; the screens go with it.",
                             color = Gt.dim, fontSize = 13.sp,
                         )
-                        androidx.compose.material3.OutlinedTextField(
+                        com.geeksville.mesh.grouptrack.GtTextField(   // IOSHELPTOP-2026-12-01: the common field (was Material's colours -- blue on blue)
                             value = IosIssue.note.value,
                             onValueChange = { v -> IosIssue.note.value = v },
-                            label = { Text("What is wrong") },
                             modifier = Modifier.fillMaxWidth(),
+                            placeholder = "What is wrong",
                         )
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = { IosIssue.finish() }) {
                         // The label says where it is going, as Android's two paths do.
-                        Text(if (GtIssueMode.sendsEmail.value) "SEND" else "SAVE HERE")
+                        Text(if (GtIssueMode.sendsEmail.value) "SEND" else "SAVE HERE", color = Gt.accent, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -231,8 +231,8 @@ object GtPanelChromeIos : GtPanelChrome {
                             // Android: hide the panel so the rider can navigate, then CAPTURE.
                             IosIssue.open.value = false
                             IosIssue.nextPending.value = true
-                        }) { Text("+ NEXT SCREEN") }
-                        TextButton(onClick = { IosIssue.cancel() }) { Text("CANCEL") }
+                        }) { Text("+ NEXT SCREEN", color = Gt.accent) }
+                        TextButton(onClick = { IosIssue.cancel() }) { Text("CANCEL", color = Gt.accent) }
                     }
                 },
                 containerColor = Gt.panel,
@@ -722,7 +722,7 @@ internal fun installIosStateImportSeams() {
     h.tracks = { IosWriteDb.tracks() }
     h.rider = { IosWriteDb.rider() }
     h.mapSlots = { listOf("vector") }   // the one map: enqueueCorridor goes to the vector queue whatever the slot (IOSCORRIDOR-2026-11-17)
-    h.replaceDefault = { false }   // TODO IMPMOVE: the iPad's saved download default (GtDlDefaults) -- check before certifying
+    h.replaceDefault = { com.geeksville.mesh.grouptrack.GtDlDefaults.replace(com.grouptrack.shared.platform.IosSettings()) }   // IOSTOAST-2026-12-01: the saved setting
     h.stage = { handles, onName ->
         val fs = okio.FileSystem.SYSTEM
         val dir = iosStorage().root() / "gpx_staging"
@@ -734,7 +734,8 @@ internal fun installIosStateImportSeams() {
             try { val t = dir / src.name; fs.copy(src, t); t } catch (e: Exception) { null }
         }
     }
-    h.systemPicker = { _ -> { com.geeksville.mesh.grouptrack.GtRouteLaunch.toast("Import from Downloads on the iPad is the next step") } }
+    // IOSPICKER-2026-12-01: the iOS Files picker (import mode -- iOS copies the files in); the shared screen stages the paths
+    h.systemPicker = { onPicked -> { com.grouptrack.shared.platform.IosDocPicker.open { paths -> if (paths.isNotEmpty()) onPicked(paths) } } }
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared.
     c.landBusy = { false }   // ⚠ the public / private land JOB is Android-only today (UtahPrivatePanel draws nothing) -- a missing process, on the checklist
     c.lastFix = { com.grouptrack.shared.platform.GtIosLocation.here() }
@@ -945,6 +946,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             }
         }
         installIosStateImportSeams()   // IOSCTRLSEAMS-2026-11-30: before anything can start an import (Android: MainActivity.onCreate)
+        com.geeksville.mesh.grouptrack.GtRouteLaunch.toast = { m -> onMessage("toast", m) }   // IOSTOAST-2026-12-01: every shared toast, from the start
         // IOSTRAILLOAD-2026-11-21: Android is `remember { TrailFilterState.load(); true }`
         // (GroupTrackScreen.kt:262), before the WebView is built. The iPad set the pathProvider --
         // where the file IS -- and never READ it, so `style` stayed empty and styleJson() handed the
@@ -1026,14 +1028,14 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // iOS had no action for it, so it drew as 'not attached yet'.
     val ridePickOpen = remember { mutableStateOf(false) }
     // ROUTECLEAR-2026-11-23: ADD ROUTE row 4's confirm, the same shape as trailClearAsk (:2105).
-    val routeClearAsk = remember { mutableStateOf(false) }
+    // ROUTECLEAR2-2026-12-01: routeClearAsk retired -- RouteClearLauncher
     // ROUTERECIPE-2026-11-23: ADD ROUTE row 3's route picker.
     val recipePickOpen = remember { mutableStateOf(false) }
     // IOSMYRIDES-2026-11-22: Rides > My rides. LaunchModules.kt:136 declares the row.
-    val myRidesOpen = remember { mutableStateOf(false) }
+    // LAUNCHSHARE-2026-12-01: myRidesOpen retired -- RidesLauncher, as Android
     // IOSRIDEFORM-2026-11-22: the ride form. CODE RULE 1: null = closed, "" = creating,
     // an id = editing that ride. ONE screen behind rides.ride step 2, rides.ride.form and Edit.
-    val rideFormFor = remember { mutableStateOf<String?>(null) }
+    // RIDEFORM2-2026-12-01: rideFormFor retired -- RideFormLauncher
     // IOSGRP2-2026-11-22: the iOS half of CommMenus, which did not exist. It offers ONE item --
     // iOS Bluetooth -- and owns the one platform act behind it (Fred 13:08: called from our menu,
     // ala meshmenus). GroupTrack asks by id and never names an OS screen.
@@ -1063,10 +1065,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
 
     // IOSPROFILE-2026-11-19: menu.account's panel. Android navigates to a screen (onNavigateToProfile);
     // the iPad host has no navigator, so the panel is an overlay over the map, as the other panels are.
-    val profileOpen = remember { mutableStateOf(false) }
+    // LAUNCHSHARE-2026-12-01: profileOpen retired -- ProfileLauncher
     // IOSHELP-2026-11-19: menu.help. Android keeps a docsView + a back stack (GroupTrackScreen.kt:397);
     // the iPad shows ONE document at a time over the map, which is all the chooser can reach.
-    val helpOpen = remember { mutableStateOf(false) }
+    // LAUNCHSHARE-2026-12-01: helpOpen retired -- DocsLauncher
     val docView = remember { mutableStateOf("") }
     // IOSHELPCHROME-2026-11-20: hand the chrome the document viewer that already exists in this
     // screen. A SideEffect, not a one-shot: it re-points at the LIVE state holder on every
@@ -1522,7 +1524,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // iOS home yet, so 13 is used -- the value Android's own comment records as the previous
         // default. A chosen constant, stated, not a ported setting.
         goToPlace = { lat, lon ->
-            js("setView(" + lat + ", " + lon + ", 13)")
+            js("setView(" + lat + ", " + lon + ", " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.grouptrack.shared.platform.IosSettings()) + ")")   // ARERADIUS2-2026-12-01: the saved Area Search Radius, as Android (was a fixed 13)
             onMessage("searchPlace", lat.toString() + "," + lon.toString())
         },
         // GEOSTATES-2026-11-19: the real catalogue, from the bundled asset. An empty result is
@@ -1619,13 +1621,28 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // FILESLAUNCH-2026-12-01: Android's lines (GroupTrackScreen.kt) -- GtImportLaunch draws both.
         "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },
         "map.downloads" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "downloads" },
+        // RIDERSYNC-2026-12-01: Android's lines (GroupTrackScreen.kt) -- GtMapLaunch draws both.
+        "map.export_all" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "exportall" },   // EXPORTSHARE-2026-12-01: Android's line
+        "map.imported" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "bystate" },   // STATECOUNTS-2026-12-01: Android's line
+        // TRAILCLEAN2-2026-12-01: Android's lines (GroupTrackScreen.kt:3077-3078)
+        "map.rm_feat" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "rmfeat"; js("activateDrawMode()") },
+        "map.trailsrc" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "trailsrc" },
+        "map.flyover" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "radius" },   // ARERADIUS2-2026-12-01: Android's line (GroupTrackScreen.kt:3095)
+        "map.backup" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "backup" },   // BACKUPDR-2026-12-01: Android's line
+        "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT2-2026-12-01: Android's line
+        "map.ridertrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rider" },
+        "map.synctracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "sync" },
         // IOSMYRIDES-2026-11-22: Android is "rides.mine" to { RidesLauncher.open() }
         // (GroupTrackScreen.kt:3089). Same row, same id.
-        "rides.mine" to { myRidesOpen.value = true },
+        "rides.mine" to { com.geeksville.mesh.convoy.RidesLauncher.open() },   // LAUNCHSHARE-2026-12-01: Android's line
         // IOSRIDEFORM-2026-11-22: Android is "rides.ride.form" to { GtRideStart.handOff(...) }
         // (GroupTrackScreen.kt:3086). The iPad opens the form directly; the area hand-off is
         // what Search feeds it, below.
-        "rides.ride.form" to { rideFormFor.value = "" },
+        "rides.ride.form" to {   // RIDEFORM2-2026-12-01: Android's rule -- the form opens on the map's area
+            val b = bounds.value   // s, w, n, e
+            if (b != null) com.geeksville.mesh.grouptrack.GtRideStart.openForm(b[0], b[2], b[1], b[3])
+            else { com.geeksville.mesh.grouptrack.GtRideStart.cancel(); com.geeksville.mesh.grouptrack.RideFormLauncher.open() }   // no frame yet: every route
+        },
         // IOSRIDEEMAIL-2026-11-22: Android is "rides.email" to { GtRideStatsSend.send(context, ...) }
         // (GroupTrackScreen.kt:3090). Fred 14:29: "this is the function we built all mail for" --
         // emailAll (EMAILALL-2026-11-20) is that service, so nothing new is built here.
@@ -1709,7 +1726,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         },
         // ROUTECLEAR-2026-11-23: ADD ROUTE row 4. Android is "route.clear" to { gtClearAsk = true }
         // (GroupTrackScreen.kt:3105) -- the same ask-first row, over the shared json primitives.
-        "route.clear" to { routeClearAsk.value = true },
+        "route.clear" to { com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // ROUTECLEAR2-2026-12-01
         // AIFLOW-2026-11-23: ADD ROUTE row 2. Android is "route.ai" to { GtRoute.aiLaunch() }
         // (GroupTrackScreen.kt:3100) -- the same launch, raising the same shared panel.
         "route.ai" to { com.geeksville.mesh.grouptrack.GtAiFlow.launch() },
@@ -1762,10 +1779,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 )
             }
         },
-        "menu.account" to { profileOpen.value = true },
+        "menu.account" to { com.geeksville.mesh.convoy.ProfileLauncher.open() },   // LAUNCHSHARE-2026-12-01
         // IOSHELP-2026-11-19: Android is "menu.help" to { showDocsChooser = true }
         // (GroupTrackScreen.kt:3062). Same row, same id, the SHARED chooser.
-        "menu.help" to { helpOpen.value = true },
+        "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
         // IOSSETTINGS-2026-11-19: Android is "menu.settings" to { onNavigateToSettings() }
         // (GroupTrackScreen.kt:3061). The iPad opens the SHARED settings panel.
         "menu.settings" to { settingsOpen.value = true },
@@ -2270,82 +2287,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                     js = { s -> js(s) },
                                     barModifier = Modifier.fillMaxSize().wrapContentSize(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 84.dp),
                                 )
-                                if (com.geeksville.mesh.grouptrack.GtArea.ready.value == "download") {
-                                    val b = com.geeksville.mesh.grouptrack.GtArea.box.value
-                                    // Android's estimate: ConvoyTileCalculator.quickEstimate's defaults, DOWNLOAD_ZOOM_MIN .. DOWNLOAD_ZOOM (18).
-                                    val est = remember(b) { com.grouptrack.shared.queue.GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
-                                    com.geeksville.mesh.grouptrack.GtDownloadAreaConfirm(
-                                        box = b,
-                                        estimatedTiles = est,
-                                        replace = com.geeksville.mesh.grouptrack.GtDlDefaults.replace(IosSettings()),
-                                        onProceed = { rep ->
-                                            com.geeksville.mesh.grouptrack.GtArea.ready.value = ""
-                                            vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "")
-                                            onMessage("download", "Download queued \u2014 " + est + " tiles. See MAP DOWNLOADS.")
-                                        },
-                                        onCancel = { com.geeksville.mesh.grouptrack.GtArea.ready.value = "" },
-                                    )
-                                }
-                                // DLTRACKS-2026-11-25: map.dl_tracks -- the SHARED panel (Android: MapScreens.kt GtDownloadTracksScreen), over
-                                // GtRead's tracks, queued through the SHARED queueCorridors (Cert16c B) into the running queue.
-                                if (com.geeksville.mesh.grouptrack.GtArea.ready.value == "tracks") {
-                                    val pick = remember {
-                                        com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList())
-                                    }
-                                    com.geeksville.mesh.convoy.GtDownloadTracksPanel(
-                                        tracks = pick,
-                                        replace = com.geeksville.mesh.grouptrack.GtDlDefaults.replace(IosSettings()),
-                                        onProceed = { hashes, rep ->
-                                            com.geeksville.mesh.grouptrack.GtArea.ready.value = ""
-                                            val rd = IosWriteDb.reader()
-                                            val r = vecQueue.queueCorridors(hashes, { h -> rd?.corridorGeometry(h) }, { h -> rd?.nameForGeomHash(h) },
-                                                rep, "corridors x" + hashes.size)
-                                            onMessage("download", if (r.third > 0) "Queued " + r.first + " job(s), " + r.second + " tiles - " +
-                                                r.third + " track(s) skipped (no geometry)" else "Queued " + r.first + " job(s), " + r.second + " tiles")
-                                        },
-                                        onCancel = { com.geeksville.mesh.grouptrack.GtArea.ready.value = "" },
-                                    )
-                                }
-                                // AREARM-2026-11-25: map.rm_area -- the SHARED confirm (Android: MapScreens.kt GtRemoveAreaScreen).
-                                if (com.geeksville.mesh.grouptrack.GtArea.ready.value == "remove") {
-                                    val b = com.geeksville.mesh.grouptrack.GtArea.box.value
-                                    // Android's count: ConvoyTileCalculator.calculateTiles' defaults, DOWNLOAD_ZOOM_MIN .. DOWNLOAD_ZOOM (18).
-                                    val n = remember(b) { com.grouptrack.shared.queue.GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west,
-                                        GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }
-                                    com.geeksville.mesh.grouptrack.GtRemoveAreaConfirm(
-                                        box = b,
-                                        tilesPerLayer = n,
-                                        onRemove = {
-                                            com.geeksville.mesh.grouptrack.GtArea.ready.value = ""
-                                            for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
-                                                vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
-                                                    { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
-                                            onMessage("download", "Removing tiles in this area \u2014 see MAP DOWNLOADS.")
-                                        },
-                                        onCancel = { com.geeksville.mesh.grouptrack.GtArea.ready.value = "" },
-                                    )
-                                }
-                                // MAPRECIPESHARE-2026-11-25: map.recipes -- the SHARED panel (Android: MapScreens.kt GtRecipesScreen) over the
-                                // iPad host IosRecipes; RESTORE queues through the shared GtVectorQueue and opens MAP DOWNLOADS.
-                                if (com.geeksville.mesh.grouptrack.GtArea.ready.value == "recipes") {
-                                    val recipeRows = remember { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
-                                    com.geeksville.mesh.grouptrack.GtRecipesPanel(
-                                        rows = recipeRows,
-                                        sentToMe = "",
-                                        estimateOf = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) },
-                                        replaceLine = com.grouptrack.shared.platform.IosRecipes.replaceLine(),
-                                        onRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) },
-                                        onQueued = { m ->
-                                            onMessage("download", m)
-                                            com.geeksville.mesh.grouptrack.GtArea.ready.value = ""
-                                            com.geeksville.mesh.convoy.QueuesLauncher.open()
-                                        },
-                                        onSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) },
-                                        onClose = { com.geeksville.mesh.grouptrack.GtArea.ready.value = "" },
-                                    )
-                                }
-                                // IMPORTLAUNCH-2026-12-01: the import rows -- the SHARED launch, the same call as Android's AreaDraw.kt.
-                                com.geeksville.mesh.grouptrack.GtImportLaunch()
+                                // MAPLAUNCH-2026-12-01: the four map rows and the import rows -- ONE shared launch (Android: AreaDraw.kt)
+                                remember(vecQueue) { installIosMapHost(vecQueue, tileStore) { js(viewportJs) }; true }   // TRAILCLEAN2-2026-12-01: the map reload
+                                com.geeksville.mesh.grouptrack.GtMapLaunch()
                                 // IMPORTLAUNCH-2026-12-01: the running import's overlay (JOBSURF-2026-11-17), as Android Main.kt:593. Draws
                                 // nothing unless an import runs and its own screen is closed. HELP + ISSUE: C28-26424.
                                 com.geeksville.mesh.convoy.StateImportAccordion(help = { iosHelp("map.trails_state") })
@@ -2406,19 +2350,19 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         // CLOSE puts the rider back on the row they tapped.
                         onMapCredits = { creditsOpen.value = true },
                         // FUNCTIONAL: straight into the profile panel that menu.account opens.
-                        onProfile = { settingsOpen.value = false; profileOpen.value = true },
+                        onProfile = { settingsOpen.value = false; com.geeksville.mesh.convoy.ProfileLauncher.open() },
                         onClose = { settingsOpen.value = false },
                         // HELPSTUBS-2026-11-26: id from this panel's own header -- "IOSSETTINGS-2026-11-19
                         // (Fred 11-19 11:52 'three items to be wired on menu'): A.MENU > menu.settings".
                         help = { iosHelp("menu.settings") },
                     )
                 }
-                if (helpOpen.value) {
+                if (com.geeksville.mesh.grouptrack.DocsLauncher.showing.value) {
                     // IOSHELP-2026-11-19: the SHARED chooser. VIDEOS opens the site through
                     // LocalUriHandler inside it and needs nothing from the host.
                     GtDocsChooser(
                         onOpen = { key -> docView.value = key },
-                        onClose = { helpOpen.value = false },
+                        onClose = { com.geeksville.mesh.grouptrack.DocsLauncher.close() },
                     )
                 }
                 // IOSHELP-2026-11-19: extracted so the cinterop opt-in stays on ONE small function
@@ -2776,15 +2720,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // IOSRIDEFORM-2026-11-22: CREATE A RIDE, STEP 2. GtRideStart.begin() set wantSearch and
                 // the iPad opened Search; PROCEED sets wantProceed, and until now nothing consumed it --
                 // which is why rides.ride stopped after Search (its comment said "step 1").
-                androidx.compose.runtime.LaunchedEffect(
-                    com.geeksville.mesh.grouptrack.GtRideStart.wantProceed.value,
-                ) {
-                    if (com.geeksville.mesh.grouptrack.GtRideStart.wantProceed.value) {
-                        com.geeksville.mesh.grouptrack.GtRideStart.wantProceed.value = false
-                        rideFormFor.value = ""
-                    }
-                }
-                rideFormFor.value?.let { formFor ->
+                // RIDEFORM2-2026-12-01: this second consumer of wantProceed is retired -- the shared launch layer's (GroupTrack.kt:175)
+                // is the one, and it runs rides.ride.form above.
+                if (com.geeksville.mesh.grouptrack.RideFormLauncher.showing.value) {
                     // MYRIDESCOLLAPSE-2026-11-26: the SHARED ConvoyRideCreateScreen. GtIosRideForm.kt
                     // (420 ln) is retired. The iPad GAINS the trailhead lookup with it --
                     // ConvoyRideCreateScreen:205 calls spatialRead()?.trailheadsNear(...) through the
@@ -2797,15 +2735,15 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     if (!formEnvReady) {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
                             onMessage("rides.ride", "Create a ride needs the ride store, which did not open")
-                            rideFormFor.value = null
+                            com.geeksville.mesh.grouptrack.RideFormLauncher.close()
                         }
                     } else
                     com.geeksville.mesh.convoy.ConvoyRideCreateScreen(
                         b = iosRideCreateBridge(onMessage = onMessage),
                         initialRouteId = null,
-                        editRideId = formFor.ifBlank { null },
-                        onRideCreated = { rideFormFor.value = null },
-                        onBack = { rideFormFor.value = null },
+                        editRideId = null,
+                        onRideCreated = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
+                        onBack = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
                     )
                 }
                 // AIFLOW-2026-11-23: ADD ROUTE row 2 -- the SHARED panels, the same code the Droid
@@ -3379,56 +3317,10 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
         )
     }
 
-    if (routeClearAsk.value) {
-                    // ROUTECLEAR-2026-11-23: Android's dialog (GroupTrackScreen.kt:2931-2960), same
-                    // words and the same order of work: the compare set first, then every route file.
-                    // \u26a0 THE LIST IS FILE NAMES. Android lists the name INSIDE each json; this lists
-                    //   the file. They differ only for a draft whose stored name was edited by hand.
-                    val names = com.grouptrack.shared.route.GtRoute.env.jsonList()
-                    AlertDialog(
-                        onDismissRequest = { routeClearAsk.value = false },
-                        title = { androidx.compose.material3.Text("Clear leftover routes") },
-                        text = {
-                            Column {
-                                if (names.isEmpty()) {
-                                    androidx.compose.material3.Text(
-                                        "Nothing to clear -- no routes in progress.",
-                                    )
-                                } else {
-                                    androidx.compose.material3.Text(
-                                        "These are deleted. Finished, saved routes are NOT touched.",
-                                    )
-                                    names.forEach {
-                                        androidx.compose.material3.Text("\u2022 " + it.removeSuffix(".json"))
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            if (names.isNotEmpty()) androidx.compose.material3.TextButton(
-                                onClick = {
-                                    val env = com.grouptrack.shared.route.GtRoute.env
-                                    env.jsonDelete("batch/open_batch.json")   // the compare set first
-                                    var n = 0
-                                    names.forEach { if (env.jsonDelete(it)) n++ }
-                                    routeClearAsk.value = false
-                                    onMessage("route", "Cleared " + n + " route file(s).")
-                                },
-                            ) {
-                                androidx.compose.material3.Text(
-                                    "DELETE THEM",
-                                    color = androidx.compose.ui.graphics.Color(0xFFE0453A),
-                                )
-                            }
-                        },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { routeClearAsk.value = false },
-                            ) { androidx.compose.material3.Text("CANCEL") }
-                        },
-                    )
-                }
-                if (myRidesOpen.value) {
+    // ROUTECLEAR2-2026-12-01: the shared screen and rule (the iPad's own dialog, ROUTECLEAR-2026-11-23, retired)
+    if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
+        com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
+                if (com.geeksville.mesh.convoy.RidesLauncher.showing) {
                     // MYRIDESCOLLAPSE-2026-11-26: the SHARED RidesScreen, the same code the Droid
                     // draws. GtIosMyRides.kt (356 ln) is retired -- it was a private copy of this
                     // screen, so a change to one never reached the other.
@@ -3446,12 +3338,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     if (!ridesEnvReady) {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
                             onMessage("rides.mine", "My rides needs the ride store, which did not open")
-                            myRidesOpen.value = false
+                            com.geeksville.mesh.convoy.RidesLauncher.close()
                         }
                     } else
                     com.geeksville.mesh.convoy.RidesScreen(
                         b = iosRidesBridge(onMessage = onMessage),
-                        onClose = { myRidesOpen.value = false },
+                        onClose = { com.geeksville.mesh.convoy.RidesLauncher.close() },
                     )
                 }
                 if (ridePickOpen.value) {
@@ -3556,15 +3448,15 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onClose = { grpPanelOpen.value = false },
                     )
                 }
-                if (profileOpen.value) {
+                if (com.geeksville.mesh.convoy.ProfileLauncher.showing.value) {
                     // IOSPROFILE-2026-11-19: the SHARED panel (PANELMOVE4-2026-11-19). onCancel non-null
                     // puts it in EDIT mode, which is right here -- the iPad reaches it from the menu, not
                     // from the authority gate, so it must have a way out (TOUCHSTD-2026-10-22).
                     // help = {} for now: HELP is GtHelpButton, which needs GtHelp's link table -- that
                     // arrives with menu.help. The row is BUILT and the panel is attached; HELP is the stub.
                     GtRiderProfilePanel(
-                        onSaved = { profileOpen.value = false; onMessage("profile", "saved") },
-                        onCancel = { profileOpen.value = false },
+                        onSaved = { },   // PROFILESTAY-2026-12-01: the panel stays up and says "Profile saved."; DONE / X close it
+                        onCancel = { com.geeksville.mesh.convoy.ProfileLauncher.close() },
                         load = { IosProfile.store.load() },
                         save = { p: GtRiderProfile -> IosProfile.store.save(p) },
                         // HELPSTUBS-2026-11-26: this seam has NO default (GtRiderProfilePanel.kt:84), so
@@ -3579,7 +3471,11 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // HELP works on every screen rather than only the early-drawn ones. Moved from :2319.
                 // ⚠ KEEP IT LAST. Anything composed after it paints over it and HELP goes dead again
                 //   on that screen only, which is exactly how this was missed for a week.
-                if (docView.value.isNotEmpty()) IosDocView(docView.value) { docView.value = "" }
+                // IOSHELPTOP-2026-12-01: in its OWN Dialog -- a screen's dialog is a layer above the screen, so the viewer must be one too
+                if (docView.value.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest = { docView.value = "" },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                    IosDocView(docView.value) { docView.value = "" }
+                }
             }
         }
     }
@@ -3597,3 +3493,52 @@ fun gtGroupTrackController(onMessage: (String, String) -> Unit): UIViewControlle
     ComposeUIViewController(configure = { enforceStrictPlistSanityCheck = false }) {
         GtGroupTrackScreen(onMessage)
     }
+
+/**
+ * MAPLAUNCH-2026-12-01: the iPad's values for the shared map launcher -- each is the call the iPad's own block made before
+ * (AREADL / DLTRACKS / AREARM / MAPRECIPESHARE-2026-11-25), on the screen's running queue and tile store.
+ */
+internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
+                               trailsChanged: () -> Unit) {   // TRAILCLEAN2-2026-12-01: the screen's map reload (js(viewportJs))
+    val h = com.geeksville.mesh.grouptrack.GtMapHost
+    h.settings = { IosSettings() }
+    h.io = { Dispatchers.Default }   // Dispatchers.IO is internal on native (MAPWIRE-2026-11-19)
+    h.queueArea = { b, rep -> vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "") }
+    h.removeArea = { b ->
+        for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
+            vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
+                { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
+    }
+    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList()) }
+    h.queueCorridors = { hashes, rep ->
+        val rd = IosWriteDb.reader()
+        vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
+    }
+    h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
+    h.recipeTakePick = { "" }   // the iPad has no recipe-from-a-message entry yet
+    h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
+    h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
+    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
+    h.recipeSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) }
+    h.openQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() }
+    // BACKUPDR-2026-12-01: the DR row's platform values -- the recovery folder is the GroupTrack root IosFolders uses for ROOT
+    h.backupRows = { type -> IosWriteDb.reader()?.backupRows(type) ?: emptyList() }
+    h.newestRecipe = { vecQueue.newestRecipe() }
+    h.saveDr = { day, name, text ->
+        try {
+            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
+            okio.FileSystem.SYSTEM.createDirectories(d)
+            okio.FileSystem.SYSTEM.write(d / name) { writeUtf8(text) }
+            true
+        } catch (e: Throwable) { gtLogger("Backup").e { "BACKUPDR-2026-12-01: " + day + "/" + name + " FAILED: " + e.message }; false }
+    }
+    h.drPlace = { day -> "GroupTrack/" + day + "  (Files \u203a On My iPad)" }
+    h.online = { com.grouptrack.shared.platform.IosReachability.online() }
+    h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
+    h.cleanupDb = {   // TRAILCLEAN2-2026-12-01
+        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
+        if (c == null || w == null || t == null) null else com.geeksville.mesh.grouptrack.GtCleanupDb(c.first, c.second, w, t, trailsChanged)
+    }
+    h.stateTotals = { IosWriteDb.reader()?.stateTotals() ?: listOf(-1, -1, -1, -1) }   // STATECOUNTS-2026-12-01
+    h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
+}

@@ -88,7 +88,8 @@ class MainActivity : ComponentActivity() {
         com.geeksville.mesh.grouptrack.GtMapConversion.startup(this)
         // LANDSYNC-2026-11-02 (Fred 18:41): trails realigned with the public-lands data, after the map conversion. CODE RULE 3:
         //  no marker -- this line comes out when the next release is cut (the Map menu item stays).
-        com.geeksville.mesh.grouptrack.GtUtahPrivate.startup(this)
+        // NOLANDSTARTUP-2026-12-01 (Fred 15:46): removed -- step 8 classifies at the end of every import; the Map row stays for a full run.
+        // com.geeksville.mesh.grouptrack.GtUtahPrivate.startup(this)
 
         // [Fix2] Session-only: clear convoy saved frame on cold launch so a fresh app
         // start centers on GPS, not last session frame. Once per process (not rotation).

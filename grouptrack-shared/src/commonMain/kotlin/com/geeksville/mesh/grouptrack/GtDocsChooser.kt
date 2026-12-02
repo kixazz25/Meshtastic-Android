@@ -35,15 +35,22 @@ import androidx.compose.ui.unit.sp
  * SEAMRULE-2026-11-19: opening a DOCUMENT is the platform's job -- Android pushes its docsView stack, the
  * iPad presents a WKWebView over the bundle file -- so [onOpen] is a lambda. The chooser itself is shared.
  */
+/** LAUNCHSHARE-2026-12-01: menu.help's shared launch -- both hosts' rows call open(); both draw GtDocsChooser while showing. */
+object DocsLauncher {
+    val showing = androidx.compose.runtime.mutableStateOf(false)
+    fun open() { showing.value = true }
+    fun close() { showing.value = false }
+}
+
 @Composable
 fun GtDocsChooser(onOpen: (String) -> Unit, onClose: () -> Unit) {
     val uri = LocalUriHandler.current   // HELPVIDEOS-2026-11-05
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Help & Info") },
+        title = { Text("Help & Info", color = Gt.text) },
         text = {
             Column {
-                Text("Which document would you like?", fontSize = 13.sp)
+                Text("Which document would you like?", color = Gt.text, fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 for ((key, title, sub) in DOCS_ROWS) {
                     Column(
@@ -56,14 +63,15 @@ fun GtDocsChooser(onOpen: (String) -> Unit, onClose: () -> Unit) {
                             }
                             .padding(vertical = 10.dp)
                     ) {
-                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF58A6FF))
-                        Text(sub, fontSize = 12.sp, color = Color(0xFF8B949E))
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Gt.accent)   // LAUNCHSHARE-2026-12-01: the scheme (was 0xFF58A6FF)
+                        Text(sub, fontSize = 12.sp, color = Gt.dim)
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = Gt.accent) } },
+        containerColor = Gt.panel,
     )
 }
 

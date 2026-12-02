@@ -539,8 +539,13 @@ object HomeStateImportController {
                 if (src.optString("process") == "fetch_file") continue
                 if (queueGaveUp) { cancelled = true; break }   // CANCELFIX-2026-11-02: cancelled -- no further sources
                 val srcId = src.getString("id")
-                val need: (JSONObject) -> Boolean = if (src.getString("process") == "trails_list_area")
-                    { r -> r.optString("fetch_kind") == "agency" && r.optString("source_id") == srcId } else { _ -> true }
+                // OSMWAIT-2026-12-01: an OSM row waits for ITS state's GeoPackage and PBF only (was: every file -- OVERLAP-2026-11-02)
+                val need: (JSONObject) -> Boolean = when (src.getString("process")) {
+                    "trails_list_area" -> { r -> r.optString("fetch_kind") == "agency" && r.optString("source_id") == srcId }
+                    "geofabrik_full_state", "geofabrik_area" -> { r -> r.optString("state_slug") == src.optString("slug") &&
+                        r.optString("fetch_kind") in setOf("gpkg", "pbf") }
+                    else -> { _ -> true }
+                }
                 if (!fileRowsNow.filter(need).all { it.optString("status") == "completed" }) {
                     updateSourceStep(src, "Waiting for its download", null)
                     publishProgress(areaLabel, totalSources, sources, "running", startMs)
@@ -671,7 +676,7 @@ object HomeStateImportController {
                     } catch (e: Exception) {
                         log.e { "PADUSLAND: land areas not built -- ${e::class.simpleName} ${e.message}" }; false
                     }
-                    if (landRebuilt) log.i { "PADUSLAND: new land data -- step 8 classifies every trail" }
+                    if (landRebuilt) log.i { "PADUSLAND: new land data -- step 8 classifies the new trails only (STEP8NEW-2026-12-01)" }
                     // OOMGUARD-2026-09-15: BACKSTOP. The heap guard in
                     // OwnershipReclass.loadRings should prevent this, but an
                     // OOM here must never take down the FIRST RUN -- this is the
@@ -685,7 +690,7 @@ object HomeStateImportController {
                     // backstop, not the fix -- streaming the read is the fix.
                     val changed = try {
                         withContext(io()) {
-                            OwnershipReclass.run(sDb, eDb, onlyUnassigned = !landRebuilt) { done, total ->   // STEP8EMPTY-2026-10-24 / PADUSLAND-2026-11-02: every trail when the land data is new
+                            OwnershipReclass.run(sDb, eDb, onlyUnassigned = true) { done, total ->   /* STEP8NEW-2026-12-01: only the trails this import added (was !landRebuilt -- the whole map) */   // STEP8EMPTY-2026-10-24 / PADUSLAND-2026-11-02: every trail when the land data is new
                                 downloadDetailFlow.value =
                                     "Classifying roads - $done of $total"
                             }
@@ -1130,6 +1135,9 @@ object HomeStateImportController {
                 val c = cat[sid] ?: continue
                 for (gs in agencyStates) {
                     if (c.boundaryN < gs.bboxSouth || c.boundaryS > gs.bboxNorth || c.boundaryE < gs.bboxWest || c.boundaryW > gs.bboxEast) continue
+                    // AGENCYHOME-2026-12-01: a STATE source is fetched only for its own state (rectangles of neighbours always touch)
+                    if (c.scope == "state") { val base = gs.name.removeSuffix(" North").removeSuffix(" South")
+                        if (!c.name.contains(base) && !c.agency.contains(base)) continue }
                     rows.put(fileRow("${gs.slug}:agency:$sid", "${gs.name} · ${c.name} (agency)", "agency", gs.slug, "",
                         stateData().agencyFile(gs.slug, sid)).apply {
                         put("source_id", sid)
@@ -1207,11 +1215,12 @@ object HomeStateImportController {
                         updateSourceStep(row, "Downloading", null)
                         val b = row.getJSONArray("bbox")
                         trailImport()?.fetchSourceToFile(row.getString("source_id"),
-                            b.getDouble(1), b.getDouble(0), b.getDouble(3), b.getDouble(2), dest) { pages, feats, expected ->
+                            b.getDouble(1), b.getDouble(0), b.getDouble(3), b.getDouble(2), dest,
+                            wait = { ms -> sleepMs(ms) }, onPage = { pages, feats, expected ->   // NETWAIT-2026-12-01: ride out a network blip
                             if (row.optBoolean("_stop")) throw okio.IOException("stopped by the rider")   // DATAQUEUE-2026-11-02
-                            val d = "page $pages · " + (if (expected >= 0) GtFmt.d(feats) + " of " + GtFmt.d(expected) + " trails" else GtFmt.d(feats) + " trails")   // FETCHFIX-2026-11-02
+                            val d = if (pages < 0) "No internet answer \u2014 waiting to try again \u00b7 " + GtFmt.d(feats) + " trails so far" else "page $pages · " + (if (expected >= 0) GtFmt.d(feats) + " of " + GtFmt.d(expected) + " trails" else GtFmt.d(feats) + " trails")   // FETCHFIX-2026-11-02
                             row.put("step_detail", d); downloadDetailFlow.value = d
-                        } ?: false   // no database: 2.7e's front door answered false
+                        }) ?: false   // no database: 2.7e's front door answered false
                     }
                 else -> { log.e { "FETCHFIRST: unknown file kind $kind" }; false }
             }
@@ -1241,6 +1250,7 @@ object HomeStateImportController {
         val ok = downloadOnce(urlStr, dest, activeSrc, depth)
         if (ok) return true
         if (activeSrc != null && activeSrc.optBoolean("_stop")) return false   // DATAQUEUE-2026-11-02: stopped by the rider -- no retry
+        if (activeSrc != null && activeSrc.optBoolean("_moved")) return false   // DLGUARD-2026-12-01: a moved file stays moved -- no retry
         // ⭐ 3 attempts, 2s then 8s. Long enough to outlast a dropped handover
         // or a moment of no signal; short enough that a genuinely dead URL does
         // not hold the import for a minute.
@@ -1286,8 +1296,22 @@ object HomeStateImportController {
             // Depth carried through so a redirect LOOP terminates.
             return if (loc != null) downloadFile(loc, dest, activeSrc, 1, depth + 1) else false
         }
+        if (r.code == 200 && r.failure == null && looksLikeHtml(dest)) {   // DLGUARD-2026-12-01
+            log.e { "FILEMOVED: $urlStr answered with a web page, not the file -- the file has moved at the source" }
+            try { dest.delete() } catch (_: Exception) {}
+            activeSrc?.put("step_detail", "The file has moved at the source (a web page came back)")
+            activeSrc?.put("_moved", true)
+            return false
+        }
         return r.code == 200 && r.failure == null
     }
+
+    /** DLGUARD-2026-12-01: the first bytes of [f] are an HTML page ("<!doctype", "<html", "<?xml" + "<html"). Zip, PBF and GeoJSON never start with '<'
+     *  followed by these; a GPX/KML (XML) does start with '<', so only an html/doctype start counts. */
+    private fun looksLikeHtml(f: File): Boolean = try {
+        val head = fs().read(f) { val b = okio.Buffer(); read(b, 512L); b.readUtf8() }.trimStart().lowercase()   // DLGUARDFIX-2026-12-01
+        head.startsWith("<!doctype html") || head.startsWith("<html") || (head.startsWith("<?xml") && "<html" in head)
+    } catch (_: Exception) { false }
 
     // DEADWORK-2026-11-30: awaitWorker and workerDetail removed -- NEVER CALLED. The extract and
     // import are invoked directly (OsmExtractWorker(...).doWork() / OsmImportWorker(...).doWork()

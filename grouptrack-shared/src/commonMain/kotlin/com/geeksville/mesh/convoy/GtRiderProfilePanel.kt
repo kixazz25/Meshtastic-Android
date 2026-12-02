@@ -94,6 +94,7 @@ fun GtRiderProfilePanel(
     var vehicle by remember { mutableStateOf("") }
     var team by remember { mutableStateOf("Cyan") }
     var status by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }   // PROFILESTAY-2026-12-01: edit mode stays up and says so
 
     LaunchedEffect(Unit) {
         load()?.let { p ->
@@ -199,6 +200,7 @@ fun GtRiderProfilePanel(
             }
 
             if (status.isNotBlank()) Text(status, color = AMBER, fontSize = 13.sp)
+            if (saved) Text("Profile saved.", color = Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)   // PROFILESTAY-2026-12-01
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 if (editMode) {
@@ -209,7 +211,8 @@ fun GtRiderProfilePanel(
                         color = Gt.panel,
                         border = androidx.compose.foundation.BorderStroke(1.dp, LINE)
                     ) {
-                        Box(contentAlignment = Alignment.Center) { Text("Cancel", color = MUTED, fontSize = 16.sp) }
+                        Box(contentAlignment = Alignment.Center) { Text(if (saved) "DONE" else "Cancel", color = if (saved) Gt.text else MUTED, fontSize = 16.sp,
+                            fontWeight = if (saved) FontWeight.Bold else FontWeight.Normal) }   // PROFILESTAY-2026-12-01
                     }
                 }
                 Surface(
@@ -221,7 +224,8 @@ fun GtRiderProfilePanel(
                                 defaultRole = role, vehicleType = vehicle.trim(), team = team
                             )
                         )
-                        if (id != null) onSaved() else status = "Could not save -- check the callsign and email."
+                        if (id != null) { status = ""; saved = editMode; onSaved() }   // PROFILESTAY-2026-12-01: edit mode shows "Profile saved." and stays up
+                        else { saved = false; status = "Could not save -- check the callsign and email." }
                     },
                     shape = RoundedCornerShape(10.dp),
                     color = if (canSave) GREEN.copy(alpha = 0.18f) else Gt.text.copy(alpha = 0.18f)
@@ -269,4 +273,11 @@ private fun Field(
             )
         )
     }
+}
+
+/** LAUNCHSHARE-2026-12-01: menu.account's shared launch -- both hosts' rows call open(); both draw the shared profile panel while showing. */
+object ProfileLauncher {
+    val showing = androidx.compose.runtime.mutableStateOf(false)
+    fun open() { showing.value = true }
+    fun close() { showing.value = false }
 }

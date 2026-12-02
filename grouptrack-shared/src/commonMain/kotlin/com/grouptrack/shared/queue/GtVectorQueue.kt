@@ -91,6 +91,15 @@ class GtVectorQueue(
         return Pair(f.name, boxesOfText(text))
     }
 
+    /** BACKUPDR-2026-12-01: the newest recipe saved on this device -- (file name, its text, its boxes); null = none. */
+    fun newestRecipe(): Triple<String, String, List<DoubleArray>>? {
+        val f = files.list(plat.recipesDir())
+            .filter { it.name.startsWith("grouptrack_maps_") && it.name.endsWith(".gtmaps") }
+            .maxByOrNull { it.name } ?: return null
+        val text = files.fs.read(f) { readUtf8() }
+        return Triple(f.name, text, boxesOfText(text))
+    }
+
     /** VECCONVERT-2026-10-31: every box of one recipe file (n, s, e, w), exact duplicates once. */
     fun boxesOf(f: Path): List<DoubleArray> = boxesOfText(files.fs.read(f) { readUtf8() })
 

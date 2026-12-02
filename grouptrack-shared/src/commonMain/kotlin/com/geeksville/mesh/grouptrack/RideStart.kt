@@ -21,4 +21,13 @@ object GtRideStart {
     fun handOff(s: Double, n: Double, w: Double, e: Double) { area = doubleArrayOf(s, n, w, e); pending.value = false }
     /** the ride form takes the area ONCE -- the next opening of the form by any other way shows every route. */
     fun takeArea(): DoubleArray { val a = area; area = DoubleArray(0); return a }
+    /** RIDEFORM2-2026-12-01: rides.ride.form on both platforms -- the form opens on the map's current area (south, north, west, east). */
+    fun openForm(s: Double, n: Double, w: Double, e: Double) { handOff(s, n, w, e); RideFormLauncher.open() }
+}
+
+/** RIDEFORM2-2026-12-01: the ride form's shared launch -- both hosts draw ConvoyRideCreateScreen while showing. */
+object RideFormLauncher {
+    val showing = mutableStateOf(false)
+    fun open() { showing.value = true }
+    fun close() { showing.value = false }
 }

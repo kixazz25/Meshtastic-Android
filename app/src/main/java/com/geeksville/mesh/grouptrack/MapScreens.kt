@@ -553,41 +553,4 @@ fun GtSyncTracksScreen(onDone: () -> Unit) {
 }
 
 /** GTRADIUS-2026-10-23: the Area Search Radius -- the zoom ONE MAP's search flies to. 13 = today's behaviour. */
-object GtSearchZoom {
-    private const val PREFS = "grouptrack_search"
-    private const val KEY = "fly_zoom"
-    fun get(ctx: android.content.Context): Int =
-        ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getInt(KEY, 13).coerceIn(12, 18)
-    fun set(ctx: android.content.Context, z: Int) {
-        ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putInt(KEY, z.coerceIn(12, 18)).apply()
-    }
-}
-
-/** GTRADIUS-2026-10-23 (Fred 12:46-12:48): Area Search Radius -- how much of the map a search shows around a place. */
-@Composable
-fun GtAreaRadiusScreen(onDone: () -> Unit) {
-    val ctx = LocalContext.current
-    val z = remember { androidx.compose.runtime.mutableFloatStateOf(GtSearchZoom.get(ctx).toFloat()) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { GtDialogTitle("Area Search Radius", "map.flyover", onDone) },
-        text = {
-            Column {
-                Text("How much of the map a search shows around the place it finds. A lower number shows a wider area, " +
-                    "a higher number a closer one.", fontSize = 13.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("Z" + z.floatValue.toInt() + (if (z.floatValue.toInt() == 13) "  (standard)" else ""),
-                    fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                androidx.compose.material3.Slider(value = z.floatValue, onValueChange = { z.floatValue = it },
-                    valueRange = 12f..18f, steps = 5)
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("Z12  wider", fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("Z18  closer", fontSize = 12.sp)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { GtSearchZoom.set(ctx, z.floatValue.toInt()); onDone() }) { Text("SAVE") } },
-        dismissButton = { TextButton(onClick = onDone) { Text("CANCEL") } },
-        containerColor = Gt.panel
-    )
-}
+// ARERADIUS2-2026-12-01: GtSearchZoom and GtAreaRadiusScreen moved to shared code (grouptrack-shared .../grouptrack/GtAreaRadius.kt)

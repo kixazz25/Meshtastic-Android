@@ -189,16 +189,14 @@ fun RidesScreen(b: RidesBridge, onClose: () -> Unit) {
                 }
                 if (on) {
                     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                message = if (r.mine) {
-                                    (b.send(r.id) ?: "").also { rides = loadRideLines(b) }
-                                } else "Forwarding a received ride comes next."
-                            },
-                            enabled = !r.mine || r.complete,
-                        ) { Text("Share") }   // WWRMENU-2026-09-30 (Fred): Share, not Send
-                        OutlinedButton(onClick = { editing = selected }, enabled = r.mine) { Text("Edit") }   /* EDITRIDE-2026-09-27 */
-                        OutlinedButton(onClick = { confirmDelete = r }) { Text("Delete") }
+                        // RIDESDETAIL-2026-12-01: the common button (was Material's colours -- blue on blue)
+                        com.geeksville.mesh.grouptrack.GtButton("SHARE", {
+                            message = if (r.mine) {
+                                (b.send(r.id) ?: "").also { rides = loadRideLines(b) }
+                            } else "Forwarding a received ride comes next."
+                        }, enabled = !r.mine || r.complete)   // WWRMENU-2026-09-30 (Fred): Share, not Send
+                        com.geeksville.mesh.grouptrack.GtButton("EDIT", { editing = selected }, enabled = r.mine)   /* EDITRIDE-2026-09-27 */
+                        com.geeksville.mesh.grouptrack.GtButton("DELETE", { confirmDelete = r })
                     }
                     if (r.mine && !r.complete) Text("Incomplete rides cannot be shared yet.", color = RLDIM, fontSize = 12.sp)
                 }
@@ -212,16 +210,18 @@ fun RidesScreen(b: RidesBridge, onClose: () -> Unit) {
     confirmDelete?.let { r ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete \u201c${r.name}\u201d?") },
-            text = { Text("The ride file, its record and its radio config are removed. Radio backups made for this ride are kept.") },
-            confirmButton = {
+            title = { Text("Delete \u201c${r.name}\u201d?", color = Gt.text) },
+            text = { Text("The ride file, its record and its radio config are removed. Radio backups made for this ride are kept.", color = Gt.text) },
+            // RIDESDETAIL-2026-12-01: the safe answer is the framed one (PICKERDELETE-2026-12-01)
+            confirmButton = { com.geeksville.mesh.grouptrack.GtButton("NO, KEEP", { confirmDelete = null }) },
+            dismissButton = {
                 TextButton(onClick = {
                     val ok = GtRideStore.deleteRide(b.files, r.id, "deleted by the rider")
                     message = if (ok) "Deleted \u201c${r.name}\u201d." else "Could not delete \u201c${r.name}\u201d."
                     confirmDelete = null; selected = null; rides = loadRideLines(b)
-                }) { Text("Delete") }
+                }) { Text("YES, DELETE", color = Gt.bad, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            containerColor = Gt.panel,
         )
     }
 }

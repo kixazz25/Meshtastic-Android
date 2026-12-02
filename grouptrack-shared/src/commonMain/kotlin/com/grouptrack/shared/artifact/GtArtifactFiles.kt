@@ -156,6 +156,66 @@ class GtArtifactFiles(
         null
     }
 
+    // ---- EXPORTSHARE-2026-12-01: Export map features -- every item of a type as ONE GPX (ExportAll.kt's rules, shared) ----
+    private val exportHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<gpx version=\"1.1\" creator=\"GroupTrack\"\n" +
+        "     xmlns=\"http://www.topografix.com/GPX/1/1\"\n" +
+        "     xmlns:grouptrack=\"https://grouptrack.app/gpx/1\">\n"
+    private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    /** what one item's GPX holds inside <gpx>, without its <metadata>; "" = nothing usable */
+    private fun body(gpx: String): String {
+        val open = Regex("<gpx\\b[^>]*>").find(gpx) ?: return ""
+        val end = gpx.lastIndexOf("</gpx>")
+        if (end < 0 || end <= open.range.last) return ""
+        return gpx.substring(open.range.last + 1, end).replace(Regex("(?s)<metadata>.*?</metadata>"), "").trim()
+    }
+    /** a track file's <trk> named with the track's own name (its file is named by its hash) */
+    private fun named(body: String, name: String): String {
+        val withName = Regex("(?s)(<trk>\\s*)<name>.*?</name>")
+        return if (withName.containsMatchIn(body)) withName.replaceFirst(body, "$1<name>" + Regex.escapeReplacement(xml(name)) + "</name>")
+               else body.replaceFirst("<trk>", "<trk>\n    <name>" + xml(name) + "</name>")
+    }
+    /**
+     * Every item of [type] ("routes" | "tracks" | "waypoints" | "trails") as ONE GPX: (items written, gpx text), or null when the
+     * tablet has none. Rider trails are <trk> typed grouptrack-trail so the one import can tell them from a track.
+     */
+    fun combinedGpx(type: String): Pair<Int, String>? {
+        val sb = StringBuilder(exportHeader)
+        var n = 0
+        if (type == "trails") {
+            for ((name, wkt) in read.riderTrailRows()) {
+                val parts = Regex("\\(([^()]+)\\)").findAll(wkt).map { it.groupValues[1] }.toList()
+                if (parts.isEmpty()) continue
+                sb.append("  <trk>\n    <name>").append(xml(name)).append("</name>\n    <type>grouptrack-trail</type>\n")
+                for (p in parts) {
+                    sb.append("    <trkseg>\n")
+                    for (pt in p.split(',')) {
+                        val xy = pt.trim().split(Regex("\\s+"))
+                        if (xy.size >= 2) sb.append("      <trkpt lat=\"").append(xy[1]).append("\" lon=\"").append(xy[0]).append("\"/>\n")
+                    }
+                    sb.append("    </trkseg>\n")
+                }
+                sb.append("  </trk>\n"); n++
+            }
+        } else {
+            val kind = when (type) { "routes" -> "Routes"; "tracks" -> "Tracks"; else -> "Waypoints" }
+            var skipped = 0
+            for (id in read.exportIds(type)) {
+                val g = gpxFor(kind, id)
+                if (g == null) { skipped++; continue }
+                var b = body(g.second)
+                if (b.isEmpty()) { skipped++; continue }
+                if (type == "tracks") b = named(b, g.first)
+                sb.append(b).append('\n'); n++
+            }
+            if (skipped > 0) log.w { "EXPORTSHARE $type: $skipped item(s) could not be read" }
+        }
+        if (n == 0) return null
+        sb.append("</gpx>\n")
+        log.i { "EXPORTSHARE $type: $n item(s)" }
+        return n to sb.toString()
+    }
+
     /** EXPORT: build and write into Map Features. No delivery. */
     fun export(artifactType: String, artifactId: String): GtArtifactResult {
         val gpx = gpxFor(artifactType, artifactId)

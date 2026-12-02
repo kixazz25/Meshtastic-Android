@@ -233,6 +233,7 @@ fun installStateImportSeams(ctx: Context) {
     com.geeksville.mesh.convoy.GtFolderService.folders = { GtFoldersAndroid(app) }
     com.geeksville.mesh.convoy.GtFolderService.sink = { GtArtifactSinkAndroid(app) }
     installTrackImportHost(app)   // IMPMOVE-2026-12-01
+    installMapHost(app)   // MAPLAUNCH-2026-12-01
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared. lastFix lifted from GeofabrikCatalog.detectHomeState.
     c.landBusy = { GtUtahPrivate.busy.value }
     c.lastFix = @Suppress("MissingPermission") {
@@ -309,5 +310,53 @@ private fun installTrackImportHost(app: Context) {
         val open: () -> Unit = { notice.ask { launcher.launch(arrayOf("application/gpx+xml", "application/vnd.google-earth.kml+xml",
             "application/octet-stream", "text/xml", "*/*")) } }
         open
+    }
+}
+
+/**
+ * MAPLAUNCH-2026-12-01: Android's values for the shared map launcher -- each is the call MapScreens.kt's host made
+ * (GtDownloadAreaScreen, GtRemoveAreaScreen, GtDownloadTracksScreen, GtRecipesScreen). Those hosts are now unused.
+ */
+private fun installMapHost(app: Context) {
+    val h = GtMapHost
+    val q = com.geeksville.mesh.convoy.DownloadQueueManager
+    h.settings = { GtSettingsAndroid(app) }
+    h.io = { kotlinx.coroutines.Dispatchers.IO }
+    h.queueArea = { b, rep ->
+        q.submitDownload(app, b.north, b.south, b.east, b.west,
+            com.geeksville.mesh.convoy.MapSourceManager.getSlotSources().map { it.first }, rep)   // ONESOURCEUI-2026-10-30: the one map
+    }
+    h.removeArea = { b -> q.submitDelete(app, b.north, b.south, b.east, b.west) }
+    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(com.geeksville.mesh.convoy.SpatialDbManager.queryAllTracksForCorridor()) }
+    h.queueCorridors = { hashes, rep ->
+        val r = q.enqueueCorridorBatch(app, hashes, com.geeksville.mesh.convoy.MapSourceManager.getSlotSources().map { it.first }, rep)
+        Triple(r.jobs, r.tiles, r.skipped)
+    }
+    h.recipeRows = { GtRecipes.rows(app).let { (a, b) ->
+        Pair(a.map { GtRecipeRow(it.file.absolutePath, it.label, it.detail) }, b.map { GtRecipeRow(it.file.absolutePath, it.label, it.detail) }) } }
+    h.recipeTakePick = { val p = GtRecipes.pick.value; GtRecipes.pick.value = ""; p }
+    h.recipeEstimate = { p -> GtRecipes.estimateText(app, File(p)) }
+    h.recipeReplaceLine = { GtRecipes.replaceLine(app) }
+    h.recipeRestore = { p, label -> GtRecipes.restore(app, File(p), label) }
+    h.recipeSend = { p, label -> GtRecipes.send(app, File(p), label) }
+    h.openQueue = { GtRecipes.openQueue.value = true }
+    // BACKUPDR-2026-12-01: the DR row's platform values
+    h.backupRows = { type -> com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(emptyList()) { r -> r.backupRows(type) } }
+    h.newestRecipe = { com.geeksville.mesh.convoy.DownloadQueueManager.vecQueue().newestRecipe() }
+    h.saveDr = { day, name, text -> com.geeksville.mesh.convoy.GtFileHome.saveIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, text) != null }
+    h.drPlace = { day -> "Download/" + com.geeksville.mesh.convoy.GtFileFamily.ROOT.dirName + "/" + day }
+    h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true } catch (e: Exception) { false } }
+    h.dbAudit = { GtDbAudit.run(app) }
+    h.cleanupDb = { com.geeksville.mesh.convoy.SpatialDbManager.init(app)   // TRAILCLEAN2-2026-12-01
+        com.geeksville.mesh.convoy.SpatialDbManager.cleanupDb { com.geeksville.mesh.convoy.RiderTrailWriter.trailsChanged.value = System.currentTimeMillis() } }
+    h.stateTotals = { com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(listOf(-1, -1, -1, -1)) { r -> r.stateTotals() } }   // STATECOUNTS-2026-12-01
+    // EXPORTSHARE-2026-12-01: Export map features on the SHARED exporter -- GtArtifactFiles over the app's reader; tracks read as buildTrackGpxById does
+    val trackFiles = com.grouptrack.shared.artifact.GtTrackFileReader { hash ->
+        File(ConvoyTrackOps.tracksDir(), "$hash.gpx").takeIf { it.exists() }?.readText() }
+    h.exportCombined = { type ->
+        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
+        com.geeksville.mesh.convoy.SpatialDbManager.readWith(null) { r ->
+            com.grouptrack.shared.artifact.GtArtifactFiles(r, trackFiles, GtArtifactSinkAndroid(app)).combinedGpx(type) }
     }
 }

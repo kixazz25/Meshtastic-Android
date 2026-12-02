@@ -549,6 +549,8 @@ object SpatialDbManager {
     }
 
     /** STEP7-2026-11-07: runs [f] on the shared lookups; [none] when no spatial database is open (what each 2.7e body returned then). */
+    /** EXPORTSHARE-2026-12-01: the shared reader for the shared exporter -- the same guarded lookups, reachable from the app. */
+    internal fun <T> readWith(none: T, f: (com.grouptrack.shared.spatial.GtRead) -> T): T = withLookups(none, f)
     private fun <T> withLookups(none: T, f: (com.grouptrack.shared.spatial.GtRead) -> T): T = synchronized(lookupLock) {
         val s = spatialDb ?: return@synchronized none
         val e = extensionDb
@@ -1067,6 +1069,12 @@ object SpatialDbManager {
     private val writeLock = Any()
     private var writerObj: com.grouptrack.shared.spatial.GtWrite? = null
     private var writerFor: Pair<android.database.sqlite.SQLiteDatabase?, android.database.sqlite.SQLiteDatabase?>? = null
+    /** TRAILCLEAN2-2026-12-01: the shared pieces for the trail cleanup rows -- the same connections, writer and tracks the shared engines use. */
+    internal fun cleanupDb(trailsChanged: () -> Unit): com.geeksville.mesh.grouptrack.GtCleanupDb? {
+        val on = sharedOn() ?: return null
+        val t = sharedTracks() ?: return null
+        return com.geeksville.mesh.grouptrack.GtCleanupDb(on.s, on.e, on.w, t, trailsChanged)
+    }
     private fun writer(): com.grouptrack.shared.spatial.GtWrite? = synchronized(writeLock) {
         val s = spatialDb ?: return@synchronized null
         val e = extensionDb

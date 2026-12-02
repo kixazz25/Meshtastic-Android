@@ -93,6 +93,8 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
     companion object {
         private const val TAG = "TrailImporter"
         private const val PAGE_SIZE = 2000
+        /** NETWAIT-2026-12-01: the waits before a page is tried again after a network failure (a Wi-Fi blip is seconds) */
+        private val NET_WAITS = longArrayOf(5_000, 15_000, 30_000, 60_000)
         private val EXTRA_KEYS = listOf(
             "status", "trail_class", "system_name", "recreation_area",
             "trans_network", "data_source", "comments", "horse_allowed",
@@ -193,7 +195,9 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
      * FETCHFIX-2026-11-02: counts first, halves the page on a failed page, advances by what it received, and fails short of the count.
      */
     fun fetchSourceToFile(sourceId: String, south: Double, west: Double, north: Double, east: Double,
-                          dest: Path, onPage: (Int, Int, Int) -> Unit): Boolean {
+                          dest: Path, onPage: (Int, Int, Int) -> Unit,
+                          // NETWAIT-2026-12-01: how to wait before re-trying a page after a network failure; none = no wait (the 15f harness)
+                          wait: (Long) -> Unit = {}): Boolean {
         val source = loadCatalog()?.firstOrNull { it.id == sourceId }
         if (source == null) { log.e { "FETCHFIRST $sourceId: not in the catalog" }; return false }
         val overpass = source.sourceType == "overpass"
@@ -205,11 +209,21 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
         log.i { "FETCHFIX $sourceId: server count in area = $expected" }
         try {
             var gaveUp = false
+            var netTries = 0   // NETWAIT-2026-12-01
             val w = fs.sink(part).buffer()   // part.bufferedWriter().use { } -- closed in the finally, as use closes it
             try {
                 while (true) {
                     val url = buildUrl(source, south, west, north, east, offset, size)
                     val json = env.http.get(url, if (overpass) 180_000 else 60_000)
+                    // NETWAIT-2026-12-01: NOTHING came back = the network, not the server -- the same page again after a wait
+                    if (json == null && netTries < NET_WAITS.size) {
+                        val ms = NET_WAITS[netTries++]
+                        log.w { "NETWAIT-2026-12-01 $sourceId: no answer for the page at $offset -- waiting ${ms / 1000} s and trying it again" }
+                        onPage(-1, feats, expected)   // -1 = waiting on the network (the row says so)
+                        wait(ms)
+                        continue
+                    }
+                    if (json != null) netTries = 0
                     val root = if (json == null) null else try { parseObject(json) } catch (e: Exception) { null }
                     if (root == null || root.containsKey("error")) {
                         if (!overpass && size > 100) {
@@ -224,6 +238,11 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
                     if (n == 0) break
                     w.writeUtf8(json!!.replace('\n', ' ').replace('\r', ' ')); w.writeUtf8("\n")
                     pages++; feats += n; onPage(pages, feats, expected)
+                    // PAGESIZE-2026-12-01: keep saved pages near 1 MB -- a dense page parses many times its size (OOM 14:04, AZSP 5 MB pages)
+                    if (!overpass && json.length > 1_000_000 && size > 100) {
+                        size = maxOf(100, size / 2)
+                        log.i { "PAGESIZE-2026-12-01 $sourceId: page of ${json.length / 1_000_000} MB -- next pages $size per page" }
+                    }
                     if (overpass) break
                     if (expected >= 0) { if (feats >= expected) break } else if (n < size) break
                     offset += n

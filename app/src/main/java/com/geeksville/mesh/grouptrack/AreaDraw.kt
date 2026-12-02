@@ -34,27 +34,28 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
     val done = { GtArea.ready.value = "" }
     val bb = GtArea.box.value.let { DownloadBbox(north = it.north, south = it.south, east = it.east, west = it.west) }   // AREADL-2026-11-25
     when (GtArea.ready.value) {
-        "download" -> GtDownloadAreaScreen(bb, done)
-        "remove" -> GtRemoveAreaScreen(bb, done)
-        "rmfeat" -> GtRemoveFeaturesScreen(bb, done)   // TRAILCLEAN-2026-11-04
-        "trailsrc" -> GtTrailSourcesScreen(done)   // TRAILCLEAN-2026-11-04
-        "import" -> GtImportLaunch()   // AREALAUNCH-2026-12-01: the shared launch (map.trails_area)
-        "recipes" -> GtRecipesScreen(done)   // GTRECIPES-2026-10-23
+        "download" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
+        "remove" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
+        "rmfeat" -> GtMapLaunch()   // TRAILCLEAN2-2026-12-01 (was GtRemoveFeaturesScreen, TRAILCLEAN-2026-11-04)
+        "trailsrc" -> GtMapLaunch()   // TRAILCLEAN2-2026-12-01 (was GtTrailSourcesScreen, TRAILCLEAN-2026-11-04)
+        "import" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
+        "recipes" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
         "emergency" -> GtEmergencyScreen(done)   // VECEMERGENCY-2026-10-31
-        "state" -> GtImportLaunch()   // GTIMPORTS-2026-10-23; IMPORTLAUNCH-2026-12-01: the shared launch
-        "gpx" -> GtImportLaunch()   // FILESLAUNCH-2026-12-01: the shared launch (was GtImportGpxScreen, GTIMPORTS-2026-10-23)
-        "downloads" -> GtImportLaunch()   // FILESLAUNCH-2026-12-01: the shared launch (was GtImportDownloadsScreen, IMPDL-2026-12-01)
-        "rider" -> GtRiderTrailsScreen(done)   // GTIMPORTS-2026-10-23
+        "state" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
+        "gpx" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
+        "downloads" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
+        "rider" -> GtMapLaunch()   // RIDERSYNC-2026-12-01 (was GtRiderTrailsScreen, GTIMPORTS-2026-10-23)
         "gpxtrails" -> GtImportGpxTrailsScreen(done)   // MAPIMPORTS-2026-10-30
         "convert" -> GtConvertGpxScreen(done)   // MAPIMPORTS-2026-10-30
-        "sync" -> GtSyncTracksScreen(done)   // GTSYNC-2026-10-23
-        "radius" -> GtAreaRadiusScreen(done)   // GTRADIUS-2026-10-23
+        "sync" -> GtMapLaunch()   // RIDERSYNC-2026-12-01 (was GtSyncTracksScreen, GTSYNC-2026-10-23)
+        "radius" -> GtMapLaunch()   // ARERADIUS2-2026-12-01 (was GtAreaRadiusScreen, GTRADIUS-2026-10-23)
         "rmtrack" -> GtRemoveTrackScreen(done)   // GTHEAVY-2026-10-23
         "refresh" -> GtRefreshSourceScreen(done)   // GTHEAVY-2026-10-23
-        "exportall" -> GtExportFeaturesScreen(done)   // EXPORTONE-2026-11-18
-        "features" -> GtSavedFeaturesScreen(done)   // SAVEDFEAT-2026-11-18
-        "bystate" -> GtStateCountsScreen(done)   // AREASKIP-2026-10-24
-        "tracks" -> GtDownloadTracksScreen(done)   // GTTRACKS-2026-10-23: no box -- opened straight from the menu
+        "backup" -> GtMapLaunch()   // BACKUPDR-2026-12-01 (was a toast from GtBackup.start)
+        "exportall" -> GtMapLaunch()   // EXPORTSHARE-2026-12-01 (was GtExportFeaturesScreen, EXPORTONE-2026-11-18)
+        "features" -> GtMapLaunch()   // SAVEDFEAT2-2026-12-01 (was GtSavedFeaturesScreen, SAVEDFEAT-2026-11-18)
+        "bystate" -> GtMapLaunch()   // STATECOUNTS-2026-12-01 (was GtStateCountsScreen, AREASKIP-2026-10-24)
+        "tracks" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
     }
     // AREADL-2026-11-25: the drawn box's clear rule moved into GtAreaDrawBar with the bar.
 }

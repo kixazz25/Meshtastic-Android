@@ -113,6 +113,9 @@ class GtStateDataQueue(private val io: CoroutineDispatcher, private val abort: (
 
     fun cancelAll() { actions.trySend("" to "cancel") }
 
+    /** QUEUELANES-2026-12-01: queue 2 -- the OSM GeoPackages. Everything else, PBFs last, is queue 1. */
+    private fun isGpkg(r: GtQueueRow?): Boolean = r != null && r.optString("fetch_kind") == "gpkg"
+
     suspend fun run(list: List<GtQueueRow>, fetch: (GtQueueRow) -> Boolean, onChange: () -> Unit): Boolean = coroutineScope {
         while (actions.tryReceive().isSuccess) { }
         rows = list
@@ -132,13 +135,19 @@ class GtStateDataQueue(private val io: CoroutineDispatcher, private val abort: (
                 actions.trySend(id to "done")
             }
         }
-        log.i { "DATAQUEUE: ${list.size} file(s), ${pending.size} to get, ${maxAtOnce.value} at a time" }
+        log.i { "DATAQUEUE: ${list.size} file(s), ${pending.size} to get -- queue 1 everything then PBFs, queue 2 GeoPackages then helps queue 1 (QUEUELANES + QUEUEHELP-2026-12-01)" }
         try {
             while (true) {
-                while (running.size < maxAtOnce.value) {
-                    val busy = running.keys.mapNotNull { byId[it] }.map { serverOf(it) }.toSet()
-                    val restHere = list.all { it.optString("fetch_kind") in setOf("gpkg", "pbf") || it.optString("status") == "completed" }
-                    val next = pending.firstOrNull { if (it.optString("fetch_kind") == "pbf") restHere else serverOf(it) !in busy } ?: break
+                // QUEUELANES-2026-12-01 (Fred 13:28): queue 2 = the GeoPackages, queue 1 = everything else then the PBFs -- one file in each.
+                while (running.size < maxAtOnce.value.coerceAtMost(2)) {
+                    val gpkgBusy = running.keys.any { isGpkg(byId[it]) }
+                    val restBusy = running.keys.any { id -> byId[id]?.let { !isGpkg(it) } ?: false }
+                    // pending is sorted by ORDER (gpkg, land, agency, pbf), so queue 1 takes the PBFs last
+                    val next = (if (!gpkgBusy) pending.firstOrNull { isGpkg(it) } else null)
+                        ?: (if (!restBusy) pending.firstOrNull { !isGpkg(it) } else null)
+                        // QUEUEHELP-2026-12-01: queue 2 idle with no GeoPackage left -> it takes queue 1's next file (PBFs still last)
+                        ?: (if (!gpkgBusy && pending.none { isGpkg(it) }) pending.firstOrNull { !isGpkg(it) } else null)
+                        ?: break
                     pending.remove(next); start(next)
                 }
                 waitingOnRider.value = running.isEmpty() && pending.isEmpty() && list.any { it.optString("status") != "completed" }

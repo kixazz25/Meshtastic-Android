@@ -386,7 +386,7 @@ fun GroupTrackScreen(
     }
     // "?" help: which bundled doc is open ("manual" | "notes" | null = chooser/closed)
     var docsView by remember { mutableStateOf<String?>(null) }
-    var showDocsChooser by remember { mutableStateOf(false) }
+    // LAUNCHSHARE-2026-12-01: showDocsChooser retired -- DocsLauncher
 
     // DOCSTACK-2026-09-06: ⭐ DOCUMENTS STACK. Fred: "keep document open with
     // new doc launched on top so when we close we can return from where we
@@ -2050,76 +2050,34 @@ fun GroupTrackScreen(
         // CLASSICGONE-2026-10-23: the classic "Help" button (the docs chooser -- ONE MAP: MENU > Help) -- removed (ONE MAP is the only layout).
         // -- ARTIFACTS FAB (opens WORK WITH ARTIFACTS expanded; hidden while panel open) --
         // CLASSICGONE-2026-10-23: the classic "Map Features" button -- removed (ONE MAP is the only layout).
-        if (showDocsChooser) {
-            // DOCSCHOOSER-2026-09-02: ⛔ THIS DIALOG HAD NO WAY OUT. Material3's
-            // AlertDialog gives exactly two slots, and both were spent on the
-            // two documents -- so `dismissButton` was "Full Manual", not a
-            // cancel. The only exits were a back press or a tap outside, and
-            // neither is visible. Fred, 09-01: "it is insane trying to get back
-            // to the desktop once we have things open."
-            // ⭐ THE DOCUMENTS MOVE INTO THE BODY as a vertical list, which
-            // frees dismissButton for a real Cancel and reads as a MENU rather
-            // than three buttons competing for the same row.
-            // ⚠ And it scales: a fourth document is one more row, not a layout
-            // problem. Quick Start is a STUB this release (Fred) -- the row is
-            // here so the layout is settled before the asset lands.
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showDocsChooser = false },
-                title = { androidx.compose.material3.Text("Help & Info") },
-                text = {
-                    androidx.compose.foundation.layout.Column {
-                        androidx.compose.material3.Text(
-                            "Which document would you like?",
-                            fontSize = 13.sp
-                        )
-                        androidx.compose.foundation.layout.Spacer(
-                            Modifier.height(10.dp))
-                        // ⚠ INLINED, not a shared helper: a `private fun` in
-                        // another file is invisible here -- Kotlin's private is
-                        // FILE-scoped, not package-scoped. Caught before
-                        // shipping; it would have been a compile failure.
-                        val gtUri = androidx.compose.ui.platform.LocalUriHandler.current   // HELPVIDEOS-2026-11-05
-                        for ((key, title, sub) in listOf(
-                            Triple("quickstart", "Quick Start",
-                                "The short version \u2014 set up and go"),
-                            Triple("notes", "Release Notes",
-                                "What changed, newest first"),
-                            Triple("manual", "Full Manual",
-                                "Everything, in detail"),
-                            Triple("videos", "Videos",   // HELPVIDEOS-2026-11-05
-                                "Short demos on grouptrack.org (needs internet)")
-                        )) {
-                            androidx.compose.foundation.layout.Column(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable {
-                                        showDocsChooser = false
-                                        // HELPVIDEOS-2026-11-05: VIDEOS opens the website; the three documents stay in the app
-                                        if (key == "videos") { try { gtUri.openUri("https://grouptrack.org/videos.html") } catch (e: Exception) { } } else docsOpen(key)
-                                    }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                androidx.compose.material3.Text(
-                                    title, fontSize = 15.sp,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    color = androidx.compose.ui.graphics.Color(0xFF58A6FF)
-                                )
-                                androidx.compose.material3.Text(
-                                    sub, fontSize = 12.sp,
-                                    color = androidx.compose.ui.graphics.Color(0xFF8B949E)
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    androidx.compose.material3.TextButton(
-                        onClick = { showDocsChooser = false }
-                    ) {
-                        androidx.compose.material3.Text("Cancel")
-                    }
-                }
+        // LAUNCHSHARE-2026-12-01: the SHARED chooser and launch (Android's own copy of this dialog, DOCSCHOOSER-2026-09-02, is retired --
+        // GtDocsChooser is that dialog, moved). And menu.account's shared profile panel, in place over the map.
+        if (com.geeksville.mesh.grouptrack.DocsLauncher.showing.value) {
+            com.geeksville.mesh.grouptrack.GtDocsChooser(
+                onOpen = { key -> docsOpen(key) },
+                onClose = { com.geeksville.mesh.grouptrack.DocsLauncher.close() },
             )
+        }
+        if (com.geeksville.mesh.convoy.ProfileLauncher.showing.value) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { com.geeksville.mesh.convoy.ProfileLauncher.close() },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                com.geeksville.mesh.convoy.ConvoyRiderProfileScreen(
+                    onSaved = { },   // PROFILESTAY-2026-12-01: the panel stays up and says "Profile saved."; DONE / X close it
+                    onCancel = { com.geeksville.mesh.convoy.ProfileLauncher.close() },
+                )
+            }
+        }
+        // RIDEFORM2-2026-12-01: the shared ride form, in place over the map
+        if (com.geeksville.mesh.grouptrack.RideFormLauncher.showing.value) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                com.geeksville.mesh.convoy.ConvoyRideCreateScreen(
+                    b = com.geeksville.mesh.convoy.androidRideCreateBridge(),
+                    initialRouteId = null,
+                    onRideCreated = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
+                    onBack = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
+                )
+            }
         }
         if (docsView != null) {
             // DOCLAUNCH-2026-09-05: ⚠ the stub note that was here is gone --
@@ -2902,38 +2860,9 @@ fun GroupTrackScreen(
         // is drawn earlier in this Box, so the layer would sit on top of it).
         // CLEARROUTES-2026-10-22 (Fred 13:58): Add Route › "Clear leftover routes" -- the Settings route-files cleanup
         // (RouteDraftStore.deleteAllRouteFiles: the compare set first, then every in-progress route file). ASKS FIRST, listing them.
-        var gtClearAsk by remember { mutableStateOf(false) }
-        if (gtClearAsk) {
-            val names = remember { RouteDraftStore.listDrafts().map { it.name } }
-            val batch = remember { RouteDraftStore.hasOpenBatch() }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { gtClearAsk = false },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Clear leftover routes", modifier = Modifier.weight(1f))
-                        com.geeksville.mesh.grouptrack.GtHelpButton("route.clear")
-                        com.geeksville.mesh.grouptrack.GtCloseButton({ gtClearAsk = false })
-                    }
-                },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (names.isEmpty() && !batch) Text("Nothing to clear -- no routes in progress and no compare set.")
-                        else {
-                            Text("These are deleted. Finished, saved routes are NOT touched.")
-                            if (batch) Text("\u2022 the open AI compare set", fontWeight = FontWeight.Bold)
-                            names.forEach { Text("\u2022 " + it) }
-                        }
-                    }
-                },
-                confirmButton = {
-                    if (names.isNotEmpty() || batch) androidx.compose.material3.TextButton(onClick = {
-                        val n = RouteDraftStore.deleteAllRouteFiles()
-                        gtClearAsk = false
-                        android.widget.Toast.makeText(context, "Cleared $n route file(s).", android.widget.Toast.LENGTH_LONG).show()
-                    }) { Text("DELETE THEM", color = Color(0xFFE0453A)) }
-                }
-            )
-        }
+        // ROUTECLEAR2-2026-12-01: the shared screen and rule (this dialog, CLEARROUTES-2026-10-22, retired)
+        if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
+            com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
         fun gtStartRoute(method: Int) {   // ROUTESTART-2026-10-22
             if (!planPosKnown) android.widget.Toast.makeText(context, "Waiting for your position \u2014 route building opens once GPS or Wi-Fi location is available.", android.widget.Toast.LENGTH_LONG).show()
             else if (!hasInternet) android.widget.Toast.makeText(context, "Route building needs internet access", android.widget.Toast.LENGTH_LONG).show()
@@ -2973,7 +2902,7 @@ fun GroupTrackScreen(
                 goToPlace = { la, lo ->
                     viewModel.setAutoPan(false); gtSearchHold = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
                     val wv = webViewRef.value
-                    wv?.evaluateJavascript("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(context) + ")", null)   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
+                    wv?.evaluateJavascript("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")", null)   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
                     wv?.evaluateJavascript("try{showSearchCenter($la, $lo)}catch(e){}", null)
                     wv?.postDelayed({ wv.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null) }, 550)
                 },
@@ -2988,7 +2917,7 @@ fun GroupTrackScreen(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             com.geeksville.mesh.grouptrack.GtDbAudit.repair(context.applicationContext)
             com.geeksville.mesh.convoy.GtFileHome.resetOnce(context.applicationContext)
-            com.geeksville.mesh.grouptrack.GtBackup.autoCheck(context.applicationContext)
+            com.geeksville.mesh.grouptrack.GtBackup.autoCheck()   // BACKUPDR-2026-12-01: the shared check
         }
         // RESTOREQUEUE-2026-11-03: a recipe restore was queued -> the download queue.
         androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
@@ -3034,8 +2963,8 @@ fun GroupTrackScreen(
             viewLabel = when (hudMode) { HudMode.MY_CART -> "View: My Cart"; HudMode.HIDDEN -> "View: No HUD"; else -> "View: Group" },   // HUDHIDE-2026-11-01
             actions = mapOf<String, () -> Unit>(   // ATTACH1-2026-10-22 THE BRIDGE -- process id -> today's function (RE-POINT)
                 "menu.settings" to { onNavigateToSettings() },
-                "menu.help" to { showDocsChooser = true },
-                "menu.account" to { onNavigateToProfile() },
+                "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
+                "menu.account" to { com.geeksville.mesh.convoy.ProfileLauncher.open() },   // LAUNCHSHARE-2026-12-01 (was a navigation to a separate screen)
                 "group.configure" to { com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // RADIOSETUP-2026-10-22: the radio configurator
                 "group.archive" to { com.geeksville.mesh.convoy.ConfigReviewLauncher.open() },   // RADIOSETUP-2026-10-22: Saved configs
                 "mode.switch" to {   // ATTACH3-2026-10-22: the Settings switch's call; blocked while recording
@@ -3045,8 +2974,8 @@ fun GroupTrackScreen(
                 "rides.carts" to { CartPickerLauncher.open() },   // GTRIDES-2026-10-22: View checked-in carts / change roles
                 // RIDESEARCH-2026-10-24 (Fred 10:30): Create a ride = Search positions the map, then the form lists the routes in the map area.
                 "rides.ride" to { com.geeksville.mesh.grouptrack.GtRideStart.begin() },
-                "rides.ride.form" to { com.geeksville.mesh.grouptrack.GtRideStart.handOff(lastViewportSouth, lastViewportNorth,
-                    lastViewportWest, lastViewportEast); onNavigateToCreateRide() },
+                "rides.ride.form" to { com.geeksville.mesh.grouptrack.GtRideStart.openForm(lastViewportSouth, lastViewportNorth,
+                    lastViewportWest, lastViewportEast) },   // RIDEFORM2-2026-12-01: the shared launch (was a navigation)
                 "rides.import" to { gtRideImport() },   // GTRIDES: Import a ride (the shared action)
                 "rides.mine" to { RidesLauncher.open() },
                 "rides.email" to {   // RIDESTATSSEND-2026-10-26 (Fred 13:26): the email app opens with the ride's map, statistics and tracks
@@ -3067,7 +2996,8 @@ fun GroupTrackScreen(
                 // precheck()'s body is unchanged -- this only moves WHERE it is called from.
                 "route.manual" to { if (!com.geeksville.mesh.grouptrack.GtRoute.manualChecks()) com.geeksville.mesh.grouptrack.GtRoute.startNew(ROUTE_METHOD_P2P) },   // GTROUTE1-2026-10-23: Build it myself, LOCKED (one mode)
                 "route.recipefile" to { gtRecipeFile() },   // AIFAIL-2026-11-03
-                "route.clear" to { gtClearAsk = true },   // CLEARROUTES-2026-10-22   // GTRIDES (Fred 13:22): ADD ROUTE -- New route or In progress, as +ROUTE
+                "route.clear" to { com.geeksville.mesh.convoy.RouteExplorer.hashCode()   // ROUTECLEAR2-2026-12-01: touching RouteExplorer installs GtRoute.env (its init)
+                    com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // CLEARROUTES-2026-10-22   // GTRIDES (Fred 13:22): ADD ROUTE -- New route or In progress, as +ROUTE
                 // MAPMOVE-2026-10-23: "map.features" (the original Map Features panel) came off the Map menu.
                 "map.queues" to { com.geeksville.mesh.convoy.QueuesLauncher.open() },   // GTMAP: the download queues panel -- DROIDQLAUNCH-2026-11-25: the shared launch, as the iPad
                 "map.dl_settings" to { com.geeksville.mesh.grouptrack.DlSettingsLauncher.open() },   // DLDEFAULTS-2026-10-24 -- DLSETTINGS-2026-11-25: the shared launch, as the iPad
@@ -3083,7 +3013,7 @@ fun GroupTrackScreen(
                 "map.restartconv" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "emergency" },   // VECEMERGENCY-2026-10-31: the screen (was a toast)
                 "map.recipes" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "recipes" },   // GTRECIPES-2026-10-23
                 "map.trails_state" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "state" },   // GTIMPORTS-2026-10-23
-                "map.backup" to { com.geeksville.mesh.grouptrack.GtBackup.start(context) },   // BACKUP-2026-11-03
+                "map.backup" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "backup" },   // BACKUPDR-2026-12-01: the shared screen   // BACKUP-2026-11-03
                 "map.export_all" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "exportall" },   // EXPORTONE-2026-11-18: four rows became one screen
                 "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT-2026-11-18
                 "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },   // GTIMPORTS-2026-10-23

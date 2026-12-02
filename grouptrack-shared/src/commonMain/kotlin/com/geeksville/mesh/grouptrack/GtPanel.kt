@@ -295,3 +295,28 @@ fun GtPanel(
         }
     }
 }
+
+/**
+ * TEXTFIELD-2026-12-01 (Fred 15:02): THE text field of the common screen framework -- its colours read from the current scheme by
+ * ROLE (STD1-2026-10-24), as GtButton's do, so it follows light / dark and the map type. Screens use this, never a raw
+ * OutlinedTextField: Material's own colours came out blue on blue on the export screen (12-01 14:59).
+ * [placeholder] / [suffix]: "" = none (CODE RULE 1: empty, not null).
+ */
+@Composable
+fun GtTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
+                placeholder: String = "", suffix: String = "", enabled: Boolean = true) {
+    val s = GtScheme.current.value
+    androidx.compose.material3.OutlinedTextField(
+        value = value, onValueChange = onValueChange, singleLine = true, enabled = enabled,
+        placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder, color = s.panelDim, fontSize = 14.sp) }),
+        suffix = if (suffix.isEmpty()) null else ({ Text(suffix, color = s.panelDim, fontSize = 14.sp) }),
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedTextColor = s.panelText, unfocusedTextColor = s.panelText, disabledTextColor = s.panelDim,
+            focusedBorderColor = s.panelText, unfocusedBorderColor = s.edge, disabledBorderColor = s.edge.copy(alpha = 0.5f),
+            cursorColor = s.panelText,
+            focusedContainerColor = s.panel, unfocusedContainerColor = s.panel, disabledContainerColor = s.panel,
+            focusedPlaceholderColor = s.panelDim, unfocusedPlaceholderColor = s.panelDim),
+        modifier = modifier,
+    )
+}
