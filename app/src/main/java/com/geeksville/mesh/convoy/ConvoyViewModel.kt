@@ -790,6 +790,8 @@ class ConvoyViewModel @Inject constructor(
         RideStats.report(now, java.util.TimeZone.getDefault().getOffset(now) / 60_000, reportingPreset.value, reportingNowSecs.value, _avgChannelUtil.value)
     }
     fun resetRideStats() = RideStats.reset()
+    /** SETTINGSHARE-2026-12-02 (option C): the shared panel wrote the store; re-read it so the collectors (:558-560) set ConvoyConfig. */
+    fun settingsClosed() = settingsRepository.refresh()
 
     fun applyLocationInterval(secs: Int, preset: String) {   // PRESETPANEL-2026-10-20 (Fred 10-20): + the preset, through the radio SETUP (one process)
         if (_gpsApplyBusy.value) return

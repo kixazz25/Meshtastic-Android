@@ -1153,26 +1153,11 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     }
     // AREARM-2026-11-25: the tile store remove-by-area counts against -- <GroupTrack>/maps/tiles, the store the runner and the map use.
     val tileStore = remember { com.grouptrack.shared.mbtiles.GtMBTiles(com.grouptrack.shared.platform.IosTileEnv(IosImportPaths())) }
-    val settingsOpen = remember { mutableStateOf(false) }
     // SRCCREDITS-2026-11-20: menu.settings > "Map source credits". Reached ONLY from settings, as on
     // Android. There is no service behind it -- CORRCREDITS-2026-11-13 found the screen is a credits
     // page whose picker is unreachable -- so the iPad carries the text, which is a licence obligation.
     val creditsOpen = remember { mutableStateOf(false) }
-    // TRAILCLEAR-2026-11-20: menu.settings > "Remove all trail data". REMOVEALLTRAILS-2026-10-10's
-    // three states, transcribed: ask, busy, done. The engine is shared (GtWrite.clearAllTrailData);
-    // only these three states and the dialogs were missing on the iPad.
-    val trailClearAsk = remember { mutableStateOf(false) }
-    // RIDESTATSPANEL-2026-11-21: the ride-statistics dialog. Android holds the same two in
-    // ConvoySettingsScreen (statsOpen, statsText).
-    val statsOpen = remember { mutableStateOf(false) }
-    // TRAILCHECKWIRE-2026-11-21: Android holds the same four in ConvoySettingsScreen (tcOpen,
-    // tcInput, tcResult, tcBusy).
-    val tcOpen = remember { mutableStateOf(false) }
-    val tcInput = remember { mutableStateOf("") }
-    val tcResult = remember { mutableStateOf<JsonObject?>(null) }
-    val tcBusy = remember { mutableStateOf(false) }
-    val tcScope = rememberCoroutineScope()
-    val statsText = remember { mutableStateOf("") }
+    // SETTINGSHARE-2026-12-02: the settings tool dialogs' state is the shared GtSettingsTools now.
     // The device's UTC offset, from pieces that are already certified: IosClock.localNow() against
     // IosClock.epochMs(), differenced through GtTime.gregorianEpochDay. NSTimeZone's Kotlin/Native
     // binding shape is deliberately not guessed at.
@@ -1186,9 +1171,6 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // (RADIO SETUP's data). They print "--" rather than a fabricated value -- C28-26356.
         RideStats.report(nowMs, offMin, null, null, null)
     }
-    val trailClearBusy = remember { mutableStateOf(false) }
-    val trailClearDone = remember { mutableStateOf<String?>(null) }
-    val trailClearScope = rememberCoroutineScope()
     // ISSUEMODE-2026-11-20: the rider's choice, PERSISTED, in Android's own "gt_issue"/"send_to"
     // form. It was `remember { mutableStateOf(true) }` -- the switch moved and forgot, and the old
     // comment here called that "host state so the row works".
@@ -1295,8 +1277,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     val radioDevice = remember {
         kotlinx.coroutines.flow.MutableStateFlow<com.grouptrack.comm.DeviceInfo?>(null)
     }
-    val tilt = remember { mutableStateOf(false) }
-    val headingUp = remember { mutableStateOf(false) }
+    // MAPACTIONS-2026-12-02: tilt and headingUp are the shared GtMapView now (Android's)
 
     // H.FILTER's per-type display state. 0 = OFF, 1 = ALL, 2 = SELECTED, as on Android.
     val trails = remember { mutableIntStateOf(1) }
@@ -1600,17 +1581,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     }
     val actions = mapOf<String, () -> Unit>(
         // GroupTrackScreen.kt:3125-3126
-        "view.3d" to {
-            tilt.value = !tilt.value
-            js("try{if(window.gtSet3D)gtSet3D(" + tilt.value + ")}catch(e){}")
-        },
+        "view.3d" to { com.geeksville.mesh.grouptrack.GtMapActions.tilt() },   // MAPACTIONS-2026-12-02: the shared copy
         // GroupTrackScreen.kt:3128-3130 -- the compass tap: north up, and My dir off if it was on.
-        "view.north" to {
-            if (headingUp.value) {
-                headingUp.value = false
-                js("try{if(window.gtSetHeadingUp)gtSetHeadingUp(false)}catch(e){}")
-            } else js("try{if(window.gtNorthUp)gtNorthUp()}catch(e){}")
-        },
+        "view.north" to { com.geeksville.mesh.grouptrack.GtMapActions.north() },   // MAPACTIONS-2026-12-02
         // SEARCHFIT2-2026-11-19: E.Status -- GroupTrackScreen.kt:3147-3150. Android also refuses
         // when there is no internet AND no offline mode; iOS has no reachability check yet, so
         // this is a straight toggle of "stored tiles only".
@@ -1619,17 +1592,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // only -- stored tiles instead of the internet; it changes no internet service.
             // The third branch is a NOTIFICATION of the state and whether it can be changed,
             // not a guard, and it carries Android's own words.
-            if (offline.value) {
-                offline.value = false
-                js(viewportJs)
-                onMessage("offline", "false")
-            } else if (online.value) {
-                offline.value = true
-                js(viewportJs)
-                onMessage("offline", "true")
-            } else {
-                onMessage("offline", "No internet \u2014 the map is using downloaded maps.")
-            }
+            // MAPACTIONS-2026-12-02: the shared branches; the iPad's offline switch and status strip
+            com.geeksville.mesh.grouptrack.GtMapActions.internetSwitch(offline.value, online.value,
+                { v -> offline.value = v; js(viewportJs); onMessage("offline", v.toString()) }) { m -> onMessage("offline", m) }
         },
         // IOSLOC-2026-11-19: GroupTrackScreen.kt:3134-3142. MAP_CART_ZOOM is SHARED, so this is
         // Android's own zoom. No position yet -> say so; Android shows a "No position yet" toast
@@ -1810,7 +1775,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
         // IOSSETTINGS-2026-11-19: Android is "menu.settings" to { onNavigateToSettings() }
         // (GroupTrackScreen.kt:3061). The iPad opens the SHARED settings panel.
-        "menu.settings" to { settingsOpen.value = true },
+        "menu.settings" to { com.geeksville.mesh.grouptrack.SettingsLauncher.open() },   // SETTINGSHARE-2026-12-02: the shared launch
         // CENTREME-2026-11-22 (Fred 11:59): CENTRE ON ME is the home button -- it ALWAYS positions you,
         // like "go home" on a GPS. Pressed while RECORDING it also switches to MY CART so centring
         // and panning run under my-cart's rules (Android: GroupTrackScreen.kt:3158).
@@ -1819,17 +1784,13 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // applyRequest only gates GROUP (GtHudView.kt:52), so MY_CART is set directly.
         "centre.me" to {
             val h = GtIosLocation.here()
-            if (h != null) js("setView(" + h[0] + ", " + h[1] + ", " + GtConfig.MAP_CART_ZOOM + ")")
-            else onMessage("centre", "no position yet")
+            com.geeksville.mesh.grouptrack.GtMapActions.centreMe(h?.let { Pair(it[0], it[1]) }) { m -> onMessage("centre", m) }   // MAPACTIONS-2026-12-02
             if (recState.value == RecordingState.RECORDING) {
                 hudView.value = com.geeksville.mesh.grouptrack.GtHudView.MY_CART
             }
         },
         // GroupTrackScreen.kt:3131-3132
-        "view.heading" to {
-            headingUp.value = !headingUp.value
-            js("try{if(window.gtSetHeadingUp)gtSetHeadingUp(" + headingUp.value + ")}catch(e){}")
-        },
+        "view.heading" to { com.geeksville.mesh.grouptrack.GtMapActions.heading() },   // MAPACTIONS-2026-12-02
     )
 
     // IOSLOC-2026-11-19: my course + speed to the page, as GroupTrackScreen.kt:486 does every
@@ -2143,8 +2104,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     // VIEWSTATE: the host always knows these. bearing stays 0 because NOTHING
                     // reports the page's bearing yet -- a fabricated value would be worse.
                     bearing = 0f,
-                    tilt = tilt.value,
-                    headingUp = headingUp.value,
+                    tilt = com.geeksville.mesh.grouptrack.GtMapView.tilt.value,   // MAPACTIONS-2026-12-02
+                    headingUp = com.geeksville.mesh.grouptrack.GtMapView.headingUp.value,
                     group = group.value,   // GRPIOS-2026-11-19: was the literal false
                     // R1QUEUE-2026-11-22: was `false`. Android asks the queue (GroupTrackScreen.kt:3064);
                     // so does this. The producers not existing yet is not a reason not to ask.
@@ -2318,7 +2279,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 // IMPORTLAUNCH-2026-12-01: the running import's overlay (JOBSURF-2026-11-17), as Android Main.kt:593. Draws
                                 // nothing unless an import runs and its own screen is closed. HELP + ISSUE: C28-26424.
                                 com.geeksville.mesh.convoy.StateImportAccordion(help = { iosHelp("map.trails_state") })
-                                if (settingsOpen.value) {
+                                if (com.geeksville.mesh.grouptrack.SettingsLauncher.showing.value) {
                     // IOSSETTINGS-2026-11-19: the four alert thresholds and the lead-track switch, saving
                     // to the rider's real store. The TWO TOOLS on Android's settings screen that are not
                     // here -- the trail check and the issue report -- each end in Intent.ACTION_SEND,
@@ -2364,19 +2325,19 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         // it cost most of 2026-11-20 to find that out.
                         // TRAILCLEAR-2026-11-20: BUILT. Android's row is clickable(enabled = !busy)
                         // (ConvoySettingsScreen:141); same guard, so a second tap while it runs does nothing.
-                        onRemoveTrailData = { if (!trailClearBusy.value) trailClearAsk.value = true },
+                        onRemoveTrailData = { com.geeksville.mesh.grouptrack.GtSettingsTools.removeTrailData() },   // SETTINGSHARE-2026-12-02
                         // RIDESTATSPANEL-2026-11-21: report FIRST, then open -- Android's order
                         // (ConvoySettingsScreen.kt:408), so the dialog never shows a stale body.
-                        onRideStats = { statsText.value = rideStatsNow(); statsOpen.value = true },
+                        onRideStats = { com.geeksville.mesh.grouptrack.GtSettingsTools.rideStats(rideStatsNow) },   // SETTINGSHARE-2026-12-02
                         // TRAILCHECKWIRE-2026-11-21: was a message saying the check was Android's.
                         // GtTrailCheck is shared now, so the row opens the real dialog.
-                        onCheckTrail = { tcResult.value = null; tcInput.value = ""; tcOpen.value = true },
+                        onCheckTrail = { com.geeksville.mesh.grouptrack.GtSettingsTools.checkTrail() },   // SETTINGSHARE-2026-12-02 (Android keeps the last input)
                         // SRCCREDITS-2026-11-20: BUILT. The settings panel stays open underneath, so
                         // CLOSE puts the rider back on the row they tapped.
                         onMapCredits = { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: the shared panel
                         // FUNCTIONAL: straight into the profile panel that menu.account opens.
-                        onProfile = { settingsOpen.value = false; com.geeksville.mesh.convoy.ProfileLauncher.open() },
-                        onClose = { settingsOpen.value = false },
+                        onProfile = { com.geeksville.mesh.grouptrack.SettingsLauncher.close(); com.geeksville.mesh.convoy.ProfileLauncher.open() },
+                        onClose = { com.geeksville.mesh.grouptrack.SettingsLauncher.close() },
                         // HELPSTUBS-2026-11-26: id from this panel's own header -- "IOSSETTINGS-2026-11-19
                         // (Fred 11-19 11:52 'three items to be wired on menu'): A.MENU > menu.settings".
                         help = { iosHelp("menu.settings") },
@@ -2558,166 +2519,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         help = { iosHelp("record.checkin") },
                     )
                 }
-                if (trailClearAsk.value) AlertDialog(
-                    onDismissRequest = { trailClearAsk.value = false },
-                    title = { Text("Remove all trail data?") },
-                    text = { Text("This deletes every trail on this tablet — state trails and rider trails — and their details.\n\nYour tracks, routes, waypoints and downloaded maps are not touched.\n\nTrails stay gone until you import them again: Import Trails by State, then ADD TRAILS FROM TRACKS.\n\nThis cannot be undone.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            trailClearAsk.value = false
-                            trailClearBusy.value = true
-                            trailClearScope.launch {
-                                // ⚠ Dispatchers.Default, not IO: IO is internal on native (:749).
-                                val r = withContext(Dispatchers.Default) {
-                                    IosWriteDb.writer()?.clearAllTrailData()
-                                }
-                                trailClearBusy.value = false
-                                trailClearDone.value = when {
-                                    // SpatialDbManager:1598's own words for the no-writer case.
-                                    r == null -> "Removed 0 trails and 0 trail details, but not everything worked:\nthe trail database is not open\n\nRun Remove all trail data again before importing."
-                                    r.error == null ->
-                                        "Removed " + GtFmt.d(r.trails) + " trails and " + GtFmt.d(r.properties) +
-                                        " trail details.\n\nNext: Import Trails by State for your states, then ADD TRAILS FROM TRACKS."
-                                    else ->
-                                        "Removed " + GtFmt.d(r.trails) + " trails and " + GtFmt.d(r.properties) +
-                                        " trail details, but not everything worked:\n" + r.error +
-                                        "\n\nRun Remove all trail data again before importing."
-                                }
-                                // Android: if (r.trails > 0) RiderTrailWriter.trailsChanged.value = now
-                                // -- "the maps reload". js(viewportJs) is this screen's equivalent (:704).
-                                if ((r?.trails ?: 0) > 0) js(viewportJs)
-                            }
-                        }) { Text("REMOVE") }
-                    },
-                    dismissButton = { TextButton(onClick = { trailClearAsk.value = false }) { Text("CANCEL") } },
-                    containerColor = Gt.panel,
-                    titleContentColor = Gt.text,
-                    textContentColor = Gt.text,
-                )
-                // Android gives the busy dialog no buttons and swallows the dismiss, so the rider
-                // cannot start a second pass while the first is deleting. Transcribed.
-                if (trailClearBusy.value) AlertDialog(
-                    onDismissRequest = { },
-                    confirmButton = { },
-                    title = { Text("Removing trail data…") },
-                    text = { Text("This can take a minute on a tablet with many trails.") },
-                    containerColor = Gt.panel,
-                    titleContentColor = Gt.text,
-                    textContentColor = Gt.text,
-                )
-                trailClearDone.value?.let { msg ->
-                    AlertDialog(
-                        onDismissRequest = { trailClearDone.value = null },
-                        confirmButton = { TextButton(onClick = { trailClearDone.value = null }) { Text("OK") } },
-                        title = { Text("Trail data") },
-                        text = { Text(msg) },
-                        containerColor = Gt.panel,
-                        titleContentColor = Gt.text,
-                        textContentColor = Gt.text,
-                    )
-                }
-                // RIDESTATSPANEL-2026-11-21: Android's dialog, ConvoySettingsScreen.kt:411-426.
-                // ⚠ On the simulator this reads "Nothing recorded yet" and that is CORRECT -- nothing
-                // FEEDS RideStats on the iPad yet (onHeard/onMine/onEstimate are unwired; the feed is
-                // carded to D-GRP AWARENESS). An empty report is therefore NOT evidence of a defect,
-                // and NOT evidence the port works either.
-                if (statsOpen.value) AlertDialog(
-                    onDismissRequest = { statsOpen.value = false },
-                    title = { Text("Ride statistics") },
-                    text = {
-                        Text(
-                            statsText.value,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = Gt.text,
-                            modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                        )
-                    },
-                    confirmButton = { TextButton(onClick = { statsText.value = rideStatsNow() }) { Text("REFRESH") } },
-                    dismissButton = {
-                        Row {
-                            // RESET then RE-REPORT, as Android does -- a reset that leaves the old text on
-                            // screen has not been consumed.
-                            TextButton(onClick = { RideStats.reset(); statsText.value = rideStatsNow() }) { Text("RESET") }
-                            TextButton(onClick = { statsOpen.value = false }) { Text("CLOSE") }
-                        }
-                    },
-                )
-                // TRAILCHECKWIRE-2026-11-21: Android's dialog, ConvoySettingsScreen.kt:209-254.
-                if (tcOpen.value) AlertDialog(
-                    onDismissRequest = { tcOpen.value = false; tcResult.value = null },
-                    title = { Text("Check a trail") },
-                    text = {
-                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                            Text(
-                                "First open the map on the spot where the trail should be \u2014 the check uses " +
-                                    "each map's last view.\n\nThen enter the trail's Agency Id (from its detail " +
-                                    "panel on a tablet that shows it), its Id, or part of its name.",
-                                color = Gt.dim, fontSize = 13.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            androidx.compose.material3.OutlinedTextField(
-                                value = tcInput.value,
-                                onValueChange = { tcInput.value = it; tcResult.value = null },
-                                singleLine = true,
-                                label = { Text("Agency Id, Id or name") },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (tcBusy.value) Text("Checking\u2026", color = Gt.dim, fontSize = 13.sp)
-                            tcResult.value?.let { r ->
-                                Spacer(Modifier.height(8.dp))
-                                Text(GtOrgJson.optString(r, "verdict"), color = Gt.text, fontSize = 13.sp)
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        if (tcResult.value == null) {
-                            TextButton(
-                                enabled = !tcBusy.value && tcInput.value.isNotBlank(),
-                                onClick = {
-                                    tcBusy.value = true
-                                    val q = tcInput.value
-                                    tcScope.launch {
-                                        // ⛔ Dispatchers.Default, NOT IO -- IO is internal on
-                                        // Kotlin/Native (see the note at the top of this file).
-                                        // run() reads every trail id, so it leaves the main thread.
-                                        val r = withContext(Dispatchers.Default) {
-                                            try {
-                                                val c = IosWriteDb.conns()
-                                                if (c == null) null
-                                                else GtTrailCheck.run(
-                                                    spatial = c.first,
-                                                    ext = c.second,
-                                                    mapState = GtMapState(IosFiles(), IosImportPaths()),
-                                                    ownershipPath = IosHkEnv().ownershipFilePath(),
-                                                    importsDir = IosImportPaths().dir("imports"),
-                                                    fs = okio.FileSystem.SYSTEM,
-                                                    build = IosBuildInfo(),
-                                                    nowMs = IosClock.epochMs(),
-                                                    input = q,
-                                                )
-                                            } catch (e: Throwable) { null }
-                                        }
-                                        tcBusy.value = false
-                                        if (r == null) onMessage("settings", "The check failed \u2014 the trail database did not open")
-                                        else tcResult.value = r
-                                    }
-                                },
-                            ) { Text("CHECK") }
-                        } else {
-                            TextButton(onClick = {
-                                val r = tcResult.value
-                                if (r != null) {
-                                    // iOS drops the subject, so Android's subject line leads the BODY.
-                                    val subject = "GroupTrack OG trail check: " + tcInput.value.trim()
-                                    IosArtifactSink().emailText(subject, subject + "\n\n" + GtTrailCheck.pretty(r))
-                                }
-                            }) { Text("SEND") }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(enabled = !tcBusy.value, onClick = { tcOpen.value = false; tcResult.value = null }) { Text("CLOSE") }
-                    },
+                // SETTINGSHARE-2026-12-02: the three settings tool dialogs -- ONE shared copy (Android's), the iPad's values
+                com.geeksville.mesh.grouptrack.GtSettingsDialogs(
+                    ownershipPath = IosHkEnv().ownershipFilePath(),
+                    build = IosBuildInfo(),
+                    sink = IosArtifactSink(),
+                    report = rideStatsNow,
                 )
                 // MAPCREDITS-2026-12-02: the iPad's own credits dialog is gone -- GtMapCreditsPanel (shared shell) replaces it
                 // FILTERPANEL-2026-12-02: the trail category filter -- Android's Popup and callbacks (GroupTrackScreen showTrailFilter)

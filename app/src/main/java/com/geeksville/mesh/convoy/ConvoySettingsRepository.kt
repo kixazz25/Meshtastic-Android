@@ -50,7 +50,7 @@ class ConvoySettingsRepository @Inject constructor(
     val admissionWindowHours: Flow<Int> = _adm
     val removedCartsForToday: Flow<Map<String, String>> = _removed
 
-    private fun refresh() {
+    fun refresh() {   // SETTINGSHARE-2026-12-02: public -- the shared settings panel writes the store; Android re-reads it on close
         _drop.value = rs.signalDropMinutes(); _lost.value = rs.signalLostMinutes(); _off.value = rs.offTrackMiles()
         _offSaved.value = rs.offTrackMilesSaved(); _adm.value = rs.admissionWindowHours(); _removed.value = rs.removedCartsForToday()
     }

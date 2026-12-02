@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.collectAsState
+import com.geeksville.mesh.convoy.ownershipFile   // SETTINGSHARE-2026-12-02: the trail check's ownership file
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -2028,6 +2029,43 @@ fun GroupTrackScreen(
                 )
             }
         }
+        // SETTINGSHARE-2026-12-02: menu.settings -- the SHARED panel and the SHARED tool dialogs, Android's values
+        if (SettingsLauncher.showing.value) {
+            val closeSettings = { SettingsLauncher.close(); viewModel.settingsClosed() }   // option C: Android's live thresholds re-read on close
+            LaunchedEffect(Unit) { GtIssue.sendsEmailState.value = GtIssue.sendsEmail(context) }
+            androidx.compose.ui.window.Dialog(onDismissRequest = closeSettings,
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                val rs = remember { com.grouptrack.shared.settings.GtRideSettings(GtSettingsAndroid(context),
+                    com.grouptrack.shared.settings.GtRideSettings.STORE) { java.time.LocalDate.now().toEpochDay() } }
+                val build = remember { GtBuildInfoAndroid() }
+                GtAlertSettingsPanel(
+                    rs = rs,
+                    showLeadTrack = showLeadTrack,
+                    onShowLeadTrack = { v -> viewModel.setShowLeadTrack(v) },
+                    group = com.geeksville.mesh.convoy.GroupMode.on.value,
+                    onGroup = { v -> viewModel.setGroupMode(v) },
+                    issueEmail = GtIssue.sendsEmailState.value,
+                    onIssueEmail = { v -> GtIssue.setSendsEmail(context, v) },
+                    onRemoveTrailData = { GtSettingsTools.removeTrailData() },
+                    onCheckTrail = { GtSettingsTools.checkTrail() },
+                    onRideStats = { GtSettingsTools.rideStats { viewModel.rideStatsReport() } },
+                    onProfile = { closeSettings(); com.geeksville.mesh.convoy.ProfileLauncher.open() },
+                    onMapCredits = { GtMapCredits.open.value = true },
+                    onClose = closeSettings,
+                    build = build,
+                    mapHtmlVersion = com.geeksville.mesh.convoy.ConvoyConfig.MAP_HTML_VERSION,
+                    help = { GtHelpButton("menu.settings") },
+                )
+                GtSettingsDialogs(
+                    ownershipPath = com.geeksville.mesh.convoy.OwnershipReclass.ownershipFile().path,
+                    build = build,
+                    sink = GtArtifactSinkAndroid(context),
+                    report = { viewModel.rideStatsReport() },
+                )
+                // inside the dialog window: the shell's copy is drawn underneath it
+                if (GtMapCredits.open.value) GtMapCreditsPanel { GtMapCredits.open.value = false }
+            }
+        }
         // RIDEFORM2-2026-12-01: the shared ride form, in place over the map
         if (com.geeksville.mesh.grouptrack.RideFormLauncher.showing.value) {
             androidx.compose.ui.window.Dialog(onDismissRequest = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
@@ -2926,7 +2964,7 @@ fun GroupTrackScreen(
             online = hasInternet && !isOfflineMode,   // ATTACH3-2026-10-22: Offline = no internet OR offline mode on
             viewLabel = when (hudMode) { HudMode.MY_CART -> "View: My Cart"; HudMode.HIDDEN -> "View: No HUD"; else -> "View: Group" },   // HUDHIDE-2026-11-01
             actions = mapOf<String, () -> Unit>(   // ATTACH1-2026-10-22 THE BRIDGE -- process id -> today's function (RE-POINT)
-                "menu.settings" to { onNavigateToSettings() },
+                "menu.settings" to { SettingsLauncher.open() },   // SETTINGSHARE-2026-12-02: the shared launch (was a navigation to ConvoySettingsScreen)
                 "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
                 "menu.account" to { com.geeksville.mesh.convoy.ProfileLauncher.open() },   // LAUNCHSHARE-2026-12-01 (was a navigation to a separate screen)
                 "group.configure" to { com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // RADIOSETUP-2026-10-22: the radio configurator
@@ -3001,14 +3039,10 @@ fun GroupTrackScreen(
                 // OpenMapTiles' licence requires be visible and which manual#map.sources tells the reader to open.
                 "map.sources" to { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: the shared credits panel
                 // VIEWHOUSE-2026-10-30: the two buttons where "Map: SAT" was -- PLACEHOLDERS, the page does the work when it is built
-                "view.3d" to { GtMapView.tilt.value = !GtMapView.tilt.value
-                    webViewRef.value?.evaluateJavascript("try{if(window.gtSet3D)gtSet3D(${GtMapView.tilt.value})}catch(e){}", null) },
+                "view.3d" to { GtMapActions.tilt() },   // MAPACTIONS-2026-12-02: the shared copy
                 // VECCOMPASS-2026-10-30: the compass tap -- north up (My dir off if it was on)
-                "view.north" to { if (GtMapView.headingUp.value) { GtMapView.headingUp.value = false
-                        webViewRef.value?.evaluateJavascript("try{if(window.gtSetHeadingUp)gtSetHeadingUp(false)}catch(e){}", null) }
-                    else webViewRef.value?.evaluateJavascript("try{if(window.gtNorthUp)gtNorthUp()}catch(e){}", null) },
-                "view.heading" to { GtMapView.headingUp.value = !GtMapView.headingUp.value
-                    webViewRef.value?.evaluateJavascript("try{if(window.gtSetHeadingUp)gtSetHeadingUp(${GtMapView.headingUp.value})}catch(e){}", null) },
+                "view.north" to { GtMapActions.north() },   // MAPACTIONS-2026-12-02
+                "view.heading" to { GtMapActions.heading() },   // MAPACTIONS-2026-12-02
                 // MAPMOVE-2026-10-23: "map.planner" (Open the planning map) came off the Map menu -- the planner is removed next.
                 "centre.me" to {   // CENTREME-2026-11-03 (Fred 18:13): "centre on me, period" -- back to where I am now
                     gtSearchHold = false   // SEARCHHOLD-2026-11-03: CENTRE ON ME ends the hold
@@ -3018,8 +3052,7 @@ fun GroupTrackScreen(
                         (lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER))
                             ?.let { Pair(it.latitude, it.longitude) }
                     } catch (e: SecurityException) { null }
-                    if (here != null) webViewRef.value?.evaluateJavascript("setView(${here.first}, ${here.second}, ${ConvoyConfig.MAP_CART_ZOOM})", null)
-                    else android.widget.Toast.makeText(context, "No position yet", android.widget.Toast.LENGTH_SHORT).show()
+                    GtMapActions.centreMe(here) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_SHORT).show() }   // MAPACTIONS-2026-12-02
                     // while RECORDING my cart / the group drive the view: the button also resumes that
                     // CENTREME-2026-11-22 (Fred 11:59): pressed while recording it ALSO switches to MY CART,
                     // so centring and panning then run under my-cart's rules. setAutoPan alone resumed
@@ -3032,9 +3065,8 @@ fun GroupTrackScreen(
                     }
                 },   // ATTACH4-2026-10-22: follow again (the readout's view)
                 "internet.switch" to {   // ATTACH3-2026-10-22: the old LOCAL / NET toggle
-                    if (isOfflineMode) offlineToggle(false)
-                    else if (hasInternet) offlineToggle(true)
-                    else android.widget.Toast.makeText(context, "No internet \u2014 the map is using downloaded maps.", android.widget.Toast.LENGTH_LONG).show()
+                    GtMapActions.internetSwitch(isOfflineMode, hasInternet, { v -> offlineToggle(v) }) { m ->   // MAPACTIONS-2026-12-02
+                        android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
                 },
                 "grp.open" to { com.geeksville.mesh.convoy.GrpAwarenessLauncher.open() },   // GRPONEMAP-2026-10-22: same as the old button
             ),

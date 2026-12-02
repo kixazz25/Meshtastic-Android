@@ -47,10 +47,4 @@ object GtMapEngine {
     }
 }
 
-/** VIEWHOUSE-2026-10-30 (Fred 14:02): the two view buttons -- 3D (tilt, terrain once the elevation source exists) and map orientation
- *  (north up / my direction of travel). Session state; the page does the drawing. */
-object GtMapView {
-    val tilt = androidx.compose.runtime.mutableStateOf(false)
-    val headingUp = androidx.compose.runtime.mutableStateOf(false)
-    val bearing = androidx.compose.runtime.mutableStateOf(0f)   // VECCOMPASS-2026-10-30: the map's bearing (degrees, from the page)
-}
+// MAPACTIONS-2026-12-02: GtMapView moved to shared code (grouptrack-shared .../grouptrack/GtMapActions.kt)
