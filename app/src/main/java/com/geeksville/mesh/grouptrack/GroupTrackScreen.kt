@@ -464,30 +464,9 @@ fun GroupTrackScreen(
     // ── Push node markers to Leaflet map ────────────────────────────────────
     LaunchedEffect(convoyState, leadEstimate) {   // LEADEST-2026-10-20: + the silent lead's estimate
         val wv = webViewRef.value ?: return@LaunchedEffect
-        val validNodes = convoyState.nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-        wv.post {
-            wv.evaluateJavascript("clearMarkers()", null)
-            validNodes.forEach { node ->
-                val color = node.markerColor
-                val label = node.callsign.ifEmpty { node.nodeId.takeLast(4) } +   // TICKDATA-2026-09-28 (Fred): callsign \u00b7 role
-                    (if (node.rideRole.isBlank()) "" else " \u00b7 " + when (node.rideRole) {
-                        "leader" -> "Leader"; "middle" -> "Middle"; "tail_gunner" -> "Tail gunner"; else -> "Rider" })
-                val isMine = node.isMyCart
-                val isOffTrack = offTrackIds.contains(node.nodeId)
-                // LEADEST-2026-10-20: the SILENT lead -> drawn at its estimate, blinking, "est. m:ss"; a grey dot where it was last heard
-                val est = leadEstimate?.takeIf { it.leadId == node.nodeId }
-                if (est != null) {
-                    val ss = est.silentMs / 1000
-                    val estLabel = label + " \u00b7 est. " + (ss / 60) + ":" + "%02d".format(ss % 60)
-                    wv.evaluateJavascript("addMarker('${node.nodeId}', ${est.lat}, ${est.lon}, '$color', '$estLabel', $isMine, $isOffTrack, true)", null)
-                    if (ss % 15 == 0L) gtLogger("LEADEST").i { "ESTVIEW-2026-10-20 screen: drew " + node.nodeId + " at " + est.lat + "," + est.lon + " (est. " + ss + " s)" }   // diagnostic
-                    wv.evaluateJavascript("setLastHeard(${est.lastLat}, ${est.lastLon})", null)
-                } else wv.evaluateJavascript("addMarker('${node.nodeId}', ${node.latitude}, ${node.longitude}, '$color', '$label', $isMine, $isOffTrack)", null)
-                // VECHEADING-2026-10-30: my course + speed to the page every tick (heading-up on the vector map; the satellite page ignores it)
-                if (isMine) wv.evaluateJavascript("if(window.gtMyHeading)gtMyHeading(${node.heading_deg}, ${node.speed_mph})", null)
-            }
-            if (leadEstimate == null) wv.evaluateJavascript("if (typeof clearLastHeard === 'function') clearLastHeard()", null)
-        }
+        // BOARDA3-2026-12-03: the carts are drawn by shared code (GtBoardDraw) -- Android hands in its page and its log, as before inside wv.post
+        val est = leadEstimate?.let { GtLeadMark(it.leadId, it.lat, it.lon, it.lastLat, it.lastLon, it.silentMs) }   // CODE RULE 1: null = the lead is not silent
+        wv.post { GtBoardDraw.draw(convoyState.nodes, offTrackIds, est, { c -> wv.evaluateJavascript(c, null) }, { m -> gtLogger("LEADEST").i { m } }) }
     }
 
     // ── Map zoom/center based on HUD mode ─────────────────────────────────
