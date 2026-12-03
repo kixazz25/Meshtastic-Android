@@ -1,8 +1,8 @@
 ==============================================================================
 GROUPTRACK -- NAVIGATION CROSS-REFERENCE v2 (the click tree, for the user manual)
 ==============================================================================
-Generated: 2026-12-02 21:57   branch 2.8 @ 3fb0b78fc   files scanned: 251   composables: 157
-Clickables: 248   state-opened panels: 30   routes: 0
+Generated: 2026-12-03 18:22   branch 2.8 @ 6afea2e5e   files scanned: 250   composables: 158
+Clickables: 248   state-opened panels: 28   routes: 0
 Each panel shows [file last commit date]: a screenshot whose build date is OLDER than that date needs a recapture.
 
 === 1. THE CLICK TREE (from each screen downward) ===
@@ -38,16 +38,16 @@ BottomNavBtn  [ConvoyMyRidesScreen.kt:142 · 2026-11-30]
    ▸ “?”  (line 145)
       → does: onClick()
 
-CartPickerPanel  [GroupTrackScreen.kt:3425 · 2026-12-02]
-   ▸ “CHANGE MY ROLE · now ”  (line 3466)
+CartPickerPanel  [GroupTrackScreen.kt:3423 · 2026-12-03]
+   ▸ “CHANGE MY ROLE · now ”  (line 3464)
       → calls back GroupTrackScreen  (onChangeMyRole → showRoleChange = true; showCartPicker = false)
-   ▸ “CART ROLES · ${nodes.size} radio”  (line 3475)
+   ▸ “CART ROLES · ${nodes.size} radio”  (line 3473)
       → does: listOpen = !listOpen
-   ▸ “REMOVE”  (line 3502)
+   ▸ “REMOVE”  (line 3500)
       → calls back GroupTrackScreen  (onSelect → selectedNode -> // CARTROLESTAP-2026-10-06 (Fred): only MY OWN role can be chan…)
-   ▸ “○”  (line 3518)
+   ▸ “○”  (line 3516)
       → calls back GroupTrackScreen  (onToggleActive → id, cs -> val removing = !viewModel.removedCarts.value.containsKey(id) viewMode…)
-   ▸ “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ”  (line 3535)
+   ▸ “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ”  (line 3533)
       → calls back GroupTrackScreen  (onToggleActive → id, cs -> val removing = !viewModel.removedCarts.value.containsKey(id) viewMode…)
 
 CheckInSheet  [ConvoyCheckIn.kt:52 · 2026-11-30]
@@ -68,8 +68,8 @@ CheckInSheet  [ConvoyCheckIn.kt:52 · 2026-11-30]
    ▸ “”  (line 206)
       → calls back GroupTrackScreen  (onDone → ci, showOnMap -> viewModel.checkIn.value = ci viewModel.startRoleReports(ci.rol…)
 
-CollapsedPill  [GroupTrackScreen.kt:3323 · 2026-12-02]
-   ▸ “$totalNodes UNITS”  (line 3339)
+CollapsedPill  [GroupTrackScreen.kt:3321 · 2026-12-03]
+   ▸ “$totalNodes UNITS”  (line 3337)
       → calls back GroupTrackScreen  (onExpand → viewModel.setHudMode(if (GroupMode.on.value) HudMode.GROUP else HudMode.MY_CART))
 
 CompletedRideCard  [ConvoyCompletedRidesScreen.kt:400 · 2026-10-24]
@@ -532,18 +532,18 @@ FilterBar  [ConvoyCompletedRidesScreen.kt:291 · 2026-10-24]  (expanded above)
 
 FilterTab  [ConvoyTrackExportSheet.kt:285 · 2026-11-30]  (expanded above)
 
-GpsIntervalDialog  [GroupTrackScreen.kt:3647 · 2026-12-02]
-   ▸ “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ”  (line 3699)
+GpsIntervalDialog  [GroupTrackScreen.kt:3645 · 2026-12-03]
+   ▸ “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ”  (line 3697)
       → does: preset = key
-   ▸ “Raise the wait if your cart does not reappear after APPLY.”  (line 3710)
+   ▸ “Raise the wait if your cart does not reappear after APPLY.”  (line 3708)
       → does: timingOpen = !timingOpen
-   ▸ “APPLY”  (line 3738)
+   ▸ “APPLY”  (line 3736)
       → calls back GroupTrackScreen  (onApply → secs, preset -> viewModel.applyLocationInterval(secs, preset))
 
-GpsLocationRow  [GroupTrackScreen.kt:3597 · 2026-12-02]
-   ▸ “??”  (line 3609)
+GpsLocationRow  [GroupTrackScreen.kt:3595 · 2026-12-03]
+   ▸ “??”  (line 3607)
       → calls back GroupTrackScreen  (onOpen → if (!GroupMode.on.value) GroupMode.askToActivate() else { viewModel.clearGpsApp…)
-   ▸ “switch the text light/dark”  (line 3633)
+   ▸ “switch the text light/dark”  (line 3631)
       → calls back GroupTrackScreen  (onToggleText → viewModel.hudTextWhiteByMap[hudMapKey] = !hudOnDark)
 
 GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]
@@ -552,56 +552,56 @@ GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]
 
 GroupTrackHeader  [GroupTrackTheme.kt:66 · 2026-11-07]  (expanded above)
 
-GroupTrackScreen  [GroupTrackScreen.kt:141 · 2026-12-02]
-   ▸ “Grant”  (line 646)
+GroupTrackScreen  [GroupTrackScreen.kt:141 · 2026-12-03]
+   ▸ “Grant”  (line 645)
       → does: showStoragePermissionDialog = false try { val intent = android.content.Intent( android.provider.Settings.ACTI…
-   ▸ “Later”  (line 663)
+   ▸ “Later”  (line 662)
       → does: showStoragePermissionDialog = false
-   ▸ “OK”  (line 681)
+   ▸ “OK”  (line 680)
       → does: viewModel.clearPendingDownload()
-   ▸ “DOWNLOAD”  (line 713)
+   ▸ “DOWNLOAD”  (line 712)
       → does: viewModel.startDownload(context, pending) coroutineScope.launch { convoyMenuSheetState.hide() } android.widge…
-   ▸ “CANCEL”  (line 722)
+   ▸ “CANCEL”  (line 721)
       → does: viewModel.clearPendingDownload()
-   ▸ “OK”  (line 736)
+   ▸ “OK”  (line 735)
       → does: viewModel.cancelDownload()
-   ▸ “YES, DELETE”  (line 814)
+   ▸ “YES, DELETE”  (line 813)
       → does: showConfirmDelete = false showNameDialog = false viewModel.deleteTempTrack()
-   ▸ “NO, GO BACK”  (line 821)
+   ▸ “NO, GO BACK”  (line 820)
       → does: // Back to naming — track is NOT deleted. showConfirmDelete = false
-   ▸ “OK”  (line 1511)
+   ▸ “OK”  (line 1510)
       → does: noPosDismissed = true
-   ▸ “OK”  (line 1533)
+   ▸ “OK”  (line 1532)
       → does: netPosAck = true
-   ▸ “Don't show again”  (line 1538)
+   ▸ “Don't show again”  (line 1537)
       → does: nogpsContext.getSharedPreferences( "grouptrack_device", android.content.Context.MODE_PRIVATE ).edit().putBool…
-   ▸ “Name (optional)”  (line 1565)
+   ▸ “Name (optional)”  (line 1564)
       → does: newWaypointType = key otherConfirm = false if (newWaypointName.isBlank() || WAYPOINT_TYPES.any { it.second.su…
-   ▸ “other”  (line 1586)
+   ▸ “other”  (line 1585)
       → does: if (newWaypointType == "other" && !otherConfirm) { otherConfirm = true; return@TextButton } // WPTTAP-2026-09…
-   ▸ “Cancel”  (line 1607)
+   ▸ “Cancel”  (line 1606)
       → does: pendingWaypoint = null newWaypointName = "" newWaypointType = "trailhead"; otherConfirm = false
-   ▸ “SETTINGS”  (line 1625)
+   ▸ “SETTINGS”  (line 1624)
       → does: showLocationPermissionDialog = false bgLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_…
-   ▸ “CANCEL”  (line 1631)
+   ▸ “CANCEL”  (line 1630)
       → does: showLocationPermissionDialog = false
-   ▸ “ set as Lead Cart”  (line 1662)
+   ▸ “ set as Lead Cart”  (line 1661)
       → does: viewModel.setLeadCart(node.nodeId) showLeadDialog = false recordingState = RecordingState.RECORDING viewModel…
-   ▸ “CANCEL”  (line 1692)
+   ▸ “CANCEL”  (line 1691)
       → does: showLeadDialog = false
-   ▸ “No scheduled ride”  (line 1727)
+   ▸ “No scheduled ride”  (line 1726)
       CheckInSheet  [ConvoyCheckIn.kt:52 · 2026-11-30]  ← opens (showCheckIn)  (expanded above)
-   ▸ “▶  CONTINUE”  (line 1813)
+   ▸ “▶  CONTINUE”  (line 1812)
       → does: if (recordingState == RecordingState.PAUSED) { recordingState = RecordingState.RECORDING viewModel.resumeReco…
-   ▸ “⏹  END”  (line 1832)
+   ▸ “⏹  END”  (line 1831)
       → does: recordingState = RecordingState.CHECK_IN // CHECKIN-2026-09-27: each recording starts with its own check-in s…
-   ▸ “Sleeping”  (line 1907)
+   ▸ “Sleeping”  (line 1906)
       → does: coroutineScope.launch { viewModel.wakeRadio() // SLEEPCOMM-2026-10-14 viewModel.wakeFromSleep(context) record…
-   ▸ “Close”  (line 2106)
+   ▸ “Close”  (line 2105)
       → does: docsBack()
-   ▸ “OK”  (line 2734)
+   ▸ “OK”  (line 2733)
       → does: roleConflict = null
-   GtConversionPanel  [MapConversion.kt:199 · 2026-11-16]  ← part of this screen
+   GtConversionPanel  [MapConversion.kt:200 · 2026-12-03]  ← part of this screen
    GtAreaHost  [AreaDraw.kt:27 · 2026-12-01]  ← part of this screen
       GtEmergencyScreen  [EmergencyRestore.kt:89 · 2026-11-25]  ← part of this screen
          ▸ “Delete my vector maps and elevation first, and download everything again (”  (line 126)
@@ -619,19 +619,19 @@ GroupTrackScreen  [GroupTrackScreen.kt:141 · 2026-12-02]
          ▸ “PROCEED TO COPY”  (line 501)
             → does: val s = slot.value onDone() Thread { val queued = DownloadQueueManager.enqueueRecreateSource(context, s) gtLo…
    ConvoyDownloadConfirm  [ConvoyDownloadConfirm.kt:36 · 2026-11-03]  ← part of this screen  (expanded above)
-   RoleChangeDialog  [GroupTrackScreen.kt:3773 · 2026-12-02]  ← part of this screen
-      ▸ “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.”  (line 3794)
+   RoleChangeDialog  [GroupTrackScreen.kt:3771 · 2026-12-03]  ← part of this screen
+      ▸ “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.”  (line 3792)
          → does: if (heldBy[v] != null) heldWarn = v else role = v
-      ▸ “APPLY”  (line 3802)
+      ▸ “APPLY”  (line 3800)
          → calls back GroupTrackScreen  (onApply → newRole -> viewModel.checkIn.value = rci.copy(role = newRole) viewModel.startRo…)
-      ▸ “OK”  (line 3816)
+      ▸ “OK”  (line 3814)
          → does: heldWarn = null
-   GpsIntervalDialog  [GroupTrackScreen.kt:3647 · 2026-12-02]  ← part of this screen  (expanded above)
-   GpsLocationRow  [GroupTrackScreen.kt:3597 · 2026-12-02]  ← part of this screen  (expanded above)
-   GroupHud  [GroupTrackScreen.kt:3116 · 2026-12-02]  ← part of this screen
-   MyCartHud  [GroupTrackScreen.kt:3227 · 2026-12-02]  ← part of this screen
-   NodeDetailHud  [GroupTrackScreen.kt:3285 · 2026-12-02]  ← part of this screen
-   CollapsedPill  [GroupTrackScreen.kt:3323 · 2026-12-02]  ← part of this screen  (expanded above)
+   GpsIntervalDialog  [GroupTrackScreen.kt:3645 · 2026-12-03]  ← part of this screen  (expanded above)
+   GpsLocationRow  [GroupTrackScreen.kt:3595 · 2026-12-03]  ← part of this screen  (expanded above)
+   GroupHud  [GroupTrackScreen.kt:3114 · 2026-12-03]  ← part of this screen
+   MyCartHud  [GroupTrackScreen.kt:3225 · 2026-12-03]  ← part of this screen
+   NodeDetailHud  [GroupTrackScreen.kt:3283 · 2026-12-03]  ← part of this screen
+   CollapsedPill  [GroupTrackScreen.kt:3321 · 2026-12-03]  ← part of this screen  (expanded above)
 
 GrpAwarenessPanel  [GrpAwareness.kt:157 · 2026-11-07]
    ▸ “DISCONNECT”  (line 222)
@@ -680,15 +680,15 @@ GtRefreshSourceScreen  [MapScreens.kt:419 · 2026-12-01]  (expanded above)
 
 GtRemoveTrackScreen  [MapScreens.kt:287 · 2026-12-01]  (expanded above)
 
-MainScreen  [Main.kt:173 · 2026-12-01]
+MainScreen  [Main.kt:173 · 2026-12-03]
    ▸ “?”  (line 467)
       → goes to route  (route route)
       → goes to ConvoyAuthorityGate  (route ConvoyAuthorityGate)
    ▸ “Hide Mesh”  (line 545)
       → goes to ConvoyAuthorityGate  (route ConvoyAuthorityGate)
-   ▸ “◀ BACK TO MAP”  (line 694)
+   ▸ “◀ BACK TO MAP”  (line 699)
       → does: convoyViewModel.closeCommMenu(grpOpenNow ?: "")
-   ▸ “OK”  (line 716)
+   ▸ “OK”  (line 721)
       → does: com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwaren…
    GroupModeActivatePopup  [GroupMode.kt:52 · 2026-11-20]  ← part of this screen  (expanded above)
 
@@ -710,7 +710,7 @@ RideActionButton  [ConvoyDashboardScreen.kt:757 · 2026-11-30]
 
 RideDisplayPanel  [ConvoyDashboardScreen.kt:585 · 2026-11-30]  (expanded above)
 
-RoleChangeDialog  [GroupTrackScreen.kt:3773 · 2026-12-02]  (expanded above)
+RoleChangeDialog  [GroupTrackScreen.kt:3771 · 2026-12-03]  (expanded above)
 
 SearchButton  [ConvoyCompletedRidesScreen.kt:367 · 2026-10-24]  (expanded above)
 
@@ -802,24 +802,23 @@ TrackRow  [ConvoyTrackExportSheet.kt:301 · 2026-11-30]  (expanded above)
 2026-11-25  GtDownloadSummary                            app/src/main/java/com/geeksville/mesh/grouptrack/DownloadDefaults.kt:71  (1 clickables)
 2026-11-25  GtEmergencyScreen                            app/src/main/java/com/geeksville/mesh/grouptrack/EmergencyRestore.kt:89  (1 clickables)
 2026-12-01  ExportTick                                   app/src/main/java/com/geeksville/mesh/grouptrack/ExportFeatures.kt:121  (1 clickables)
-2026-12-02  GroupTrackScreen                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:141  (24 clickables)
-2026-12-02  CollapsedPill                                app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3323  (1 clickables)
-2026-12-02  CartPickerPanel                              app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3425  (5 clickables)
-2026-12-02  GpsLocationRow                               app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3597  (2 clickables)
-2026-12-02  GpsIntervalDialog                            app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3647  (3 clickables)
-2026-12-02  RoleChangeDialog                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3773  (3 clickables)
+2026-12-03  GroupTrackScreen                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:141  (24 clickables)
+2026-12-03  CollapsedPill                                app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3321  (1 clickables)
+2026-12-03  CartPickerPanel                              app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3423  (5 clickables)
+2026-12-03  GpsLocationRow                               app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3595  (2 clickables)
+2026-12-03  GpsIntervalDialog                            app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3645  (3 clickables)
+2026-12-03  RoleChangeDialog                             app/src/main/java/com/geeksville/mesh/grouptrack/GroupTrackScreen.kt:3771  (3 clickables)
 2026-11-19  GtHelpButton                                 app/src/main/java/com/geeksville/mesh/grouptrack/GtHelpViewer.kt:35  (1 clickables)
 2026-12-01  GtIssueButton                                app/src/main/java/com/geeksville/mesh/grouptrack/GtIssue.kt:181  (1 clickables)
 2026-12-01  GtRemoveTrackScreen                          app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:287  (2 clickables)
 2026-12-01  GtRefreshSourceScreen                        app/src/main/java/com/geeksville/mesh/grouptrack/MapScreens.kt:419  (2 clickables)
-2026-12-01  MainScreen                                   app/src/main/java/com/geeksville/mesh/ui/Main.kt:173  (4 clickables)
+2026-12-03  MainScreen                                   app/src/main/java/com/geeksville/mesh/ui/Main.kt:173  (4 clickables)
 
 === 3. STATE FLAGS → PANELS THEY SHOW ===
 GroupMode                          → SectionLabel
 SettingsLauncher                   → GtHelpButton
 activeRole                         → AccordionHeader
 com                                → AndroidConfigReviewScreen, AndroidRadioConfigScreen, DownloadQueuePanel, GrpAwarenessPanel
-convDone                           → GateBody
 convoyState                        → ContactLostBanner
 dateSearched                       → EmptyState
 expanded                           → CompletedRideCard
@@ -827,7 +826,6 @@ inviteCount                        → AccordionHeader
 inviteExpanded                     → RideDisplayPanel
 invited                            → NotifAccordion
 isOrganizer                        → AccordionHeader, ConvoyOrganizerPendingRides, DetailActionButton, StatusBadge, VisibilityBadge
-m                                  → GateButton
 masterConfig                       → CellLabel, CreateSectionLabel, StatusBanner
 migRunning                         → MigrationSteps
 myCart                             → HiVisText
@@ -1047,44 +1045,44 @@ GrpAwareness.kt:309 | GrpAwarenessPanel | “CANCEL” | forgetting = null
 DownloadDefaults.kt:76 | GtDownloadSummary | “For this download only — the defaults are set in Map › Download settings.” | onToggle()
 EmergencyRestore.kt:126 | GtEmergencyScreen | “Delete my vector maps and elevation first, and download everything again (” | clean.value = !clean.value; sure.value = false
 ExportFeatures.kt:124 | ExportTick | “?” | set(!on)
-GroupTrackScreen.kt:646 | GroupTrackScreen | “Grant” | showStoragePermissionDialog = false try { val intent = android.content.Intent( android.provider.Settings.ACTION_MANAGE_…
-GroupTrackScreen.kt:663 | GroupTrackScreen | “Later” | showStoragePermissionDialog = false
-GroupTrackScreen.kt:681 | GroupTrackScreen | “OK” | viewModel.clearPendingDownload()
-GroupTrackScreen.kt:713 | GroupTrackScreen | “DOWNLOAD” | viewModel.startDownload(context, pending) coroutineScope.launch { convoyMenuSheetState.hide() } android.widget.Toast.ma…
-GroupTrackScreen.kt:722 | GroupTrackScreen | “CANCEL” | viewModel.clearPendingDownload()
-GroupTrackScreen.kt:736 | GroupTrackScreen | “OK” | viewModel.cancelDownload()
-GroupTrackScreen.kt:814 | GroupTrackScreen | “YES, DELETE” | showConfirmDelete = false showNameDialog = false viewModel.deleteTempTrack()
-GroupTrackScreen.kt:821 | GroupTrackScreen | “NO, GO BACK” | // Back to naming — track is NOT deleted. showConfirmDelete = false
-GroupTrackScreen.kt:1511 | GroupTrackScreen | “OK” | noPosDismissed = true
-GroupTrackScreen.kt:1533 | GroupTrackScreen | “OK” | netPosAck = true
-GroupTrackScreen.kt:1538 | GroupTrackScreen | “Don't show again” | nogpsContext.getSharedPreferences( "grouptrack_device", android.content.Context.MODE_PRIVATE ).edit().putBoolean("net_p…
-GroupTrackScreen.kt:1565 | GroupTrackScreen | “Name (optional)” | newWaypointType = key otherConfirm = false if (newWaypointName.isBlank() || WAYPOINT_TYPES.any { it.second.substringAft…
-GroupTrackScreen.kt:1586 | GroupTrackScreen | “other” | if (newWaypointType == "other" && !otherConfirm) { otherConfirm = true; return@TextButton } // WPTTAP-2026-09-30 val nm…
-GroupTrackScreen.kt:1607 | GroupTrackScreen | “Cancel” | pendingWaypoint = null newWaypointName = "" newWaypointType = "trailhead"; otherConfirm = false
-GroupTrackScreen.kt:1625 | GroupTrackScreen | “SETTINGS” | showLocationPermissionDialog = false bgLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-GroupTrackScreen.kt:1631 | GroupTrackScreen | “CANCEL” | showLocationPermissionDialog = false
-GroupTrackScreen.kt:1662 | GroupTrackScreen | “ set as Lead Cart” | viewModel.setLeadCart(node.nodeId) showLeadDialog = false recordingState = RecordingState.RECORDING viewModel.startReco…
-GroupTrackScreen.kt:1692 | GroupTrackScreen | “CANCEL” | showLeadDialog = false
-GroupTrackScreen.kt:1727 | GroupTrackScreen | “No scheduled ride” | when (recordingState) { RecordingState.CHECK_IN -> { // CHECKIN-2026-09-27: no recording before check-in // SOLOREC-202…
-GroupTrackScreen.kt:1813 | GroupTrackScreen | “▶  CONTINUE” | if (recordingState == RecordingState.PAUSED) { recordingState = RecordingState.RECORDING viewModel.resumeRecording(cont…
-GroupTrackScreen.kt:1832 | GroupTrackScreen | “⏹  END” | recordingState = RecordingState.CHECK_IN // CHECKIN-2026-09-27: each recording starts with its own check-in showRecMenu…
-GroupTrackScreen.kt:1907 | GroupTrackScreen | “Sleeping” | coroutineScope.launch { viewModel.wakeRadio() // SLEEPCOMM-2026-10-14 viewModel.wakeFromSleep(context) recordingState =…
-GroupTrackScreen.kt:2106 | GroupTrackScreen | “Close” | docsBack()
-GroupTrackScreen.kt:2734 | GroupTrackScreen | “OK” | roleConflict = null
-GroupTrackScreen.kt:3339 | CollapsedPill | “$totalNodes UNITS” | onExpand()
-GroupTrackScreen.kt:3466 | CartPickerPanel | “CHANGE MY ROLE · now ” | onChangeMyRole()
-GroupTrackScreen.kt:3475 | CartPickerPanel | “CART ROLES · ${nodes.size} radio” | listOpen = !listOpen
-GroupTrackScreen.kt:3502 | CartPickerPanel | “REMOVE” | onSelect(node)
-GroupTrackScreen.kt:3518 | CartPickerPanel | “○” | onToggleActive(node.nodeId, node.callsign)
-GroupTrackScreen.kt:3535 | CartPickerPanel | “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ” | onToggleActive(rid, rcall)
-GroupTrackScreen.kt:3609 | GpsLocationRow | “??” | onOpen()
-GroupTrackScreen.kt:3633 | GpsLocationRow | “switch the text light/dark” | onToggleText()
-GroupTrackScreen.kt:3699 | GpsIntervalDialog | “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ” | preset = key
-GroupTrackScreen.kt:3710 | GpsIntervalDialog | “Raise the wait if your cart does not reappear after APPLY.” | timingOpen = !timingOpen
-GroupTrackScreen.kt:3738 | GpsIntervalDialog | “APPLY” | val p = preset; if (secs != null && p != null) onApply(secs, p)
-GroupTrackScreen.kt:3794 | RoleChangeDialog | “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.” | if (heldBy[v] != null) heldWarn = v else role = v
-GroupTrackScreen.kt:3802 | RoleChangeDialog | “APPLY” | onApply(role)
-GroupTrackScreen.kt:3816 | RoleChangeDialog | “OK” | heldWarn = null
+GroupTrackScreen.kt:645 | GroupTrackScreen | “Grant” | showStoragePermissionDialog = false try { val intent = android.content.Intent( android.provider.Settings.ACTION_MANAGE_…
+GroupTrackScreen.kt:662 | GroupTrackScreen | “Later” | showStoragePermissionDialog = false
+GroupTrackScreen.kt:680 | GroupTrackScreen | “OK” | viewModel.clearPendingDownload()
+GroupTrackScreen.kt:712 | GroupTrackScreen | “DOWNLOAD” | viewModel.startDownload(context, pending) coroutineScope.launch { convoyMenuSheetState.hide() } android.widget.Toast.ma…
+GroupTrackScreen.kt:721 | GroupTrackScreen | “CANCEL” | viewModel.clearPendingDownload()
+GroupTrackScreen.kt:735 | GroupTrackScreen | “OK” | viewModel.cancelDownload()
+GroupTrackScreen.kt:813 | GroupTrackScreen | “YES, DELETE” | showConfirmDelete = false showNameDialog = false viewModel.deleteTempTrack()
+GroupTrackScreen.kt:820 | GroupTrackScreen | “NO, GO BACK” | // Back to naming — track is NOT deleted. showConfirmDelete = false
+GroupTrackScreen.kt:1510 | GroupTrackScreen | “OK” | noPosDismissed = true
+GroupTrackScreen.kt:1532 | GroupTrackScreen | “OK” | netPosAck = true
+GroupTrackScreen.kt:1537 | GroupTrackScreen | “Don't show again” | nogpsContext.getSharedPreferences( "grouptrack_device", android.content.Context.MODE_PRIVATE ).edit().putBoolean("net_p…
+GroupTrackScreen.kt:1564 | GroupTrackScreen | “Name (optional)” | newWaypointType = key otherConfirm = false if (newWaypointName.isBlank() || WAYPOINT_TYPES.any { it.second.substringAft…
+GroupTrackScreen.kt:1585 | GroupTrackScreen | “other” | if (newWaypointType == "other" && !otherConfirm) { otherConfirm = true; return@TextButton } // WPTTAP-2026-09-30 val nm…
+GroupTrackScreen.kt:1606 | GroupTrackScreen | “Cancel” | pendingWaypoint = null newWaypointName = "" newWaypointType = "trailhead"; otherConfirm = false
+GroupTrackScreen.kt:1624 | GroupTrackScreen | “SETTINGS” | showLocationPermissionDialog = false bgLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+GroupTrackScreen.kt:1630 | GroupTrackScreen | “CANCEL” | showLocationPermissionDialog = false
+GroupTrackScreen.kt:1661 | GroupTrackScreen | “ set as Lead Cart” | viewModel.setLeadCart(node.nodeId) showLeadDialog = false recordingState = RecordingState.RECORDING viewModel.startReco…
+GroupTrackScreen.kt:1691 | GroupTrackScreen | “CANCEL” | showLeadDialog = false
+GroupTrackScreen.kt:1726 | GroupTrackScreen | “No scheduled ride” | when (recordingState) { RecordingState.CHECK_IN -> { // CHECKIN-2026-09-27: no recording before check-in // SOLOREC-202…
+GroupTrackScreen.kt:1812 | GroupTrackScreen | “▶  CONTINUE” | if (recordingState == RecordingState.PAUSED) { recordingState = RecordingState.RECORDING viewModel.resumeRecording(cont…
+GroupTrackScreen.kt:1831 | GroupTrackScreen | “⏹  END” | recordingState = RecordingState.CHECK_IN // CHECKIN-2026-09-27: each recording starts with its own check-in showRecMenu…
+GroupTrackScreen.kt:1906 | GroupTrackScreen | “Sleeping” | coroutineScope.launch { viewModel.wakeRadio() // SLEEPCOMM-2026-10-14 viewModel.wakeFromSleep(context) recordingState =…
+GroupTrackScreen.kt:2105 | GroupTrackScreen | “Close” | docsBack()
+GroupTrackScreen.kt:2733 | GroupTrackScreen | “OK” | roleConflict = null
+GroupTrackScreen.kt:3337 | CollapsedPill | “$totalNodes UNITS” | onExpand()
+GroupTrackScreen.kt:3464 | CartPickerPanel | “CHANGE MY ROLE · now ” | onChangeMyRole()
+GroupTrackScreen.kt:3473 | CartPickerPanel | “CART ROLES · ${nodes.size} radio” | listOpen = !listOpen
+GroupTrackScreen.kt:3500 | CartPickerPanel | “REMOVE” | onSelect(node)
+GroupTrackScreen.kt:3516 | CartPickerPanel | “○” | onToggleActive(node.nodeId, node.callsign)
+GroupTrackScreen.kt:3533 | CartPickerPanel | “✔ checked in    ● not checked in — a bare radio, or a rider who has not checked in yet: ” | onToggleActive(rid, rcall)
+GroupTrackScreen.kt:3607 | GpsLocationRow | “??” | onOpen()
+GroupTrackScreen.kt:3631 | GpsLocationRow | “switch the text light/dark” | onToggleText()
+GroupTrackScreen.kt:3697 | GpsIntervalDialog | “Every radio in the group must be on the same preset -- a radio on another preset hears nobody. ” | preset = key
+GroupTrackScreen.kt:3708 | GpsIntervalDialog | “Raise the wait if your cart does not reappear after APPLY.” | timingOpen = !timingOpen
+GroupTrackScreen.kt:3736 | GpsIntervalDialog | “APPLY” | val p = preset; if (secs != null && p != null) onApply(secs, p)
+GroupTrackScreen.kt:3792 | RoleChangeDialog | “To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.” | if (heldBy[v] != null) heldWarn = v else role = v
+GroupTrackScreen.kt:3800 | RoleChangeDialog | “APPLY” | onApply(role)
+GroupTrackScreen.kt:3814 | RoleChangeDialog | “OK” | heldWarn = null
 GtHelpViewer.kt:40 | GtHelpButton | “HELP” | GtHelpView.open(id)
 GtIssue.kt:184 | GtIssueButton | “ISSUE” | GtIssue.start(view, id)
 MapScreens.kt:361 | GtRemoveTrackScreen | “SAT” | // PAST THIS POINT THERE ARE NO MORE GATES. Stopping after the delete would strand the user with removed // coverage an…
@@ -1093,8 +1091,8 @@ MapScreens.kt:464 | GtRefreshSourceScreen | “Reading the store...” | slot.va
 MapScreens.kt:501 | GtRefreshSourceScreen | “PROCEED TO COPY” | val s = slot.value onDone() Thread { val queued = DownloadQueueManager.enqueueRecreateSource(context, s) gtLogger("Recr…
 Main.kt:467 | MainScreen | “?” | val isRepress = destination == topLevelDestination if (isRepress) { when (destination) { TopLevelDestination.Nodes -> {…
 Main.kt:545 | MainScreen | “Hide Mesh” | MeshNavFold.setFolded(ctx, true) // HIDEMESH-2026-09-28 (Fred): Hide Mesh also RETURNS TO THE RIDE MAP -- the map tab's…
-Main.kt:694 | MainScreen | “◀ BACK TO MAP” | convoyViewModel.closeCommMenu(grpOpenNow ?: "")
-Main.kt:716 | MainScreen | “OK” | com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwarenessLaunche…
+Main.kt:699 | MainScreen | “◀ BACK TO MAP” | convoyViewModel.closeCommMenu(grpOpenNow ?: "")
+Main.kt:721 | MainScreen | “OK” | com.geeksville.mesh.convoy.GrpAwarenessLauncher.powerCycle.value = false com.geeksville.mesh.convoy.GrpAwarenessLaunche…
 
 === 5. UNRESOLVED — clickables with no action found (check each by hand) ===
 ConvoyTrackDialogs.kt:60 | ActionRow | “?” | 
