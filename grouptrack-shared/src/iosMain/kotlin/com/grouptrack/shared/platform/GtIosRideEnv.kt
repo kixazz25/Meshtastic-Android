@@ -68,8 +68,9 @@ private fun today(): String = GtTime.local(IosClock.localNow(), "yyyy-MM-dd")
 private fun epochMsToLocalDate(ms: Long): String {
     // IOSRECFIX-2026-11-21: NSDate has no timeIntervalSince1970 constructor in Kotlin/Native -- only
     // timeIntervalSinceReferenceDate. Foundation's reference date is 2001-01-01T00:00:00Z,
-    // which is NSTimeIntervalSince1970 = 978300800 s after the epoch.
-    val d = NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978300800.0)
+    // which is NSTimeIntervalSince1970 = 978307200 s after the epoch.
+    // IOSDATE-2026-12-03: was 978300800 (6,400 s short); 978307200 is the value localAt uses (GtIosPanels.kt:322/:782).
+    val d = NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0)
     val c = NSCalendar.currentCalendar
     val u = NSCalendarUnitYear or NSCalendarUnitMonth or NSCalendarUnitDay
     val p = c.components(u, fromDate = d)
