@@ -1,0 +1,181 @@
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// ROUTESAVE-2026-12-02 (route.manual, step 3 of 3): SAVE -- in progress (rename) and completed (the spatial insert).
+//
+// RouteModule.kt's (Android) save host, MOVED: the save-choice render (:1325-1341), saveCompleted (:969-1015), the
+// missing-trailhead prompt (:1352-1379), and RouteDraftStore.renameDraft (:893) / isNameTaken. The database work is
+// the host's, through seams that are each ONE existing primitive call: Android passes SpatialDbManager's (which
+// delegate to the shared GtRead / GtWrite / GtTracks -- STEP7, STEP11, STEP15d), the iPad passes the same GtRead /
+// GtWrite / GtTracks over its own connections. Each seam does its own dispatch (Android: Dispatchers.IO, as the
+// original's withContext(IO); the iPad: on the caller, as its other route seams do).
+//
+// The iPad's save had three gaps this closes: SAVE COMPLETED said "not ported"; Save as in progress renamed the FILE only
+// (env.jsonRename) -- the draft's own "name" and "updatedAt" stayed old and the name was never checked as taken; and its
+// messages went to the "route" channel the iPad never shows.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+object GtRouteSave {
+    private val log = gtLogger("RouteSave")
+    private val scope = MainScope()
+
+    // ---- the host's primitives (CODE RULE 1: each default is the FAILING answer, so an unwired host cannot save) ----
+    /** SpatialDbManager.trailheadsNear / GtRead.trailheadsNear -> (name, lat, lon). */
+    var trailheadsNear: suspend (Double, Double, Double) -> List<Triple<String, Double, Double>> = { _, _, _ -> emptyList() }
+    /** SpatialDbManager.queryTrailsByViewport + queryTracksByViewport / GtSpatial.queryTrails + queryTracks (S, W, N, E). */
+    var linesInView: suspend (DoubleArray) -> List<Map<String, String?>> = { emptyList() }
+    /** SpatialDbManager.insertRoute / GtWrite.insertRoute -> the new route_id; null = no database. */
+    var insertRoute: suspend (String, String, DoubleArray) -> String? = { _, _, _ -> null }
+    /** SpatialDbManager.writeRouteNotes / GtWrite.writeRouteNotes, given org.json's own text of the notes block. */
+    var writeRouteNotes: suspend (String, String) -> Unit = { _, _ -> }
+    /** SpatialDbManager.setRouteAnchor / GtWrite.setRouteAnchor. */
+    var setRouteAnchor: suspend (String, Double, Double, String) -> Boolean = { _, _, _, _ -> false }
+    /** SpatialDbManager.insertWaypoint(name, lat, lon, "trailhead") / GtTracks.insertWaypoint -> true when written. */
+    var insertTrailhead: suspend (String, Double, Double) -> Boolean = { _, _, _ -> false }
+    /** SpatialDbManager.routeNameExists / GtRead.routeNameExists -- a COMPLETED route already has the name. */
+    var routeNameExists: (String) -> Boolean = { true }
+
+    // ---- RouteModule.kt:106 showSaveChoice, :123 saveOrigName, :124-125 thPrompt / thName -- Android delegates ----
+    val saveAsk = mutableStateOf(false)
+    val saveOrigName = mutableStateOf("")
+    val thPrompt = mutableStateOf(false)
+    val thName = mutableStateOf("")
+
+    /** The toolbar's SAVE: RouteModule.kt:1161 { R.saveOrigName.value = R.routeName.value; R.showSaveChoice.value = true } */
+    fun openSave() {
+        saveOrigName.value = GtRouteLaunch.routeName.value
+        saveAsk.value = true
+    }
+
+    /** RouteDraftStore.isNameTaken: a draft (any case) or a completed route already has the name. */
+    fun isNameTaken(name: String): Boolean {
+        val needle = name.trim().lowercase()
+        if (needle.isEmpty()) return false
+        if (GtRouteDraft.listDrafts().any { it.name.trim().lowercase() == needle }) return true
+        return routeNameExists(name)
+    }
+
+    /**
+     * RouteDraftStore.renameDraft over the json primitives (the same route_drafts tree): the draft's "name" and
+     * "updatedAt" are set in place (org.json's put keeps the key where it was) and written as org.json writes it
+     * (GtOrgJson.compact), to "<new>.json.tmp", renamed onto "<new>.json", then the old file goes.
+     */
+    fun renameDraft(oldName: String, newName: String): Boolean {
+        if (oldName == newName) return true
+        val text = GtRoute.env.jsonRead(oldName + ".json") ?: return false
+        if (isNameTaken(newName)) return false
+        return try {
+            val root = GtOrgJson.parse(text) as JsonObject
+            val m = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(root)
+            m["name"] = kotlinx.serialization.json.JsonPrimitive(newName)
+            m["updatedAt"] = kotlinx.serialization.json.JsonPrimitive(GtRoute.env.nowIso())
+            val tmp = newName + ".json.tmp"
+            if (!GtRoute.env.jsonWrite(tmp, GtOrgJson.compact(JsonObject(m)))) return false
+            val ok = GtRoute.env.jsonRename(tmp, newName + ".json")
+            if (ok) { GtRoute.env.jsonDelete(oldName + ".json"); true } else { GtRoute.env.jsonDelete(tmp); false }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * The planner's saveCompleted (RouteModule.kt:969), as is: a trailhead within 0.1 mi of the start (else the
+     * prompt), then the route, its notes and its trailhead anchor; both drafts deleted; route mode off.
+     */
+    fun saveCompleted() {
+        val b = GtRouteLaunch.vp
+        val name = GtRouteLaunch.routeName.value
+        scope.launch {
+            val thFirst = RouteManager.routeVertices().firstOrNull()
+            val thNear = thFirst?.let { f -> trailheadsNear(f.lat, f.lon, 0.1) } ?: emptyList()
+            if (thFirst != null && thNear.isEmpty()) {
+                log.i { "GTROUTE1 save stopped -- no trailhead near the start" }
+                thName.value = name.ifBlank { "Route" } + " trailhead"
+                thPrompt.value = true
+                return@launch
+            }
+            val lines = linesInView(b)
+            val byId = HashMap<String, String>()
+            for (m in lines) { val id = m["trail_id"] ?: m["track_id"]; val g = m["geometry"]; if (id != null && g != null) byId[id] = g }
+            val built = RouteManager.buildWktAndBbox { lineId -> byId[lineId]?.let { RouteManager.parseWktLine(it) } }
+            var res = false
+            if (built != null) {
+                val (wkt, bbox) = built
+                // Android named a blank route "Route <millis>"; commonMain has no millisecond clock, so the shared
+                // primitive's timestamp stands in. Unreachable in practice: the toolbar is gone once the name is blank.
+                val newRouteId = insertRoute(name.ifBlank { "Route " + GtRoute.env.nowIso() }, wkt, bbox)
+                if (newRouteId == null) {
+                    log.e { "GTROUTE1 save failed -- no database to write the route to" }
+                } else {
+                    GtRouteDialogs.draftNotes(name)?.let { nts -> writeRouteNotes(newRouteId, GtOrgJson.compact(nts)) }
+                    RouteManager.routeVertices().firstOrNull()?.let { first ->
+                        trailheadsNear(first.lat, first.lon, 0.1).firstOrNull()?.let { th ->
+                            val ok = setRouteAnchor(newRouteId, th.second, th.third, th.first)
+                            log.i { "GTROUTE1 anchor '${th.first}' -> $newRouteId ok=$ok" }
+                        }
+                    }
+                    res = true
+                }
+            }
+            if (res) {
+                RouteManager.clearRoute()
+                GtRouteDialogs.deleteDraft(name)
+                GtRouteDialogs.deleteDraft(GtRouteLaunch.UNNAMED)
+                GtRouteDialogs.draftTick.intValue++
+                GtRouteLaunch.endBuild()
+                GtRouteLaunch.js("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+                GtRouteLaunch.toast("Route “$name” saved.")
+            } else {
+                GtRouteLaunch.toast("Need at least 2 points to save")
+            }
+        }
+    }
+}
+
+/** The save-choice dialog and the missing-trailhead prompt -- RouteModule.kt:1325-1379, drawn by both hosts. */
+@Composable
+fun GtRouteSaveLayer() {
+    val S = GtRouteSave
+    val L = GtRouteLaunch
+    val scope = rememberCoroutineScope()
+    if (S.saveAsk.value) {
+        com.geeksville.mesh.convoy.GtRouteSaveDialog(
+            title = { GtDialogHead("Save route", "route.save", { S.saveAsk.value = false }) },
+            name = L.routeName.value,
+            origName = S.saveOrigName.value,
+            pointCount = RouteManager.routeVertexCount(),
+            resumed = L.routeLifecycleState.intValue == com.geeksville.mesh.convoy.ROUTE_LS_RESUMED,
+            onName = { L.routeName.value = it },
+            onToast = { m -> L.toast(m) },
+            onDismiss = { S.saveAsk.value = false },
+            // Android ran the rename on IO; Default is commonMain's background dispatcher (file reads + one name query).
+            rename = { o, n -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { S.renameDraft(o, n) }; Unit },
+            onSaveCompleted = { S.saveCompleted() },
+            onSaveInProgress = { RouteManager.clearRoute(); GtRouteDialogs.draftTick.intValue++; L.endBuild() },
+        )
+    }
+    // ── missing trailhead (the planner's ROUTETHB prompt) ──
+    if (S.thPrompt.value) {
+        AlertDialog(
+            onDismissRequest = { S.thPrompt.value = false },
+            title = { GtDialogHead("This route needs a trailhead", "route.trailhead", { S.thPrompt.value = false }) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Every route is saved with its trailhead — where riders meet and unload. There is none within a tenth of a " +
+                        "mile of the route's first point, so one will be created there.")
+                    GtTextField(value = S.thName.value, onValueChange = { S.thName.value = it }, placeholder = "New trailhead's name")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = S.thName.value.isNotBlank(), onClick = {
+                    val f = RouteManager.routeVertices().firstOrNull()
+                    S.thPrompt.value = false
+                    if (f != null) scope.launch {
+                        val ok = S.insertTrailhead(S.thName.value.trim(), f.lat, f.lon)
+                        L.js("triggerViewportUpdate()")
+                        L.toast(if (ok) "Trailhead added — tap SAVE again." else "The trailhead could not be added.")
+                    }
+                }) { Text("CREATE TRAILHEAD") }
+            },
+            dismissButton = { TextButton(onClick = { S.thPrompt.value = false }) { Text("Cancel") } }
+        )
+    }
+}

@@ -1,0 +1,16 @@
+2.8b route.manual on one shared host: launch, toolbar, picker, discard, save, recovery
+
+Every level of ADD ROUTE > Build it myself, Android's bodies moved to shared code (both platforms run one copy):
+- MANUALSTART: GtRouteLaunch.manualStart() (checks, then startNew) for both rows; GtRouteLaunch.ResumeEffect() (Android's
+  resume effect) drawn by both hosts; GtAiFlow.manualLaunch (the iPad's partial start) removed
+- ROUTEHOST: new GtRouteHost.kt -- GtRouteToolbarHost (every toolbar callback) and GtRouteDialogsLayer (in-progress picker,
+  Discard, work-in-progress notes); the unreachable "Unfinished route" resolver removed; draft list/delete/notes over the
+  json primitives (RouteDraftStore's own on Android), open-batch refusal kept
+- ROUTESAVE: GtRouteSave -- save in progress (full rename: name, updatedAt, name-taken check) and save completed (trailhead
+  within 0.1 mi or the prompt; route, notes and anchor inserted) over each platform's existing GtRead/GtWrite/GtTracks calls
+- ROUTERECOVER: the open-route save into GtMapState and its read-back on the iPad (was a log-only stub)
+- iPad walk fixes: SAVEEXIT + SAVESCOPE (the dialog's buttons ran on a scope cancelled by their own dismiss), SAVENAME (first
+  letter lost on the first naming), NOROLLBACK (Roll back removed -- the draft autosaves every point; UNDO steps back),
+  THSAVE (CREATE TRAILHEAD saves the route straight on), NAMEFIRST (the autosave can never be saved as a completed route)
+
+Certified on the iPad simulator 12-02 09:45; Android built and installed, walked in next week's unit test.

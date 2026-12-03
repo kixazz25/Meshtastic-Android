@@ -1,0 +1,253 @@
+package com.geeksville.mesh.grouptrack
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.geeksville.mesh.convoy.ConvoyRouteToolbar
+import com.geeksville.mesh.convoy.GtRouteDraft
+import com.geeksville.mesh.convoy.ROUTE_LS_NEW
+import com.geeksville.mesh.convoy.ROUTE_METHOD_P2P
+import com.geeksville.mesh.convoy.RouteManager
+import com.geeksville.mesh.convoy.gtNotesFromNarrative
+import com.grouptrack.shared.json.GtOrgJson
+import com.grouptrack.shared.log.gtLogger
+import com.grouptrack.shared.route.GtRoute
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * ROUTEHOST-2026-12-02 (2.8b, route.manual step 2 of 3): THE MANUAL ROUTE HOST, SHARED.
+ *
+ * Fred 12-02 07:57 / 08:12: share the screens and the code of the existing process -- "once code base" -- no code
+ * changes. Everything here is RouteModule.kt's (Android, GtRouteHost), MOVED: the toolbar's callbacks (:1135-1170),
+ * the work-in-progress notes button and panel (:1336-1356), the Discard dialog (:1397-1426) and the in-progress
+ * picker (:1464-1498). Both platforms now draw these from here; each host keeps only its own primitives
+ * (GtRouteLaunch's seams: js, buildLine, autosave, loadDraft, isInOpenBatch, toast) and its own save dialog state.
+ *
+ * Two platform words were swapped for their shared equivalents, nothing else:
+ *   - android.widget.Toast -> GtRouteLaunch.toast (Android installs a Toast, LENGTH_LONG -- the same length).
+ *   - GtDialogTitle (app-side) -> GtDialogHead (shared: title + HELP + ISSUE + X, the panel standard).
+ * Android's RouteDraftStore calls become the shared twins over the SAME route_drafts tree (GtRoute.env is
+ * RouteDraftStore's own json primitives on Android -- RouteExplorer.kt:25-40):
+ *   listDrafts -> GtRouteDraft.listDrafts (RouteDraftStore.listDrafts:809, field for field)
+ *   draftExists -> GtRouteDraft.draftExists · readNotes -> [draftNotes] · deleteDraft -> [deleteDraft] (:908, with its
+ *   BATCHDELETE-2026-10-07 refusal; its pruneFromBatch heal cannot fire after that refusal, so it is not carried).
+ *
+ * REMOVED, not moved: the "Unfinished route" resolver (:1428-1462) -- R.showResolver is never set true anywhere, so it
+ * could not open on Android either (RMDECOMP-2026-12-02, legacy).
+ */
+object GtRouteDialogs {
+    private val log = gtLogger("RouteHost")
+    private val scope = MainScope()
+
+    /** RouteModule.kt:108 showPicker, :126 draftTick, :107 showDiscardChoice, :484 showWipNotes -- Android delegates. */
+    val pickerOpen = mutableStateOf(false)
+    val draftTick = mutableIntStateOf(0)
+    val discardAsk = mutableStateOf(false)
+    val wipNotesOpen = mutableStateOf(false)
+
+    /** RouteModule.kt:961 GtRouteLaunch.showPicker = { R.draftTick.intValue++; R.showPicker.value = true } */
+    fun openPicker() { draftTick.intValue++; pickerOpen.value = true }
+
+    /** RouteDraftStore.deleteDraft:908 -- a route of the open compare batch is never deleted on its own. */
+    fun deleteDraft(name: String): Boolean {
+        if (GtRouteLaunch.isInOpenBatch(name)) {
+            log.w { "BATCHDELETE: refused to delete '$name' -- it belongs to the open compare batch" }
+            return false
+        }
+        val ok = GtRoute.env.jsonDelete(name + ".json")
+        log.d { "deleteDraft '$name' -> $ok" }
+        return ok
+    }
+
+    /** RouteDraftStore.readNotes:772 -- the draft's "notes" block, or null (a hand-drawn route has none). */
+    fun draftNotes(name: String): JsonObject? = try {
+        val text = GtRoute.env.jsonRead(name + ".json")
+        val o = if (text == null) null else GtOrgJson.parse(text) as? JsonObject
+        o?.get("notes") as? JsonObject
+    } catch (e: Exception) {
+        log.w { "readNotes failed for $name: ${e.message}" }
+        null
+    }
+
+    // ---- the toolbar's callbacks, RouteModule.kt:1145-1170 ---------------------------------------------------------
+    fun newRoute() {
+        GtRouteLaunch.routeLifecycleState.intValue = ROUTE_LS_NEW
+        GtRouteLaunch.routeName.value = GtRouteLaunch.UNNAMED
+    }
+
+    fun addModeChanged(armed: Boolean) {
+        GtRouteLaunch.addPointMode.value = armed
+        GtRouteLaunch.js("window.__routeMode=$armed;setRouteMode($armed)")
+    }
+
+    fun undo() {
+        RouteManager.undoVertex()
+        GtRouteLaunch.autosave()
+        scope.launch {
+            val pts = GtRouteLaunch.buildLine()
+            GtRouteLaunch.js("drawBuildLine('$pts')")
+        }
+    }
+
+    fun exit() {
+        RouteManager.clearRoute()
+        deleteDraft(GtRouteLaunch.routeName.value)
+        draftTick.intValue++
+        GtRouteLaunch.endBuild()
+    }
+}
+
+/** The toolbar, with every callback from [GtRouteDialogs]; the host passes only its save dialog's two openers. */
+@Composable
+fun GtRouteToolbarHost(onSaveRequested: () -> Unit, onSaveCompleted: () -> Unit, modifier: Modifier = Modifier) {
+    val chrome = LocalGtPanelChrome.current
+    val L = GtRouteLaunch
+    ConvoyRouteToolbar(
+        isConvoyMap = false,
+        help = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { chrome.openHelp("route") }) { Text("HELP", color = Gt.accent, fontWeight = FontWeight.Bold) }
+                chrome.IssueButton("route", Gt.accent)
+            }
+        },
+        vertexCount = RouteManager.routeVertexCount(),
+        routeEntryNonce = L.routeEntryNonce.intValue,
+        presetMethod = L.routeMethod.intValue,
+        methodLocked = true,
+        modifier = modifier,
+        selectedMethod = L.routeMethod.intValue,
+        onNewRoute = { GtRouteDialogs.newRoute() },
+        addArmed = L.addPointMode.value,
+        onAddModeChanged = { armed -> GtRouteDialogs.addModeChanged(armed) },
+        onUndo = { GtRouteDialogs.undo() },
+        onSaveCompleted = onSaveCompleted,
+        routeLifecycleState = L.routeLifecycleState.intValue,
+        onSaveRequested = onSaveRequested,
+        onDiscardRequested = { GtRouteDialogs.discardAsk.value = true },
+        onSelectInProgress = { GtRouteDialogs.openPicker() },
+        onClose = { L.close() },
+        onExit = { GtRouteDialogs.exit() },
+    )
+}
+
+/**
+ * The work-in-progress notes, the Discard dialog and the in-progress picker. [onAiRoute] is the host's own start of
+ * the AI flow (Android R.startAi, the picker's "+ AI route design"); [backHandler] is the platform back key (Android's
+ * BackHandler; the iPad has none).
+ */
+@Composable
+fun GtRouteDialogsLayer(onAiRoute: () -> Unit, backHandler: @Composable (Boolean, () -> Unit) -> Unit) {
+    val D = GtRouteDialogs
+    val L = GtRouteLaunch
+    val chrome = LocalGtPanelChrome.current
+    val scope = rememberCoroutineScope()
+    val name = L.routeName.value
+
+    // ── HOME1-2026-10-23: the work-in-progress narrative -- only when the open draft HAS notes ──
+    if (L.routeMode.value && GtAiFlow.step.intValue == GtAiFlow.STEP_NONE && !D.wipNotesOpen.value && name.isNotBlank() &&
+        D.draftNotes(name) != null) {
+        Box(Modifier.fillMaxSize()) {
+            GtButton("ROUTE DETAILS", { D.wipNotesOpen.value = true },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
+        }
+    }
+    if (D.wipNotesOpen.value) {
+        backHandler(true) { D.wipNotesOpen.value = false }
+        GtNotesPanel(
+            title = name,
+            subtitle = "Work in progress — not saved yet",
+            sections = gtNotesFromNarrative(D.draftNotes(name)),
+            onClose = { D.wipNotesOpen.value = false },
+            help = { hid -> TextButton(onClick = { chrome.openHelp(hid) }) { Text("HELP", color = Gt.accent, fontWeight = FontWeight.Bold) } },
+        )
+    }
+
+    // ── discard (the planner's): roll back to the last saved draft, or delete the in-progress route ──
+    if (D.discardAsk.value) {
+        AlertDialog(
+            onDismissRequest = { D.discardAsk.value = false },
+            title = { GtDialogHead("Discard in-progress route", "route.discard", { D.discardAsk.value = false }) },
+            text = { Text("Roll back to the last saved draft, or delete this in-progress route entirely.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    D.discardAsk.value = false
+                    L.loadDraft(L.routeName.value)
+                    scope.launch {
+                        val p = L.buildLine()
+                        L.js("drawBuildLine('$p')")
+                    }
+                }) { Text("Roll back") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    D.discardAsk.value = false
+                    RouteManager.clearRoute()
+                    if (L.isInOpenBatch(L.routeName.value))
+                        L.toast("This route is part of an open compare set -- keep or discard it from the compare table.")
+                    else D.deleteDraft(L.routeName.value)
+                    D.draftTick.intValue++
+                    L.endBuild()
+                    L.routeName.value = ""
+                }) { Text("Delete in-progress") }
+            }
+        )
+    }
+
+    // ── in-progress picker (the planner's): resume / delete / + a new route ──
+    if (D.pickerOpen.value) {
+        val drafts = remember(D.draftTick.intValue) {
+            GtRouteDraft.listDrafts().filter { !L.isInOpenBatch(it.name) }.sortedBy { it.createdAt }   // GTROUTE1C-2026-10-23
+        }
+        AlertDialog(
+            onDismissRequest = { D.pickerOpen.value = false },
+            title = { GtDialogHead(if (L.recoveryDetected.value) "Route recovery — continue or start new" else "Continue editing or create a new route",
+                "route.inprogress", { D.pickerOpen.value = false }) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (L.recoveryDetected.value) Text("A route was left open from your last session.", fontSize = 13.sp, color = Gt.warn)
+                    if (drafts.isEmpty()) Text("No routes in progress.")
+                    drafts.forEach { di ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(modifier = Modifier.weight(1f), onClick = {
+                                D.pickerOpen.value = false; L.resumeReq.value = di.name   // GTROUTE1F-2026-10-23: the one resume path
+                            }) { Column { Text(di.name); Text("${di.pointCount} points", fontSize = 12.sp, color = Gt.dim) } }
+                            TextButton(onClick = {
+                                if (L.isInOpenBatch(di.name)) {
+                                    L.toast("This route is part of an open compare set -- keep or discard it from the compare table.")
+                                } else { D.deleteDraft(di.name); D.draftTick.intValue++ }
+                            }) { Text("Delete", color = Gt.bad) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (GtRouteDraft.draftExists(L.UNNAMED)) {
+                        L.toast("Rename or delete \"" + L.UNNAMED + "\" before starting a new route.")
+                    } else { D.pickerOpen.value = false; L.startNew(ROUTE_METHOD_P2P) }   // GTROUTE1C-2026-10-23
+                }) { Text("+ Build it myself") }
+            },
+            dismissButton = { TextButton(onClick = { D.pickerOpen.value = false; onAiRoute() }) { Text("+ AI route design") } }
+        )
+    }
+}
