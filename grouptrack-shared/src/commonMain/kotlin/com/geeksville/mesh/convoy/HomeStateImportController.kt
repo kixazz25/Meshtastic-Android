@@ -1291,8 +1291,9 @@ object HomeStateImportController {
         )
         if (activeSrc != null) connLock.withLock { liveConns.remove(activeSrc) }   // STOPNOW-2026-11-02
         if (r.stopped) return false
-        if (r.code == 301 || r.code == 302) {
-            val loc = r.location
+        if (r.code in REDIRECT_CODES) {   // REDIRECT307-2026-12-03: was 301/302 only; Geofabrik answers -latest with a 307 to http://
+            val loc = r.location?.let { redirectTarget(urlStr, it) }
+            if (loc != null) log.i { "Download: HTTP ${r.code} $urlStr -> $loc" }
             // Depth carried through so a redirect LOOP terminates.
             return if (loc != null) downloadFile(loc, dest, activeSrc, 1, depth + 1) else false
         }
@@ -1304,6 +1305,28 @@ object HomeStateImportController {
             return false
         }
         return r.code == 200 && r.failure == null
+    }
+
+    /** REDIRECT307-2026-12-03: the redirect statuses both platforms report (neither follows one itself). */
+    private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+    /** REDIRECT307-2026-12-03: where a redirect from [from] to [loc] really goes. A relative Location is resolved
+     *  against [from]; an http:// Location on the SAME host that [from] reached over https:// stays on https://
+     *  (Geofabrik 12-03: utah-latest.osm.pbf -> 307 -> http://download.geofabrik.de/.../utah-261201.osm.pbf, and the
+     *  iPad refuses plain http). A different host is followed as given. */
+    private fun redirectTarget(from: String, loc: String): String {
+        val l = loc.trim()
+        val schemeEnd = from.indexOf("://")
+        val hostEnd = from.indexOf('/', schemeEnd + 3).let { if (it < 0) from.length else it }
+        val origin = from.substring(0, hostEnd)                          // https://host
+        val abs = when {
+            l.startsWith("http://") || l.startsWith("https://") -> l
+            l.startsWith("//") -> from.substring(0, schemeEnd + 1) + l
+            l.startsWith("/") -> origin + l
+            else -> from.substring(0, from.lastIndexOf('/') + 1) + l
+        }
+        val host = origin.substring(schemeEnd + 3)
+        return if (from.startsWith("https://") && abs.startsWith("http://" + host + "/")) "https://" + abs.removePrefix("http://") else abs
     }
 
     /** DLGUARD-2026-12-01: the first bytes of [f] are an HTML page ("<!doctype", "<html", "<?xml" + "<html"). Zip, PBF and GeoJSON never start with '<'

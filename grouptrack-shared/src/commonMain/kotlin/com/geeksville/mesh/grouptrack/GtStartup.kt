@@ -51,9 +51,11 @@ import kotlinx.coroutines.withContext
  *                             (beforeDb = true), one that needs the databases runs after it.
  *   3. BACKGROUND LOCATION -- "all the time". SKIP moves to the next step (Fred 06:25: on Android it used to jump
  *                             to the map and skip the radio question and the Home State import).
- *   4. RADIO QUESTION      -- asked until answered NO or a radio setup is saved; YES opens GRP Awareness.
- *   5. HOME STATE          -- when there are no trails (or housekeeping cleared them).
- *   6. RIDER PROFILE       -- until one is saved.
+ *   4. RIDER PROFILE       -- until one is saved. (PROFILEFIRST-2026-12-03, Fred 08:57: "profile first, then radio, then state";
+ *                             the radio screen names the radio after the profile callsign)
+ *   5. RADIO QUESTION      -- asked until answered NO or a radio setup is saved; YES opens GRP Awareness.
+ *   6. HOME STATE          -- when there are no trails (or housekeeping cleared them). LAST (Fred 08:55): the maps are
+ *                             a ~20 minute unattended process, so every question is answered before it starts.
  *   7. DONE                -- the first document is decided (Quick Start on a new install, release notes after an
  *                             update), the last installed RELEASE is written to the ledger; the app opens.
  *   8. AFTER THE MAP OPENS -- every-launch jobs that need the map host: DB audit, file home, backup check
@@ -220,9 +222,9 @@ object GtStartup {
         val s = withContext(Dispatchers.Default) {
             when {
                 !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
+                p.profileLoad() == null -> Step.PROFILE   // PROFILEFIRST-2026-12-03 (Fred 08:57): profile, then radio, then state
                 radioNeedsAsking(p) -> Step.RADIO
                 !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
-                p.profileLoad() == null -> Step.PROFILE
                 else -> {
                     // STARTUPJOBS-2026-12-03: the first document -- decided BEFORE the last release is written (was MeshNavFold.docToShow).
                     val v = p.releaseVersion()

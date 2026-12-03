@@ -257,7 +257,9 @@ object IosHttpFile : GtHttpFile {
         // IOSFILETIMEOUT-2026-12-01: NO whole-transfer cap. It was read + connect (75 s), which cut every large file (the 322 MB
         // GeoPackage) mid-transfer and restarted it from zero. Android has no total limit on a file download, only the
         // 60 s stall limit above, so timeoutIntervalForResource stays at NSURLSession's default (7 days).
-        val session = NSURLSession.sessionWithConfiguration(cfg)
+        // REDIRECT307-2026-12-03: no AUTOMATIC redirects -- iOS would follow Geofabrik's 307 to http:// and App Transport
+        // Security would refuse it. The redirect comes back to the shared rule instead, as on Android.
+        val session = NSURLSession.sessionWithConfiguration(cfg, delegate = GtNoAutoRedirect(), delegateQueue = null)
 
         var code = 0
         var location: String? = null
@@ -306,7 +308,8 @@ object IosHttpFile : GtHttpFile {
             log.e { "Download failed: " + url + " -- " + failure }
             return GtFileResponse(code, 0L, null, false, failure)
         }
-        if (code == 301 || code == 302) return GtFileResponse(code, 0L, location, false, null)
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)   // REDIRECT307-2026-12-03
+            return GtFileResponse(code, 0L, location, false, null)
         if (code !in 200..299) {
             log.e { "Download HTTP " + code + " for " + url }
             return GtFileResponse(code, 0L, null, false, null)
@@ -365,4 +368,17 @@ object IosMapSpecEnv : GtMapSpecEnv {
         // Android returns r.body?.string(), which is nullable EVEN ON A 200. Mirrored: no "" default.
         return r.body
     }
+}
+
+/** REDIRECT307-2026-12-03: declines every automatic redirect, so getToFile reports a 3xx with its Location (Android's
+ *  behaviour) and the shared HomeStateImportController.redirectTarget decides where to go. */
+@OptIn(ExperimentalForeignApi::class)
+private class GtNoAutoRedirect : platform.darwin.NSObject(), platform.Foundation.NSURLSessionTaskDelegateProtocol {
+    override fun URLSession(
+        session: NSURLSession,
+        task: platform.Foundation.NSURLSessionTask,
+        willPerformHTTPRedirection: NSHTTPURLResponse,
+        newRequest: platform.Foundation.NSURLRequest,
+        completionHandler: (platform.Foundation.NSURLRequest?) -> Unit,
+    ) { completionHandler(null) }
 }

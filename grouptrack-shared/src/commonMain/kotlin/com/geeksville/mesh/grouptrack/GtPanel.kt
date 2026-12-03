@@ -170,7 +170,9 @@ object GtScheme {
         accent = Blue, good = Color(0xFF1A7F37), warn = Color(0xFF9A6700), bad = Color(0xFFCF222E))
     private val OnTopo = GtButtonScheme(Blue, Color.White, Color.White, panel = Color(0xFF0D3B73), panelText = Color.White, panelDim = Color(0xFFB8C7D9),
         accent = Color(0xFF9CD3FF), good = Color(0xFF7EE787), warn = Color(0xFFF2CC60), bad = Color(0xFFFFA198))
-    val current = mutableStateOf(OnSatellite)
+    // STARTBLUE-2026-12-03 (Fred 08:55): blue panel, white text until the map sets its own scheme (GroupTrack.kt:145) --
+    // the startup and install screens open before any map exists. Was OnSatellite (white panel).
+    val current = mutableStateOf(OnTopo)
     fun forMap(mapType: String): GtButtonScheme {
         val k = mapType.uppercase()
         return if (k.startsWith("SAT") || k.contains("HYB")) OnSatellite else OnTopo

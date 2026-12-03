@@ -120,7 +120,7 @@ object GtHttpFileAndroid : GtHttpFile {
             c.readTimeout = readTimeoutMs
             c.connect()
             val code = c.responseCode
-            if (code == 301 || code == 302) {
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {   // REDIRECT307-2026-12-03: all five, the shared rule decides
                 val loc = c.getHeaderField("Location")
                 c.disconnect()
                 return GtFileResponse(code, 0L, loc, false, null)

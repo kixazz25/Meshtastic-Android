@@ -1,5 +1,9 @@
 package com.grouptrack.shared.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +103,13 @@ private fun StartupHost(onDone: () -> Unit) {
     // HELP on a startup panel opens the manual here; GtGroupTrackScreen takes the opener over once the app opens.
     val doc = remember { mutableStateOf("") }
     remember { GtPanelChromeIos.opener = { k -> doc.value = k }; true }
-    GtStartupScreen(IosStartupPrims, onProceed = onDone, onExit = {})
+    // IOSSAFEAREA-2026-12-03: the host ignores the safe area (StartupRoad.swift), so keep the panels out of the status bar
+    // and the home indicator; paint the strip behind them in the panel colour.
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
+        .then(androidx.compose.ui.Modifier.background(com.geeksville.mesh.grouptrack.Gt.panel))
+        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)) {
+        GtStartupScreen(IosStartupPrims, onProceed = onDone, onExit = {})
+    }
     if (doc.value.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest = { doc.value = "" },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         IosDocView(doc.value) { doc.value = "" }
