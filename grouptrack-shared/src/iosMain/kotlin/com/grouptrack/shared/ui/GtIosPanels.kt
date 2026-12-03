@@ -1253,6 +1253,55 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // Android: viewModel.endingCheckIn -- the form reads it for the ride name, the survey and
     // isPublic. The iPad used to DISCARD the check-in result, so the form had nothing to read.
     val endingCheckIn = remember { mutableStateOf<com.grouptrack.shared.ride.GtRideStore.CheckIn?>(null) }
+    // BOARDB1-2026-12-03 (Fred 18:37): THE SHARED BOARD ON THE iPAD -- GtBoard with the iPad's own values (GtBoardHost), as
+    // ConvoyViewModel installs it on Android (BOARDA2). One host value per line; each is a value the iPad already has.
+    // ⚠ B2 GAPS (no iPad CommMessaging yet): no radio number, no members, no ride roles, no ride start -- each says so below.
+    // The maps are plain HashMaps: the iPad board runs on the main thread only (GtBoard.kt header).
+    // BOARDB2A-2026-12-03: THIS RADIO (the CommIdentity contract's iPad actual, over the SDK's ownNode) -- the board's radio number and name
+    val identity = remember { com.grouptrack.shared.comm.GtIosCommIdentity(comm) }
+    val boardInstalled = remember {
+        com.geeksville.mesh.convoy.GtConvoyEngine.dropMinutes = rideSettings.signalDropMinutes()   // as BOARDA1 on Android
+        com.geeksville.mesh.convoy.GtConvoyEngine.lostMinutes = rideSettings.signalLostMinutes()
+        com.geeksville.mesh.convoy.GtBoard.install(object : com.geeksville.mesh.convoy.GtBoardHost {
+            override fun nowMs(): Long = IosClock.epochMs()
+            // BOARDB2A-2026-12-03: as ConvoyViewModel.myRadioNum() = _myDevice.value?.id?.toIntOrNull(). CODE RULE 1: null = no radio known
+            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
+            // BOARDB2A-2026-12-03: as ConvoyViewModel.resolveMyCartId(): my radio's id, else "!phone"
+            override fun myCartId(): String = myRadioNum()?.let { com.geeksville.mesh.convoy.GtBoard.nodeId(it) } ?: "!phone"
+            override fun tabletHasGps(): Boolean = true                // iPad 1 has GPS (Fred 18:34)
+            override fun linkTalking(): Boolean = comm.health.value.talking
+            override fun reportingSecs(): Int? = null                  // CODE RULE 1: null = not read from the radio yet -> the board's 6 s
+            // BOARDB2A-2026-12-03: my own radio's long name; other radios' names come with B2 (the iPad name table).
+            // CODE RULE 1: null = not known ("" until the radio's user record arrives is treated as not known)
+            override fun memberName(num: String): String? = identity.current()?.takeIf { it.id == num }?.name?.takeIf { it.isNotEmpty() }
+            override fun members(): List<com.grouptrack.comm.Member> = emptyList()   // B2: no iPad CommMessaging yet
+            override fun rideRole(num: Int): String = ""              // B2: "" = a bare radio (TAKROLE's own default)
+            override fun checkedIn(): Boolean = endingCheckIn.value != null
+            override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
+            override fun callsign(): String =                          // tickCallsign: check-in, then profile, then the device model
+                endingCheckIn.value?.callsign?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: platform.UIKit.UIDevice.currentDevice.model
+            override fun rideStartMs(): Long = 0L                      // B2: 0 = Android's "no ride started" (only filters received reports)
+            override fun admissionWindowHours(): Int = rideSettings.admissionWindowHours()
+            override fun removedCarts(): Map<String, String> = rideSettings.removedCartsForToday()
+            override fun tabletFix(): com.geeksville.mesh.convoy.GtBoardFix? = GtIosLocation.boardFix()
+            override fun lockedLeadId(): String? = leadId.value.takeIf { it.isNotEmpty() }   // CHECKINBRANCH seam 7: "" = no lead
+            override fun leadLocked(): Boolean = leadLocked.value
+            override fun setLead(id: String?) { leadId.value = id ?: "" }
+            override fun show(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {
+                val w = web.value ?: return                            // no page yet: the redraw below draws it when it arrives
+                com.geeksville.mesh.convoy.GtBoardDraw.draw(state.nodes, emptySet(), null, { c -> w.evaluateJavaScript(c, null) },
+                    { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
+            }
+            override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {}   // Android's banner/cart panel: not on the iPad yet
+            override fun logcat(tag: String, msg: String) { com.grouptrack.shared.log.gtLogger(tag).i { msg } }
+            // the ride-recording side of a message stays the platform's: the iPad recorder takes its own fix (IOSREC-2026-11-21)
+            override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
+            override fun onReal(cart: com.geeksville.mesh.convoy.GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
+            override fun onTabletCart(cart: com.geeksville.mesh.convoy.GtConvoyNode, lat: Double, lon: Double, nowMs: Long) {}
+        }, HashMap(), HashMap(), HashMap())
+    }
     val endScope = androidx.compose.runtime.rememberCoroutineScope()
     // IOSSAVE-2026-11-24: Android keeps this on its object (RouteModule.kt showSaveChoice); the iPad
     // holds it beside the panel, like its other route dialog asks.
@@ -1828,7 +1877,15 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     gtMyCart.onPosition(com.grouptrack.shared.track.TrackPoint(lat, lon), com.grouptrack.shared.platform.IosClock.epochMs(), alt),
                 )
             }
+            // BOARDB1-2026-12-03: the same fix to the shared board (Android: onBoardMyFix from its location feed)
+            com.geeksville.mesh.convoy.GtBoard.myFix(lat, lon, GtIosLocation.boardFix())
         }
+    }
+    // BOARDB1-2026-12-03: the page arrived (or came back) -> draw the board as it stands; the board only draws on a visible change
+    androidx.compose.runtime.LaunchedEffect(web.value) {
+        val w = web.value ?: return@LaunchedEffect
+        com.geeksville.mesh.convoy.GtBoardDraw.draw(com.geeksville.mesh.convoy.GtBoard.state.nodes, emptySet(), null,
+            { c -> w.evaluateJavaScript(c, null) }, { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
     }
 
     Box(Modifier.fillMaxSize()) {

@@ -10,6 +10,7 @@ import platform.CoreLocation.CLLocationManagerDelegateProtocol
 import platform.CoreLocation.kCLAuthorizationStatusAuthorizedAlways
 import platform.CoreLocation.kCLLocationAccuracyBest
 import platform.Foundation.NSError
+import platform.Foundation.timeIntervalSince1970   // BOARDB1FIX-2026-12-03: NSDate's epoch seconds (an extension)
 import platform.darwin.NSObject
 
 /**
@@ -89,6 +90,16 @@ internal object GtIosLocation {
     fun here(): DoubleArray? = del?.let { if (it.fixed) doubleArrayOf(it.lat, it.lon) else null }
 
     /**
+     * BOARDB1-2026-12-03: the fix the shared board reads (GtBoardFix = android.location.Location's fields, ONEFEED-2026-10-19).
+     * NOT A NEW SERVICE: the same CLLocation this object already owns. CODE RULE 1: null = no fix yet, exactly as [here].
+     */
+    fun boardFix(): com.geeksville.mesh.convoy.GtBoardFix? = del?.let { d ->
+        if (!d.fixed) null else com.geeksville.mesh.convoy.GtBoardFix(d.lat, d.lon, d.altitude, d.altitudeValid,
+            if (d.speedMps >= 0.0) d.speedMps.toFloat() else 0f, if (d.courseDeg >= 0.0) d.courseDeg.toFloat() else 0f,
+            d.speedMps >= 0.0 && d.courseDeg >= 0.0, d.fixMs)
+    }
+
+    /**
      * CHECKINBRANCH-2026-11-22 (seam 6) -- IS BACKGROUND LOCATION GRANTED?
      *
      * Android's soloBg gate (GroupTrackScreen.kt:1771-1774) is ACCESS_BACKGROUND_LOCATION granted,
@@ -118,6 +129,9 @@ internal object GtIosLocation {
         // IOSPOSFEED-2026-11-21: CLLocation.altitude, metres. The recorder writes it as <ele>; nothing
         // read it before, so it was never kept.
         var altitude = 0.0
+        var altitudeValid = false   // BOARDB1-2026-12-03: verticalAccuracy >= 0 (Location.hasAltitude())
+        var speedMps = -1.0         // BOARDB1-2026-12-03: CLLocation.speed, m/s; negative = invalid (Location.hasSpeed())
+        var fixMs = 0L              // BOARDB1-2026-12-03: CLLocation.timestamp, epoch ms (Location.time)
         var onPosition: ((Double, Double, Double) -> Unit)? = null
 
         private fun push() {
@@ -134,6 +148,9 @@ internal object GtIosLocation {
             // CLLocation.speed is m/s and negative when invalid; the page wants mph.
             speedMph = if (loc.speed >= 0.0) loc.speed * 2.236936 else 0.0
             altitude = loc.altitude   // IOSPOSFEED-2026-11-21
+            altitudeValid = loc.verticalAccuracy >= 0.0                                          // BOARDB1-2026-12-03
+            speedMps = loc.speed                                                               // BOARDB1-2026-12-03
+            fixMs = (loc.timestamp.timeIntervalSince1970 * 1000.0).toLong()                    // BOARDB1-2026-12-03
             // IOSPOSFEED-2026-11-21: a POSITION arrived. Deliberately here and NOT in push(), which also
             // runs for heading updates -- that would re-feed the same position on every compass tick.
             onPosition?.invoke(lat, lon, altitude)
