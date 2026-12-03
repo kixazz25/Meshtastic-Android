@@ -108,58 +108,6 @@ object GtRecipes {
         ""
     } catch (e: Exception) { log.e(e) { "MAPRECIPES send failed" }; "Could not send: ${e.message}" }
 
-    /** An AI route recipe: the recipe itself (anchorLat + milesHigh), bare or under "recipe" (an ISSUE attachment). */
-    private fun routeOf(o: JSONObject): JSONObject? {
-        val r = o.optJSONObject("recipe") ?: o
-        return if (r.has("anchorLat") && r.has("milesHigh")) r else null
-    }
-
-    /**
-     * FAMILYOF-2026-11-17: WHAT this JSON is, with no side effect. [receive] branches on this instead
-     * of repeating the two tests, so there is ONE recognition rule rather than one here and a copy in
-     * whatever else needs to ask -- GtFileOpen.familyOf and the Droid cert both ask it.
-     *
-     * ⚠ A CERT COULD NOT ASK [receive]. Recognising a recipe there also WRITES it to recipes/received,
-     * sets the picked recipe, opens the recipes screen and brings the app forward. Certifying the
-     * routing had to be possible without any of that happening.
-     */
-    enum class Kind { MAP, ROUTE }
-
-    fun kind(o: JSONObject): Kind? = when {
-        o.optJSONArray("slots") != null -> Kind.MAP
-        routeOf(o) != null -> Kind.ROUTE
-        else -> null
-    }
-
-    /**
-     * From ConvoyFileReceiver: a JSON file opened from an email / Downloads. A map recipe is kept in recipes/received and opens
-     * Saved map recipes with it picked; a route recipe opens the AI build at its summary. Returns the rider's message,
-     * "" = not a recipe (the receiver goes on). [displayName]: null = the sending app gave no name (as GpxOpen.displayName).
-     */
-    fun receive(ctx: Context, displayName: String?, content: String, o: JSONObject): String {
-        if (kind(o) == Kind.MAP) {   // FAMILYOF-2026-11-17: the one recognition rule
-            val base = (displayName ?: "grouptrack_maps_received_${System.currentTimeMillis()}").removeSuffix(".json").removeSuffix(".gtmaps")   // RECIPEJSON-2026-11-03
-                .replace(Regex("[^A-Za-z0-9 ._-]"), "_").trim().ifBlank { "received" }
-            var f = File(receivedDir(ctx), "$base.gtmaps"); var k = 2
-            while (f.exists() && f.readText() != content) { f = File(receivedDir(ctx), "$base ($k).gtmaps"); k++ }
-            f.writeText(content)
-            log.i { "MAPRECIPES received ${f.name} (${f.length()} bytes) -> Saved map recipes" }
-            pick.value = f.absolutePath
-            GtArea.ready.value = "recipes"
-            bringForward(ctx)
-            return "Map recipe received — tap RESTORE to download its maps."
-        }
-        val r = routeOf(o) ?: return ""
-        log.i { "MAPRECIPES received a route recipe (${displayName ?: "no name"}) -> the AI build" }
-        routeRecipe.value = r.toString()
-        bringForward(ctx)
-        return "Route recipe received — the AI build opens at its summary."
-    }
-
-    private fun bringForward(ctx: Context) {
-        ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let { launch ->
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            ctx.startActivity(launch)
-        }
-    }
+    // FILEOPEN-2026-12-03: routeOf, Kind, kind, receive and bringForward MOVED to the shared GtFileOpen (commonMain) --
+    // recipeKind / routeOf / receiveRecipe; the platform calls go through GtFileOpenAndroid.
 }

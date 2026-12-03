@@ -67,7 +67,13 @@ fun rememberRideImport(): () -> Unit {
 @Composable
 fun GtRideImportLayer() {
     val p = RideImportLauncher.pending.value
-    if (p.isNotEmpty()) ConvoyTrackImportScreen(onDismiss = { RideImportLauncher.clear() }, preloaded = listOf(p.toPath()), fromDownloads = false)
+    // RIDELAYERFRAME-2026-12-03: the standard frame (HELP map.gpx, ISSUE, close), as Map > Import files (GtImportFilesScreen).
+    if (p.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest = { RideImportLauncher.clear() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        com.geeksville.mesh.grouptrack.GtScreenFrame("Import files — GPX, KML, KMZ, GeoJSON", "map.gpx", { RideImportLauncher.clear() }) {
+            ConvoyTrackImportScreen(onDismiss = { RideImportLauncher.clear() }, preloaded = listOf(p.toPath()), fromDownloads = false)
+        }
+    }
     val m = RideImportLauncher.message.value
     if (m.isNotEmpty()) AlertDialog(
         onDismissRequest = { RideImportLauncher.message.value = "" },

@@ -91,7 +91,7 @@ class ConvoyFileReceiver : Activity() {
             // NULLNAME-2026-11-17: asked ONCE. displayName queries the content resolver, and this was
             // calling it twice -- once to route and once to archive.
             val arrivalName = GpxOpen.displayName(this, uri)
-            val outcome = GtFileOpen.receive(this, arrivalName, content, bringForward = true)
+            val outcome = GtFileOpen.receive(GtFileOpenAndroid(this), arrivalName, content, bringForward = true)   // FILEOPEN-2026-12-03: the shared dispatch
 
             // ARCHIVE-2026-11-17 (Fred rule 2): "anything processed from downloads should be archived
             // to the owning sub directory." outcome.family came from the dispatch that recognised the
@@ -169,10 +169,7 @@ object GpxOpen {
     private const val TAG = "GpxOpen"
 
     /** XML whose root is GPX or KML (checked on the first few KB -- the root element is near the top). */
-    fun looksLikeGpxOrKml(text: String): Boolean {
-        val head = text.take(4000).lowercase()
-        return head.contains("<gpx") || head.contains("<kml")
-    }
+    fun looksLikeGpxOrKml(text: String): Boolean = GtFileOpen.looksLikeGpxOrKml(text)   // FILEOPEN-2026-12-03: moved to shared
 
     /** The file name the sending app gives (e.g. "onx-markups-2026-07-23.gpx"). CODE RULE 1: null = the sender gave none. */
     fun displayName(context: android.content.Context, uri: android.net.Uri): String? = try {
@@ -183,34 +180,8 @@ object GpxOpen {
     } catch (e: Exception) { null }
 
     /** Stage the file and open the import panel with it. Returns the message to show the rider. */
-    fun stageAndOffer(context: android.content.Context, displayName: String?, content: String, bringForward: Boolean): String {
-        val ext = if (content.take(4000).lowercase().contains("<kml")) ".kml" else ".gpx"
-        val base = (displayName ?: "import_${System.currentTimeMillis()}").substringBeforeLast('.')
-            .replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().ifBlank { "import" }
-        return try {
-            // The panel's own policy: staging holds only the current selection.
-            val stage = java.io.File(GtPathsAndroid.files(context), "gpx_staging")
-            if (stage.exists()) stage.listFiles()?.forEach { it.delete() }
-            stage.mkdirs()
-            val f = java.io.File(stage, base + ext)
-            f.writeText(content)
-            MapSourceManager.init(context.applicationContext)   // real map sources, even from cold (as RideImport)
-            RideImportLauncher.offer(f.path)   // RIDEIMPORT4-2026-12-01
-            if (bringForward) {
-                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
-                    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    context.startActivity(launch)
-                }
-            }
-            gtLogger(TAG).i { "GPXOPEN-2026-10-09: staged ${f.name} (${f.length()} bytes) -> import panel" }
-            "Opening ${f.name} \u2014 choose maps and tap IMPORT."
-        } catch (e: Exception) {
-            gtLogger(TAG).e { "GPXOPEN-2026-10-09: staging failed: ${e.message}" }
-            "Could not open the file: ${e.message}"
-        }
-    }
+    fun stageAndOffer(context: android.content.Context, displayName: String?, content: String, bringForward: Boolean): String =
+        GtFileOpen.stageAndOffer(GtFileOpenAndroid(context), displayName, content, bringForward)   // FILEOPEN-2026-12-03: moved to shared
 
     /** MainActivity's path: read the shared file off the main thread, then stage it. */
     suspend fun fromUri(context: android.content.Context, uri: android.net.Uri): String {
