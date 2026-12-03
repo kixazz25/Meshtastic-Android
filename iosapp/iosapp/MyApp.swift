@@ -9,6 +9,7 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             StartupRoadScreen()
+                .onOpenURL { url in FileOpenInbox.receive(url) }   // FILEOPEN-2026-12-03: a file opened with GroupTrack
         }
     }
 }

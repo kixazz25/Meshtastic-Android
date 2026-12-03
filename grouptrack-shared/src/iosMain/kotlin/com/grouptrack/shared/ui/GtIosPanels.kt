@@ -2280,6 +2280,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 // STARTUPJOBS-2026-12-03: the shared process's first document and every-launch jobs (Android: GroupTrackScreen)
                                 androidx.compose.runtime.LaunchedEffect(Unit) {
                                     com.geeksville.mesh.grouptrack.GtStartup.afterMapOpened(IosStartupPrims)
+                                    IosFileOpenInbox.ready()   // FILEOPEN-2026-12-03: files that arrived while the app was starting
                                     val d = com.geeksville.mesh.grouptrack.GtStartup.takeFirstDocument()
                                     if (d.isNotEmpty()) docView.value = d
                                 }
@@ -2973,7 +2974,7 @@ internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQue
         vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
     }
     h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
-    h.recipeTakePick = { "" }   // the iPad has no recipe-from-a-message entry yet
+    h.recipeTakePick = { val p = IosFileOpenHost.pick; IosFileOpenHost.pick = ""; p }   // FILEOPEN-2026-12-03: a recipe opened from outside
     h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
     h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
     h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
