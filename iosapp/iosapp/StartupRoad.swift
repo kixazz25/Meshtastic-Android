@@ -26,14 +26,11 @@ struct StartupRoadScreen: View {
     }
 }
 
-/// What the app is once startup has run.
+/// What the app is once startup has run: the GroupTrack map, as on Android.
+/// IOSNOTABS-2026-12-03 (Fred 10:42): no tab bar. The "Map" tab was VecMapScreen, the 11-18 render probe (bare MapLibre);
+/// it opened first and the rider had to pick the GroupTrack tab. VecMapProbe.swift is left in the project, unused.
 struct AppAfterStartup: View {
     var body: some View {
-        TabView {
-            VecMapScreen()
-                .tabItem { Label("Map", systemImage: "map") }
-            GroupTrackPanelsScreen()
-                .tabItem { Label("GroupTrack", systemImage: "square.3.layers.3d") }
-        }
+        GroupTrackPanelsScreen()
     }
 }
