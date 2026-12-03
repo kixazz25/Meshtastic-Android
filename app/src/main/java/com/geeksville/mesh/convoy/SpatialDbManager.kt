@@ -61,6 +61,7 @@ object SpatialDbManager {
     internal fun dbDir(): File = GroupTrackStorage.rootReady()
 
     /** Initialize both databases. Call from app startup. */
+    // STARTUPSTD-2026-12-03: a VERSION-SPECIFIC startup job, LEFT IN ITS HISTORICAL PLACE (Fred 06:14: not moved, annotated). New ones go in GtStartup.REGISTER -- see the notes at the top of GtStartup.kt.
     fun init(context: Context) {
         appCtx = context.applicationContext   // STEP15CDE-SWITCH-2026-11-10
         if (initialized) return

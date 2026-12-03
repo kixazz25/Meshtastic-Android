@@ -118,7 +118,7 @@ object LaunchModules {
                 "export_all" to "Export map features \u2014 routes, tracks, waypoints or rider trails, each one GPX file",
                 "features" to "Work with exported map features \u2014 email or delete a file you saved earlier"),   // SAVEDFEAT-2026-11-18
             g("map", "fixfeat", "SYNC OR REPAIR MAP FEATURES",   // MAPMENU3-2026-11-03 (Fred 20:35)
-                "utahprivate" to "Update public / private land \u2014 align trails with the state\'s public-lands data",   // UTAHPRIV-2026-10-24; LANDSYNC-2026-11-02 (Fred 18:43)
+                "utahprivate" to "Download new public / private data and reclassify every existing trail",   // UTAHPRIV-2026-10-24; LANDSYNC-2026-11-02 (Fred 18:43); MENUROW-2026-12-03 (Fred 12-02 14:45): the row says what the panel title says (GtUtahPrivate.kt)
                 "ridertrails" to "Create trails from tracks",
                 "synctracks" to "Resync tracks with their files",
                 "trailsrc" to "Delete imported trails by source",   // TRAILCLEAN-2026-11-04 (Fred 08:49); TRAILSRCONLY-2026-11-04 (Fred 09:03): imports only

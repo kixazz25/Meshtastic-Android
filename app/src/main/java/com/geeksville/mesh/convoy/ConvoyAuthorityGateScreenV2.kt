@@ -8,6 +8,9 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -236,8 +239,20 @@ private fun evaluateState(context: android.content.Context, attempt: Int): Autho
     return result
 }
 
+// STARTUPSTD-2026-12-03 (Fred 12-03): the authority gate runs the SHARED startup process (GtStartup.kt, commonMain) --
+// install checks, housekeeping, location, radio question, Home State, rider profile -- with Android's primitives.
+// The 2.7f body below is kept, renamed ConvoyAuthorityGateScreenV2Retired and no longer called; it comes out
+// once the shared process is certified on both platforms.
 @Composable
-fun ConvoyAuthorityGateScreenV2(
+fun ConvoyAuthorityGateScreenV2(onProceed: () -> Unit, onExit: () -> Unit) {
+    val context = LocalContext.current
+    val prims = remember { com.geeksville.mesh.grouptrack.GtStartupAndroid(context.applicationContext) }
+    com.geeksville.mesh.grouptrack.GtStartupScreen(prims, onProceed, onExit)
+}
+
+@Suppress("unused")
+@Composable
+private fun ConvoyAuthorityGateScreenV2Retired(
     onProceed: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -317,96 +332,7 @@ fun ConvoyAuthorityGateScreenV2(
             }
         )
     }
-    var convTree by remember { mutableStateOf<android.net.Uri?>(null) }
-    var convBusy by remember { mutableStateOf(false) }
-    var convStep by remember { mutableStateOf("") }
-    var convResult by remember { mutableStateOf<String?>(null) }
-    var mapsInfo by remember {
-        mutableStateOf<GroupTrackConversion.MapsInfo?>(null)
-    }
-    val convScope = rememberCoroutineScope()
-
-    // \u2b50 The whole run, once the rider has answered the maps question.
-    val runConversion: (android.net.Uri, Boolean) -> Unit = { uri, withMaps ->
-        convBusy = true
-        convScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                val sb = StringBuilder()
-                // \u26a0 MAPS OUT FIRST, so GroupTrack can be renamed away without
-                // taking the tiles with it.
-                convStep = "moving maps out\u2026"
-                val movedOut = GroupTrackConversion.moveOutMaps(context, uri)
-                sb.append("maps moved out: ").append(movedOut).append("\n")
-
-                convStep = "copying data\u2026"
-                val out = GroupTrackConversion.run(context, uri) { p -> convStep = p }
-                sb.append(if (out.ok) "\u2713 data copied" else "\u2717 DATA COPY FAILED")
-                for (s in out.steps) {
-                    sb.append("\n  ").append(s.name).append(": ")
-                    sb.append(if (!s.found) "not present"
-                              else "${s.copied} item(s), ${s.bytes} bytes")
-                    for (i in s.items.filter { !it.ok }) {
-                        sb.append("\n    \u2717 ").append(i.path).append(" ")
-                        sb.append(i.error ?: "size ${i.srcBytes} -> ${i.dstBytes}")
-                    }
-                }
-
-                if (withMaps && out.ok) {
-                    convStep = "copying maps\u2026"
-                    val m = GroupTrackConversion.copyMaps(context, uri) { p -> convStep = p }
-                    sb.append("\n\nmaps: ").append(m.copied).append(" file(s), ")
-                    sb.append(m.bytes).append(" bytes")
-                    m.error?.let { sb.append(" \u2014 ").append(it) }
-                }
-
-                // \u26d4 RENAME ONLY AFTER A VERIFIED COPY. This is where the DELETE
-                // goes in the field build -- one operation swaps, nothing
-                // structural changes. \u26a0 Renaming a source that did not copy is
-                // how the data goes missing.
-                if (out.ok) {
-                    // WORDING-2026-09-13: they are DELETED now, not renamed.
-                    convStep = "removing the old files\u2026"
-                    val r = GroupTrackConversion.renameSources(context, uri)
-                    sb.append("\n\nremoved: ").append(
-                        if (r.isEmpty()) "nothing" else r.joinToString(", "))
-                }
-                sb.toString()
-            }
-            convBusy = false
-            convStep = ""
-            convResult = text
-            convDone = GroupTrackConversion.isComplete(context)
-        }
-    }
-
-    // FILEPICKNOTICE-2026-10-10: the panel before the folder chooser.
-    val treeNotice = rememberPickerNotice("to choose the Documents folder and allow access", "folder")
-
-    val pickTree = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
-    ) { uri: android.net.Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        // \u26a0 PERSIST IT. A later launch may still need the grant.
-        try {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-        } catch (e: Exception) {
-            gtLogger("ConvGate").w { "persist grant: ${e.message}" }
-        }
-        convTree = uri
-        // \u2b50 Look before asking: no maps means no question.
-        convScope.launch {
-            val info = withContext(Dispatchers.IO) {
-                androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
-                    ?.let { GroupTrackConversion.inspectMaps(context, it, false) }
-            }
-            if (info == null || info.files.isEmpty()) runConversion(uri, false)
-            else mapsInfo = info
-        }
-    }
+    // CONVOUT-2026-12-03: the conversion's state, runner and folder picker were here (removed).
 
     // CONVMENU-2026-09-12: ⛔ KEYED ON THE STORAGE CHOICE, not Unit.
     // ⚠ An early return further down does NOT unschedule an effect declared
@@ -569,146 +495,32 @@ fun ConvoyAuthorityGateScreenV2(
     //  \u26a0 And it returns before StartupHousekeeping.run() is ever called --
     //  run() opens the database files this replaces.
     // ══════════════════════════════════════════════════════════════════
+    // CONVOUT-2026-12-03 (Fred 05:38 / 05:53): the storage conversion is REMOVED. Its test still identifies an
+    // install too old to update -- not a fresh install AND no completed conversion record (data from before 2.6g).
+    // One screen in the GroupTrack standard theme (GtScheme bg + Gt panel/text/line: the same chrome as every panel),
+    // HELP install.tooold, no close. TERMINATE UPDATE = onExit (finish). Wording: Fred 05:53 / 05:56.
+    // Nothing else runs: housekeeping (LaunchedEffect(convDone)) is gated on convDone and never starts.
     if (!convDone) {
-        Surface(color = MshBg, modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.Surface(color = com.geeksville.mesh.grouptrack.GtScheme.current.value.bg, modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = "Storage Update",
-                    color = MshPrimary, fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(20.dp))
-
-                when {
-                    convBusy -> {
-                        // CONVPROGRESS-2026-09-13: \u2b50 THE COUNTER IS THE DIAGNOSTIC.
-                        // It proves the app is alive during a four-minute file, and
-                        // \u26d4 it settles whether "frozen" was ever real: if this
-                        // ticks while a 16 GB file copies, the screen was fine and
-                        // only the message was stale. If it freezes too, the
-                        // problem is elsewhere and a nicer message would have hidden
-                        // it.
-                        var elapsed by remember { mutableStateOf(0) }
-                        LaunchedEffect(Unit) {
-                            while (true) {
-                                kotlinx.coroutines.delay(1000)
-                                elapsed++
-                            }
-                        }
-                        GateBody(
-                            title = "Working",
-                            body = "Do not leave this screen.\n\n$convStep\n\n" +
-                                "%d:%02d elapsed".format(elapsed / 60, elapsed % 60)
-                        )
-                    }
-                    convResult != null -> {
-                        GateBody(title = "Result", body = convResult ?: "")
-                        Spacer(Modifier.height(20.dp))
-                        GateButton("CONTINUE") {
-                            convResult = null
-                            // \u26a0 If it did not complete, the screen comes back --
-                            // which is what we want while testing.
-                            convDone = GroupTrackConversion.isComplete(context)
-                        }
-                    }
-                    mapsInfo != null -> {
-                        val m = mapsInfo!!
-                        // \u26d4 THE SPACE CHECK IS AGAINST THE LARGEST SINGLE FILE.
-                        // SAT.mbtiles is 16 GB in ONE FILE and no loop can split
-                        // it, so that is the floor -- plus a reserve, because a
-                        // device run to nearly full slows badly.
-                        GateBody(
-                            title = "Your downloaded maps",
-                            body = if (m.canCopy)
-                                // WORDING-2026-09-13: \u26a0 SAY HOW LONG. Measured
-                                // 09-12: 16 GB in four minutes at ~70 MB/s, so a
-                                // 50 GB store is about twelve. "A while" tells a
-                                // rider nothing and they will leave the screen.
-                                "${m.files.size} file(s), ${m.total / 1024 / 1024} MB.\n" +
-                                "Largest is ${m.largest / 1024 / 1024} MB and you have " +
-                                "${m.free / 1024 / 1024} MB free.\n\n" +
-                                "Copying time depends on how much you have \u2014 a " +
-                                "large map store can run up to 15 minutes. Leave " +
-                                "this screen open.\n\n" +
-                                "Skipping means downloading them again."
-                            else
-                                // CONVFIX-2026-09-13: \u26d4 SAY THAT THEY ARE BEING
-                                // DELETED. The old wording said they "will need
-                                // downloading again", which reads as a future
-                                // inconvenience rather than 16 GB going now.
-                                "${m.files.size} file(s), ${m.total / 1024 / 1024} MB.\n\n" +
-                                "There is not enough room to copy them \u2014 the " +
-                                "largest is ${m.largest / 1024 / 1024} MB and you " +
-                                "need about ${m.shortfall / 1024 / 1024} MB more " +
-                                "free.\n\nTHESE MAPS WILL BE DELETED. You will " +
-                                "need to download them again when you have room."
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        if (m.canCopy) {
-                            GateButton("COPY MY MAPS") {
-                                mapsInfo = null
-                                convTree?.let { runConversion(it, true) }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            GateOutlineButton("SKIP MAPS") {
-                                mapsInfo = null
-                                convTree?.let { runConversion(it, false) }
-                            }
-                        } else {
-                            GateButton("CONTINUE WITHOUT MAPS") {
-                                mapsInfo = null
-                                convTree?.let { runConversion(it, false) }
-                            }
-                        }
-                    }
-                    // FIELDVERSION-2026-09-13: ⛔ the RESTORE branch
-                    // was here. It undid a previous run so the
-                    // conversion could be tested again -- scaffolding,
-                    // and gone now that the sources are DELETED rather
-                    // than renamed. ⚠ There is nothing left to restore
-                    // from on a device that has run this.
-                    else -> {
-                        // FIELDVERSION-2026-09-13: \u2b50 THE RIDER READS THIS ONCE,
-                        // unprompted, with no idea it was coming. It has to say
-                        // WHAT is happening, WHY, and WHAT TO TAP -- the system
-                        // picker looks like a file browser and people hunt for a
-                        // file to select when the answer is a folder.
-                        GateBody(
-                            title = "Storage update",
-                            // WORDING-2026-09-13: \u26a0 the instruction moved INTO the
-                            // body and the button became a plain GO. The old
-                            // button said SELECT DOCUMENTS and then the system
-                            // picker opened showing the CONTENTS of Documents,
-                            // which reads as a contradiction.
-                            body = "Your GroupTrack OG data is moving from the " +
-                                "public Documents folder to a private " +
-                                "application area. This is to satisfy Google's " +
-                                "All Files Access restrictions.\n\n" +
-                                "Your phone will open a folder chooser. " +
-                                "Choose the Documents folder and allow access.\n\n" +
-                                "All your data is moved first. Your maps are " +
-                                "handled separately in the next step."
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        GateButton("CONTINUE") {
-                            // CONVFIX-2026-09-13: \u26a0 open AT Documents where the
-                            // provider allows it. It did on Droid 1 by luck and
-                            // did not on Droid 2, which is how this surfaced.
-                            // \u2b50 A HINT, NOT A GUARANTEE -- some providers ignore
-                            // it, so the wording above must stand on its own.
-                            val hint = try {
-                                android.net.Uri.parse(
-                                    "content://com.android.externalstorage.documents/" +
-                                        "document/primary%3ADocuments")
-                            } catch (e: Exception) { null }
-                            treeNotice.ask { pickTree.launch(hint) }
-                        }
-                    }
+                Column(
+                    modifier = Modifier.widthIn(max = 520.dp)
+                        .background(Gt.panel, RoundedCornerShape(14.dp))
+                        .border(1.dp, Gt.line, RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.geeksville.mesh.grouptrack.GtDialogHead(
+                        "GroupTrack OG has detected an older unsupported version", "install.tooold", onExit, closeEnabled = false)
+                    Text("Update process can no longer continue.", color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Press TERMINATE UPDATE to cancel this update.", color = Gt.text, fontSize = 15.sp)
+                    Text("Then uninstall GroupTrack OG from your device. Once the uninstall has completed, install GroupTrack OG " +
+                        "again from Google Play to get the current version.", color = Gt.text, fontSize = 15.sp)
+                    com.geeksville.mesh.grouptrack.GtButton("TERMINATE UPDATE", onExit)
                 }
             }
         }

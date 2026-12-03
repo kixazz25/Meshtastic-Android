@@ -362,6 +362,7 @@ object GtFileHome {
      * ⛔ THE PREF KEY IS THE WHOLE GATE. Change the date in it to reset again; delete this function and
      * call ensure() directly when the cert code comes out before 2.8 ships.
      */
+    // STARTUPSTD-2026-12-03: a VERSION-SPECIFIC startup job, LEFT IN ITS HISTORICAL PLACE (Fred 06:14: not moved, annotated). New ones go in GtStartup.REGISTER -- see the notes at the top of GtStartup.kt.
     fun resetOnce(ctx: Context): Int {
         val p = ctx.getSharedPreferences("gt_filehome", Context.MODE_PRIVATE)
         val key = "reset_2026-11-17b"   // PATHDUMP-2026-11-17: re-armed

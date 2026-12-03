@@ -99,6 +99,7 @@ object GtMapConversion {
     }
 
     /** The startup entry point (MainActivity). Best effort: nothing here can stop GroupTrack starting. */
+    // STARTUPSTD-2026-12-03: a VERSION-SPECIFIC startup job, LEFT IN ITS HISTORICAL PLACE (Fred 06:14: not moved, annotated). New ones go in GtStartup.REGISTER -- see the notes at the top of GtStartup.kt.
     fun startup(context: Context) {
         val app = context.applicationContext
         val stores = try { oldStores() } catch (e: Exception) { log.e { "VECCONVERT check failed: ${e.message}" }; emptyList() }

@@ -1,0 +1,331 @@
+package com.geeksville.mesh.grouptrack
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.grouptrack.shared.net.GtRiderProfile
+import com.geeksville.mesh.convoy.GtRiderProfilePanel
+import com.geeksville.mesh.convoy.HomeStateImportController
+import com.geeksville.mesh.convoy.HomeStatePickerScreen
+import com.grouptrack.shared.log.gtLogger
+import com.grouptrack.shared.platform.GtBuildInfo
+import com.grouptrack.shared.settings.GtGroupMode
+import com.grouptrack.shared.settings.GtSettings
+import com.grouptrack.shared.startup.GtStartupHousekeeping
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/*
+ * STARTUPSTD-2026-12-03 (Fred 12-03 05:44-06:25): THE ONE STARTUP PROCESS, shared by Android and the iPad.
+ *
+ * Both platforms call GtStartupScreen. Every rule and the order live here; a platform supplies only the
+ * PRIMITIVES in GtStartupPrims (facts and actions only it can do). Order, every launch:
+ *
+ *   1. INSTALL AND UPDATE  -- version-specific checks (the register below). Tested every launch; each ACTS only
+ *                             when its condition is true; RESOLVED is recorded in the install ledger and the
+ *                             ledger entry is the proof (Fred 06:16: "we have to trust it is completed").
+ *                             A check may STOP the app (the unsupported-version screen).
+ *   2. HOUSEKEEPING        -- every-launch jobs (GtStartupHousekeeping.run, through the platform's existing call).
+ *                             Creates/opens the databases (initDb): a check that moves files runs BEFORE it
+ *                             (beforeDb = true), one that needs the databases runs after it.
+ *   3. BACKGROUND LOCATION -- "all the time". SKIP moves to the next step (Fred 06:25: on Android it used to jump
+ *                             to the map and skip the radio question and the Home State import).
+ *   4. RADIO QUESTION      -- asked until answered NO or a radio setup is saved; YES opens GRP Awareness.
+ *   5. HOME STATE          -- when there are no trails (or housekeeping cleared them).
+ *   6. RIDER PROFILE       -- until one is saved.
+ *   7. DONE                -- the last installed version is written to the ledger; the app opens.
+ *
+ * HOW TO ADD A VERSION-SPECIFIC STARTUP CHANGE (read before adding anything):
+ *  WHEN:  a change that must act once on existing installs because of a release -- a data move, a schema change,
+ *         a file reset, or "this install is too old to update". Work that runs every launch is housekeeping.
+ *  WHERE: one entry in REGISTER below. Never in platform code, a screen, MainActivity or the iPad app. Both
+ *         platforms run the same register; a check that can never fire on a platform still runs there.
+ *  ENTRY: id + release, beforeDb, TEST (reads platform facts), ACTION (STOP today; add actions here as needed).
+ *         The ledger entry is written ONLY when the check passed or its action succeeded -- never on failure,
+ *         so the next launch tries again.
+ *  RECORD: install_ledger.txt in the GroupTrack folder, one line per event, fields split by "|":
+ *         resolved|<check id>|<app version>|<time>|<result>   and   last|<app version>|<time>.
+ *         The file -- no SharedPreferences, no new dotfiles. Restores copy
+ *         the GroupTrack folder over the top, never replace it, or resolved checks run again.
+ *  EXISTING version jobs are NOT moved (Fred 06:14): schema converge (.schema_2026-09-03A, housekeeping),
+ *         the Android DB generation (.db_schema_version, SpatialDbManager) and the file-home reset
+ *         (GtFileHome.resetOnce) keep their own markers where they are.
+ *
+ * SCREEN STANDARD (Fred 06:24): every panel here is drawn by StartupPanel -- GtDialogHead (title, HELP, ISSUE, close)
+ * on Gt.panel with Gt.text, GtButton for actions. Text is never drawn on the screen background, only on the panel,
+ * so there is no blue-on-blue in either scheme.
+ */
+
+/** The platform's half. Facts and actions only; no rules. */
+interface GtStartupPrims {
+    /** Data from before the private-storage change (2.6g). Android: an update with no completed conversion record.
+     *  iPad: false -- no iPad version ever stored data that way. */
+    fun legacyStorageData(): Boolean
+    /** Housekeeping through the platform's existing entry (Android StartupHousekeeping.run, iPad GtIosStartup.run). */
+    fun housekeeping(): GtStartupHousekeeping.Result
+    /** Location "all the time". */
+    fun backgroundLocationGranted(): Boolean
+    /** Returns the action that asks for location "all the time"; [onAnswered] runs once the rider has answered. */
+    @Composable fun rememberBackgroundLocationRequest(onAnswered: () -> Unit): () -> Unit
+    /** A radio setup has been saved (then the radio question is not asked). */
+    fun radioSetupSaved(): Boolean
+    /** YES to the radio question: open GRP Awareness. */
+    fun openRadioConnect()
+    fun settings(): GtSettings
+    fun build(): GtBuildInfo
+    fun profileLoad(): GtRiderProfile?
+    /** Returns the user_id, or null when the save was refused (as GtProfileStore). */
+    fun profileSave(p: GtRiderProfile): String?
+    /** True where the app may close itself (Android). False on the iPad (Apple does not allow it). */
+    val canExit: Boolean
+}
+
+object GtStartup {
+    private val log = gtLogger("Startup")
+
+    enum class Step { CHECKING, UNSUPPORTED, READY, BACKGROUND, RADIO, HOME_STATE, PROFILE, DONE }
+    enum class Action { STOP_UNSUPPORTED }
+
+    /** One version-specific check. [test] true = the condition is present and [action] is needed. */
+    class Check(val id: String, val release: String, val beforeDb: Boolean, val test: (GtStartupPrims) -> Boolean, val action: Action)
+
+    /** THE REGISTER -- every version-specific startup check, in order. Add new ones at the end. */
+    val REGISTER: List<Check> = listOf(
+        // CONVOUT-2026-12-03 (Fred 05:38/05:53/06:06): the storage conversion is removed; its test now identifies an
+        // install too old to update. The iPad runs it too and it never fires there.
+        Check("storage-2.6g", "2.6g", beforeDb = true, test = { it.legacyStorageData() }, action = Action.STOP_UNSUPPORTED),
+    )
+
+    val step = mutableStateOf(Step.CHECKING)
+    val line = mutableStateOf("")
+    private var needsReload = false
+    private var backgroundSkipped = false
+    private var radioAnswered = false
+    private var homeStateDone = false
+    private var started = false
+
+    // -- the install ledger --------------------------------------------------------------------------------------
+    private const val LEDGER = "install_ledger.txt"
+    private fun ledgerPath() = HomeStateImportController.env().paths.groupTrackRoot() / LEDGER
+    private fun ledgerLines(): List<String> = try {
+        val fs = HomeStateImportController.env().files.fs
+        val p = ledgerPath()
+        if (fs.exists(p)) fs.read(p) { readUtf8() }.lines().filter { it.isNotBlank() } else emptyList()
+    } catch (e: Exception) { log.w { "ledger read: ${e.message}" }; emptyList() }
+    private fun resolvedIds(): Set<String> =
+        ledgerLines().filter { it.startsWith("resolved|") }.map { it.split("|").getOrElse(1) { "" } }.toSet()
+    private fun ledgerAppend(text: String) {
+        try {
+            val fs = HomeStateImportController.env().files.fs
+            val p = ledgerPath()
+            p.parent?.let { fs.createDirectories(it) }
+            val old = if (fs.exists(p)) fs.read(p) { readUtf8() } else ""
+            fs.write(p) { writeUtf8(old + text + "\n") }
+        } catch (e: Exception) { log.e { "ledger write FAILED: ${e.message}" } }
+    }
+    private fun now(): String = HomeStateImportController.env().clock.nowInstant()
+    /** The last version that completed startup ("" = a new install). */
+    fun lastVersion(): String =
+        ledgerLines().lastOrNull { it.startsWith("last|") }?.split("|")?.getOrElse(1) { "" } ?: ""
+
+    /** Runs the checks for one side of initDb. Returns false when the app must stop. */
+    private fun runChecks(p: GtStartupPrims, beforeDb: Boolean): Boolean {
+        val done = resolvedIds()
+        for (c in REGISTER.filter { it.beforeDb == beforeDb }) {
+            if (c.id in done) continue
+            val present = try { c.test(p) } catch (e: Exception) {
+                log.e { "check ${c.id} failed: ${e.message} -- not recorded, retried next launch" }; continue
+            }
+            if (!present) {
+                ledgerAppend("resolved|${c.id}|${p.build().appVersion()}|${now()}|not-present")
+                log.i { "check ${c.id}: not present -- resolved" }
+                continue
+            }
+            when (c.action) {
+                Action.STOP_UNSUPPORTED -> {
+                    log.w { "check ${c.id}: present -- this install is too old to update; stopping" }
+                    step.value = Step.UNSUPPORTED
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /** Called once per process by GtStartupScreen. */
+    suspend fun begin(p: GtStartupPrims) {
+        if (started) { next(p); return }
+        started = true
+        step.value = Step.CHECKING
+        val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
+        if (!go) return
+        step.value = Step.READY
+        line.value = "Checking your data before the map opens."
+        val hk = withContext(Dispatchers.Default) { p.housekeeping() }
+        needsReload = hk.needsReload
+        if (hk.error != null) log.w { "housekeeping: ${hk.error}" }
+        val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
+        if (!go2) return
+        next(p)
+    }
+
+    private fun radioNeedsAsking(p: GtStartupPrims): Boolean {
+        if (radioAnswered) return false
+        val a = p.settings().store(RADIO_STORE).getString(RADIO_KEY, "") ?: ""
+        if (a.isNotEmpty()) return false
+        if (p.radioSetupSaved()) return false
+        return true
+    }
+
+    /** Decides the next screen. Order = the 2.7f gate's order. */
+    suspend fun next(p: GtStartupPrims) {
+        val s = withContext(Dispatchers.Default) {
+            when {
+                !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
+                radioNeedsAsking(p) -> Step.RADIO
+                !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
+                p.profileLoad() == null -> Step.PROFILE
+                else -> {
+                    val v = p.build().appVersion()
+                    if (lastVersion() != v) ledgerAppend("last|$v|${now()}")
+                    Step.DONE
+                }
+            }
+        }
+        log.i { "next -> $s" }
+        step.value = s
+    }
+
+    fun skipBackground() { backgroundSkipped = true }
+    fun radioYes(p: GtStartupPrims) {
+        GtGroupMode.set(p.settings(), true)   // GRPMODE-2026-10-13: YES = group awareness on (before GRP Awareness opens)
+        radioAnswered = true                  // YES is not stored: asked again next launch until a setup is saved (2.7f)
+        p.openRadioConnect()
+    }
+    fun radioNo(p: GtStartupPrims) {
+        GtGroupMode.set(p.settings(), false)  // GRPMODE-2026-10-13: NO = this tablet only
+        radioAnswered = true
+        p.settings().store(RADIO_STORE).edit { putString(RADIO_KEY, "no") }
+    }
+    fun homeStateClosed() { homeStateDone = true }
+
+    /** Android's RadioSetupState store and key, so answers given in 2.7f carry over. */
+    const val RADIO_STORE = "grouptrack_radio_setup"
+    const val RADIO_KEY = "answer"
+}
+
+/** The one startup screen. [onProceed] opens the app; [onExit] closes it (Android only). */
+@Composable
+fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { GtStartup.begin(p) }
+    val advance: () -> Unit = { scope.launch { GtStartup.next(p) } }
+    val exit: () -> Unit = { if (p.canExit) onExit() }
+    when (GtStartup.step.value) {
+        GtStartup.Step.CHECKING, GtStartup.Step.READY ->
+            StartupPanel("GroupTrack OG — getting ready", "install.ready", exit, p.canExit) {
+                Text(GtStartup.line.value.ifEmpty { "Checking this install." }, color = Gt.text, fontSize = 15.sp)
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Gt.text)
+                Text("Please wait — do not interrupt.", color = Gt.text, fontSize = 13.sp)
+            }
+        GtStartup.Step.UNSUPPORTED ->
+            StartupPanel("GroupTrack OG has detected an older unsupported version", "install.tooold", exit, false) {
+                Text("Update process can no longer continue.", color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Press TERMINATE UPDATE to cancel this update.", color = Gt.text, fontSize = 15.sp)
+                Text("Then uninstall GroupTrack OG from your device. Once the uninstall has completed, install GroupTrack OG " +
+                    "again from Google Play to get the current version.", color = Gt.text, fontSize = 15.sp)
+                if (p.canExit) GtButton("TERMINATE UPDATE", onExit)
+            }
+        GtStartup.Step.BACKGROUND -> {
+            val ask = p.rememberBackgroundLocationRequest { advance() }
+            StartupPanel("Location all the time", "install.permissions", exit, p.canExit) {
+                Text("GroupTrack OG reports your position to your convoy while riding, even when the screen is off. " +
+                    "Without \"all the time\" location, track recording stops when the screen sleeps.", color = Gt.text, fontSize = 15.sp)
+                Text("You can continue without it and grant it later.", color = Gt.text, fontSize = 15.sp)
+                GtButton("ALLOW ALL THE TIME", ask)
+                GtButton("SKIP FOR NOW", { GtStartup.skipBackground(); advance() })
+            }
+        }
+        GtStartup.Step.RADIO ->
+            StartupPanel("Will you use a Meshtastic radio to see your group on the map?", "install.radio", exit, p.canExit) {
+                Text("GroupTrack OG uses TAK messaging. Any radio used with GroupTrack OG must be set up with the new " +
+                    "GroupTrack configuration.", color = Gt.text, fontSize = 14.sp)
+                Text("YES", color = Gt.text, fontWeight = FontWeight.Bold)
+                Text("Confirm you have the radio and it is now powered on. Then connect, select the GroupTrack default, and apply.",
+                    color = Gt.text, fontSize = 14.sp)
+                Text("If your tablet asks for a pairing code: 123456 is the default. If your radio has a screen and shows a " +
+                    "different code, use that one.", color = Gt.text, fontSize = 12.sp)
+                Text("Your user-profile callsign becomes the radio's name.", color = Gt.text, fontSize = 14.sp)
+                Text("More than one radio? Repeat this for each one: connect it in GRP Awareness and apply the GroupTrack " +
+                    "default to it. Change the callsign for each additional radio so it does not inherit yours.",
+                    color = Gt.text, fontSize = 12.sp)
+                Text("NO", color = Gt.text, fontWeight = FontWeight.Bold)
+                Text("You can change this later in Settings (Group awareness).", color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("You will set up your radio later. Before your first ride, use GRP Awareness to connect, select a ride, " +
+                    "and apply the new configuration.", color = Gt.text, fontSize = 14.sp)
+                GtButton("YES, I HAVE A RADIO", { GtStartup.radioYes(p); advance() })
+                GtButton("NO, THIS TABLET ONLY", { scope.launch { withContext(Dispatchers.Default) { GtStartup.radioNo(p) }; GtStartup.next(p) } })
+            }
+        GtStartup.Step.HOME_STATE ->
+            GtImportFrame(onClose = { GtStartup.homeStateClosed(); advance() }) {
+                HomeStatePickerScreen(onNavigateBack = { GtStartup.homeStateClosed(); advance() })
+            }
+        GtStartup.Step.PROFILE ->
+            Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg), contentAlignment = Alignment.Center) {
+                GtRiderProfilePanel(
+                    onSaved = advance,
+                    onCancel = null,   // first start: no Cancel (PROFILE-2026-09-22)
+                    load = { p.profileLoad() },
+                    save = { g -> p.profileSave(g) },
+                    help = {
+                        val chrome = LocalGtPanelChrome.current
+                        androidx.compose.material3.TextButton(onClick = { chrome.openHelp("install.profile") }) {
+                            Text("HELP", color = Gt.text)
+                        }
+                        chrome.IssueButton("install.profile", Gt.text)
+                    },
+                )
+            }
+        GtStartup.Step.DONE -> LaunchedEffect(Unit) { onProceed() }
+    }
+}
+
+/** The startup panel: the common header on the standard panel, text only on the panel (no blue-on-blue). */
+@Composable
+private fun StartupPanel(title: String, helpId: String, onClose: () -> Unit, closeEnabled: Boolean,
+                         content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 560.dp)
+                .background(Gt.panel, RoundedCornerShape(14.dp))
+                .border(1.dp, Gt.line, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GtDialogHead(title, helpId, onClose, closeEnabled = closeEnabled)
+            content()
+        }
+    }
+}

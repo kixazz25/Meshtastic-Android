@@ -160,6 +160,7 @@ object GtStartupHousekeeping {
      * ⚠ CLEAR BEFORE ALTER, ALWAYS -- the ALTER is only correct on an empty table.
      * ⚠ NO MARKER ON FAILURE -- the next launch tries again.
      */
+    // STARTUPSTD-2026-12-03: a VERSION-SPECIFIC startup job, LEFT IN ITS HISTORICAL PLACE (Fred 06:14: not moved, annotated). New ones go in GtStartup.REGISTER -- see the notes at the top of GtStartup.kt.
     private fun jobSchemaConverge(env: GtHkEnv): Result {
         if (env.markerExists(SCHEMA_MARKER)) {
             env.log("jobSchemaConverge: marker present -- nothing to do")

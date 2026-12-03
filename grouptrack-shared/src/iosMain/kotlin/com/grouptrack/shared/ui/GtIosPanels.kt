@@ -891,7 +891,7 @@ private object IosIssue {
 /** GtIssue.TO (GtIssue.kt:67). ⚠ UIActivityViewController cannot pre-address mail, so it is stated in the body. */
 private const val ISSUE_TO = "support@grouptrack.org"
 
-private object IosProfile {
+internal object IosProfile {   // STARTUPSTD-2026-12-03: internal -- the startup profile step uses it
     private val log = gtLogger("GtIosProfile")
     private var conn: androidx.sqlite.SQLiteConnection? = null
     private var tried = false
@@ -923,7 +923,7 @@ private object IosProfile {
  */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-private fun IosDocView(key: String, onClose: () -> Unit) {
+internal fun IosDocView(key: String, onClose: () -> Unit) {   // STARTUPSTD-2026-12-03: internal -- startup HELP
                 // IOSHELP-2026-11-19: the document, read from the BUNDLE by file path and shown in a
                 // WKWebView -- the UIKitView + WKWebView pattern GtVecMap.ios.kt already proves.
                 // ⚠ loadFileURL, not loadHTMLString: the manual is 10.8 MB of base64 screenshots.
