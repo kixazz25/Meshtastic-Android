@@ -2277,6 +2277,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 )
                                 // MAPLAUNCH-2026-12-01: the four map rows and the import rows -- ONE shared launch (Android: AreaDraw.kt)
                                 remember(vecQueue) { installIosMapHost(vecQueue, tileStore) { js(viewportJs) }; true }   // TRAILCLEAN2-2026-12-01: the map reload
+                                // STARTUPJOBS-2026-12-03: the shared process's first document and every-launch jobs (Android: GroupTrackScreen)
+                                androidx.compose.runtime.LaunchedEffect(Unit) {
+                                    com.geeksville.mesh.grouptrack.GtStartup.afterMapOpened(IosStartupPrims)
+                                    val d = com.geeksville.mesh.grouptrack.GtStartup.takeFirstDocument()
+                                    if (d.isNotEmpty()) docView.value = d
+                                }
                                 com.geeksville.mesh.grouptrack.GtMapLaunch()
                                 // IMPORTLAUNCH-2026-12-01: the running import's overlay (JOBSURF-2026-11-17), as Android Main.kt:593. Draws
                                 // nothing unless an import runs and its own screen is closed. HELP + ISSUE: C28-26424.

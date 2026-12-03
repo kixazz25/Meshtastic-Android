@@ -93,7 +93,8 @@ class MainActivity : ComponentActivity() {
 
         // [Fix2] Session-only: clear convoy saved frame on cold launch so a fresh app
         // start centers on GPS, not last session frame. Once per process (not rotation).
-        if (!convoyClearedThisProcess) {
+        // STARTUPJOBS-2026-12-03: the reset now runs in the shared startup process (GtStartup.begin), once per process.
+        if (false && !convoyClearedThisProcess) {
             com.geeksville.mesh.convoy.MapStateStore.deleteMap("convoy")
             convoyClearedThisProcess = true
         }

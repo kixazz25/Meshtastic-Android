@@ -21,6 +21,7 @@ import com.grouptrack.shared.settings.GtSettings
 import com.grouptrack.shared.startup.GtStartupHousekeeping
 import platform.CoreLocation.CLLocationManager
 import platform.UIKit.UIViewController
+import kotlinx.coroutines.launch
 
 /**
  * STARTUPSTD-2026-12-03: the iPad's PRIMITIVES for the shared startup process (GtStartup.kt) and the controller the
@@ -61,6 +62,23 @@ internal object IosStartupPrims : GtStartupPrims {
     override fun build(): GtBuildInfo = IosBuildInfo()
     override fun profileLoad(): GtRiderProfile? = IosProfile.store.load()
     override fun profileSave(p: GtRiderProfile): String? = IosProfile.store.save(p)
+
+    // STARTUPJOBS-2026-12-03
+    override fun releaseVersion(): String =
+        (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String) ?: "?"
+    /** No iPad release ever showed a document before the ledger existed. */
+    override fun legacyLastShownVersion(): String = ""
+    /** The same shared repair Android runs, scheduled with a coroutine where Android uses a thread. */
+    override fun dbAudit() {
+        com.grouptrack.shared.startup.GtDbAuditPort.repair(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) { delayMs, body ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                kotlinx.coroutines.delay(delayMs)
+                try { body() } catch (e: Exception) { com.grouptrack.shared.log.gtLogger("DbAudit").e { "DBREPAIR failed: ${e.message}" } }
+            }
+        }
+    }
+    /** The iPad makes each file-home folder where it writes (GtIosArtifactSink); there is no one-time reset to run. */
+    override fun fileHome() {}
 
     /** Apple does not allow an app to close itself. */
     override val canExit: Boolean = false

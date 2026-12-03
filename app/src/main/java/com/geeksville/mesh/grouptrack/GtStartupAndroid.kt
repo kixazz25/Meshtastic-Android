@@ -68,5 +68,15 @@ class GtStartupAndroid(private val ctx: Context) : GtStartupPrims {
     override fun profileSave(p: GtRiderProfile): String? = ConvoyProfileStore.save(
         RiderProfile(p.userId, p.firstName, p.lastName, p.callsign, p.email, p.cell, p.defaultRole, p.vehicleType, p.team))
 
+    // STARTUPJOBS-2026-12-03
+    override fun releaseVersion(): String = com.geeksville.mesh.BuildConfig.VERSION_NAME
+    /** MeshNavFold.docToShow's marker, read once so a rider updating from 2.7f gets the release notes, not the Quick Start. */
+    override fun legacyLastShownVersion(): String = try {
+        val f = java.io.File(com.geeksville.mesh.convoy.SpatialDbManager.dbDir(), "docs_shown_version")
+        if (f.exists()) f.readText().trim() else ""
+    } catch (e: Exception) { "" }
+    override fun dbAudit() = GtDbAudit.repair(ctx)
+    override fun fileHome() { com.geeksville.mesh.convoy.GtFileHome.resetOnce(ctx) }
+
     override val canExit: Boolean = true
 }

@@ -54,7 +54,11 @@ import kotlinx.coroutines.withContext
  *   4. RADIO QUESTION      -- asked until answered NO or a radio setup is saved; YES opens GRP Awareness.
  *   5. HOME STATE          -- when there are no trails (or housekeeping cleared them).
  *   6. RIDER PROFILE       -- until one is saved.
- *   7. DONE                -- the last installed version is written to the ledger; the app opens.
+ *   7. DONE                -- the first document is decided (Quick Start on a new install, release notes after an
+ *                             update), the last installed RELEASE is written to the ledger; the app opens.
+ *   8. AFTER THE MAP OPENS -- every-launch jobs that need the map host: DB audit, file home, backup check
+ *                             (STARTUPJOBS-2026-12-03, Fred 06:41: everything on startup in the common process).
+ *  (once per process, at the start: the convoy saved frame is cleared so a cold start centres on GPS -- was MainActivity)
  *
  * HOW TO ADD A VERSION-SPECIFIC STARTUP CHANGE (read before adding anything):
  *  WHEN:  a change that must act once on existing installs because of a release -- a data move, a schema change,
@@ -97,6 +101,14 @@ interface GtStartupPrims {
     fun profileLoad(): GtRiderProfile?
     /** Returns the user_id, or null when the save was refused (as GtProfileStore). */
     fun profileSave(p: GtRiderProfile): String?
+    /** The release a rider would name (Android VERSION_NAME, iPad CFBundleShortVersionString) -- no build stamp. */
+    fun releaseVersion(): String
+    /** The last release whose first document was shown, from before the ledger (Android: docs_shown_version). "" = none. */
+    fun legacyLastShownVersion(): String
+    /** Every launch, after the map opens: the database audit and repair (scheduled by the platform). */
+    fun dbAudit()
+    /** Every launch, after the map opens: the four file-home folders. */
+    fun fileHome()
     /** True where the app may close itself (Android). False on the iPad (Apple does not allow it). */
     val canExit: Boolean
 }
@@ -177,6 +189,11 @@ object GtStartup {
     suspend fun begin(p: GtStartupPrims) {
         if (started) { next(p); return }
         started = true
+        // STARTUPJOBS-2026-12-03: [Fix2] once per process -- clear the convoy saved frame so a cold start centres on GPS (was MainActivity).
+        try {
+            val env = HomeStateImportController.env()
+            com.grouptrack.shared.mapstate.GtMapState(env.files, env.paths).deleteMap("convoy")
+        } catch (e: Exception) { log.w { "convoy frame reset: ${e.message}" } }
         step.value = Step.CHECKING
         val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
         if (!go) return
@@ -207,7 +224,10 @@ object GtStartup {
                 !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
                 p.profileLoad() == null -> Step.PROFILE
                 else -> {
-                    val v = p.build().appVersion()
+                    // STARTUPJOBS-2026-12-03: the first document -- decided BEFORE the last release is written (was MeshNavFold.docToShow).
+                    val v = p.releaseVersion()
+                    val prev = lastVersion().ifEmpty { p.legacyLastShownVersion() }
+                    pendingDoc = when { prev.isEmpty() -> DOC_QUICKSTART; prev != v -> DOC_NOTES; else -> "" }
                     if (lastVersion() != v) ledgerAppend("last|$v|${now()}")
                     Step.DONE
                 }
@@ -215,6 +235,21 @@ object GtStartup {
         }
         log.i { "next -> $s" }
         step.value = s
+    }
+
+    const val DOC_QUICKSTART = "quickstart"
+    const val DOC_NOTES = "notes"
+    private var pendingDoc = ""
+    private var afterMapDone = false
+    /** The host's map screen asks once: which document to open first ("", DOC_QUICKSTART or DOC_NOTES). */
+    fun takeFirstDocument(): String { val d = pendingDoc; pendingDoc = ""; return d }
+    /** Every-launch jobs that need the map host (GtMapHost), once per process. Was GroupTrackScreen's C28-26333 block. */
+    fun afterMapOpened(p: GtStartupPrims) {
+        if (afterMapDone) return
+        afterMapDone = true
+        try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } }
+        try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } }
+        try { GtBackup.autoCheck() } catch (e: Exception) { log.e { "backup check: ${e.message}" } }   // BACKUPDR-2026-12-01: shared
     }
 
     fun skipBackground() { backgroundSkipped = true }

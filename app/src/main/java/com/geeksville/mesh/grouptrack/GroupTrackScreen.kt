@@ -414,14 +414,13 @@ fun GroupTrackScreen(
     // ⚠ It sets the SAME `docsView` the Help chooser uses, so the viewer and
     // its Close button are the ones already proven. Nothing new renders.
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        when (com.geeksville.mesh.convoy.MeshNavFold.docToShow(
-            context, com.geeksville.mesh.BuildConfig.VERSION_NAME
-        )) {
+        // STARTUPJOBS-2026-12-03: the decision is the shared process's (GtStartup.takeFirstDocument); the display stays here.
+        when (com.geeksville.mesh.grouptrack.GtStartup.takeFirstDocument()) {
             // WELCOMEONCE-2026-11-01 (Fred 07:37): the 2.7e screen once on a NEW install (its QUICK START opens the Quick Start);
             // an update gets the release notes as before -- the 2.7e screen comes only as the conversion itself, while old maps exist.
-            com.geeksville.mesh.convoy.MeshNavFold.DocToShow.QUICKSTART ->
+            com.geeksville.mesh.grouptrack.GtStartup.DOC_QUICKSTART ->
                 { if (GtMapConversion.stage.value.isEmpty()) GtMapConversion.stage.value = "info" }
-            com.geeksville.mesh.convoy.MeshNavFold.DocToShow.RELEASE_NOTES ->
+            com.geeksville.mesh.grouptrack.GtStartup.DOC_NOTES ->
                 docsView = "notes"
             else -> {}
         }
@@ -2917,9 +2916,8 @@ fun GroupTrackScreen(
         // C28-26333: three startup jobs that used to run from the layer's composition. They belong in
         // GtStartupHousekeeping; until the card is done they run here, where they ran before.
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            com.geeksville.mesh.grouptrack.GtDbAudit.repair(context.applicationContext)
-            com.geeksville.mesh.convoy.GtFileHome.resetOnce(context.applicationContext)
-            com.geeksville.mesh.grouptrack.GtBackup.autoCheck()   // BACKUPDR-2026-12-01: the shared check
+            // STARTUPJOBS-2026-12-03: the shared process runs them, once per process (GtStartup.afterMapOpened).
+            com.geeksville.mesh.grouptrack.GtStartup.afterMapOpened(com.geeksville.mesh.grouptrack.GtStartupAndroid(context.applicationContext))
         }
         // RESTOREQUEUE-2026-11-03: a recipe restore was queued -> the download queue.
         androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
