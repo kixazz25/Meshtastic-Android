@@ -1360,6 +1360,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // is Android's dispatch (RouteModule.kt:924).
         // AREADL-2026-11-25: vec_ports.js:64 hands the drawn box over, as Android's onAreaSelected (GroupTrackScreen.kt:913).
         // The relay already runs on the main thread, so the post is a direct call.
+        // IOSSTYLEONREADY-2026-12-03: the rider's palette at the one moment the page can take it -- Android's
+        // STYLEONREADY-2026-09-11 (GroupTrackScreen.kt:945-949). Without it the map kept its built-in colours after a
+        // restart while map_keys.json and the Map keys panel held the rider's (Fred 12-03 17:05).
+        else if (name == "onMapReady") {
+            js("setTrailStyles(" + TrailFilterState.styleJson() + ")")
+        }
         else if (name == "onAreaSelected") {
             val b = args.trim().removePrefix("[").removeSuffix("]").split(",").mapNotNull { it.trim().toDoubleOrNull() }
             if (b.size >= 4 && !com.geeksville.mesh.grouptrack.GtArea.take(b[0], b[1], b[2], b[3]) { r -> r() })

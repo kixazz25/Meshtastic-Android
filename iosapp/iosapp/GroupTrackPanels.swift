@@ -56,39 +56,16 @@ struct GroupTrackPanelsView: UIViewControllerRepresentable {
 struct GroupTrackPanelsScreen: View {
     @StateObject private var log = GroupTrackPanelLog()
     @State private var showLog = false
-    @State private var hideTabs = true
 
+    // IOSHUD-2026-12-03 (Fred 17:31: "hide and log buttons position over x ... on every iPad screen"):
+    // TABS/HIDE removed (no tab bar since IOSNOTABS); LOG is a development instrument only (#if DEBUG -- TestFlight and
+    // the App Store are Release builds) and sits BOTTOM-RIGHT, clear of every panel's header and close X.
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .bottomTrailing) {
             GroupTrackPanelsView(log: log)
                 .ignoresSafeArea()
-
-            // PANELHUD-2026-11-19: the instrument sits TOP-RIGHT and compact.
-            // A full-width strip pinned to .top covered A.MENU, which lives in the
-            // upper LEFT -- the HUD must not occupy panel real estate, because the
-            // thing being certified is exactly whether the panels have the glass.
+#if DEBUG
             VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 6) {
-                    // The tab bar sits on the manual's BOTTOM ROW (44 of 87 sub-topics),
-                    // so it is hidden by default and summoned when a tab is wanted.
-                    Button(action: { hideTabs.toggle() }) {
-                        Text(hideTabs ? "TABS" : "HIDE")
-                            .font(.system(size: 15, weight: .bold, design: .monospaced))
-                            .padding(.horizontal, 7).padding(.vertical, 4)
-                            .background(.black.opacity(0.72))
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
-                    }
-                    Button(action: { showLog.toggle() }) {
-                        Text(showLog ? "LOG -" : "LOG +")
-                            .font(.system(size: 15, weight: .bold, design: .monospaced))
-                            .padding(.horizontal, 7).padding(.vertical, 4)
-                            .background(.black.opacity(0.72))
-                            .foregroundStyle(.green)
-                            .clipShape(Capsule())
-                    }
-                }
-
                 if showLog {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(log.last)
@@ -111,17 +88,18 @@ struct GroupTrackPanelsScreen: View {
                     .frame(width: 860)
                     .background(.black.opacity(0.80))
                 }
+                Button(action: { showLog.toggle() }) {
+                    Text(showLog ? "LOG -" : "LOG +")
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(.black.opacity(0.72))
+                        .foregroundStyle(.green)
+                        .clipShape(Capsule())
+                }
             }
-            .padding(.top, 10)
+            .padding(.bottom, 24)
             .padding(.trailing, 10)
+#endif
         }
-        // iOS 16+; iPadOS 16 is the declared 2.8b floor (TARGETFLOOR).
-        .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
-        // PANELHUDFIX-2026-11-19 (Fred 09:38, stranded on the Compose tab with no bar):
-        // a TabView keeps its tabs alive, so a hide applied from inside THIS tab can persist
-        // after switching away -- and the screen you land on has no TABS button to undo it.
-        // Restoring on disappear makes that structurally impossible: the hide can only ever
-        // apply while the screen that owns the button is the one on display.
-        .onDisappear { hideTabs = false }
     }
 }
