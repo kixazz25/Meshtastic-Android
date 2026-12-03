@@ -11,7 +11,7 @@ import android.content.Context
  */
 class ConvoyMarkerRenderer(
     private val context: Context,
-    val onNodeTapped: (ConvoyNode) -> Unit = {}
+    val onNodeTapped: (GtConvoyNode) -> Unit = {}
 )
 
 /**

@@ -1852,7 +1852,7 @@ fun GroupTrackScreen(
         // ── CONTACT LOST banner ───────────────────────────────────────────
         if (convoyState.hasLost && hudMode != HudMode.COLLAPSED) {
             val lostNames = convoyState.nodes
-                .filter { it.status == ConvoyStatus.LOST }
+                .filter { it.status == GtConvoyStatus.LOST }
                 .map { it.callsign }
             ContactLostBanner(
                 lostCount = convoyState.lostCount,
@@ -3113,7 +3113,7 @@ fun GroupTrackScreen(
 
 @Composable
 fun GroupHud(
-    state: ConvoyEngine.ConvoyState,
+    state: GtConvoyEngine.ConvoyState,
     onModeChange: (HudMode) -> Unit,
     onNavigateToSettings: () -> Unit = {},
     trackActive: Boolean = false,
@@ -3224,7 +3224,7 @@ fun GroupHud(
 
 @Composable
 fun MyCartHud(
-    state: ConvoyEngine.ConvoyState,
+    state: GtConvoyEngine.ConvoyState,
     myCartId: String,
     onModeChange: (HudMode) -> Unit,
     onNavigateToSettings: () -> Unit = {}
@@ -3282,10 +3282,10 @@ fun MyCartHud(
 
 @Composable
 fun NodeDetailHud(
-    node: ConvoyNode,
+    node: GtConvoyNode,
     onDismiss: () -> Unit,
-    onRemove: (ConvoyNode) -> Unit = {},
-    onSetLead: (ConvoyNode) -> Unit = {}
+    onRemove: (GtConvoyNode) -> Unit = {},
+    onSetLead: (GtConvoyNode) -> Unit = {}
 ) {
     HudCard {
         // Title — cart callsign
@@ -3296,9 +3296,9 @@ fun NodeDetailHud(
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             HudStat("STATUS", node.status.name,
                 when (node.status) {
-                    ConvoyStatus.LOST        -> Color(0xFFF44336)
-                    ConvoyStatus.SIGNAL_DROP -> Color(0xFFFFFF00)
-                    ConvoyStatus.ACTIVE      -> Color(0xFF00CC44)
+                    GtConvoyStatus.LOST        -> Color(0xFFF44336)
+                    GtConvoyStatus.SIGNAL_DROP -> Color(0xFFFFFF00)
+                    GtConvoyStatus.ACTIVE      -> Color(0xFF00CC44)
                 })
             HudStat("SPD", "%.0f mph".format(node.speed_mph))
             HudStat("BAT", "${node.battery_pct}%")
@@ -3422,11 +3422,11 @@ fun HudStat(label: String, value: String, valueColor: Color = Color.White) {   /
 // tablet's check-in is known, so this cart is green with its role and every other radio is red, "not checked in", Rider.
 @Composable
 fun CartPickerPanel(
-    nodes: List<com.geeksville.mesh.convoy.ConvoyNode>,
+    nodes: List<com.geeksville.mesh.convoy.GtConvoyNode>,
     rideTitle: String,   // the checked-in ride's name, "No scheduled ride", or "" when not checked in
     rideSub: String,     // its date and rollout, or ""
     myRole: String,      // this tablet's check-in role ("leader"...), or "" when not checked in
-    onSelect: (com.geeksville.mesh.convoy.ConvoyNode) -> Unit,
+    onSelect: (com.geeksville.mesh.convoy.GtConvoyNode) -> Unit,
     onDismiss: () -> Unit,
     removed: Map<String, String>,              // CARTACTIVE-2026-09-30: nodeId -> callsign, removed on this tablet today
     onToggleActive: (String, String) -> Unit,  // CARTACTIVE-2026-09-30: one tap -- Active <-> Removed
@@ -3483,12 +3483,12 @@ fun CartPickerPanel(
                 } else {
                     // CARTPICKER5-2026-09-28 (Fred): Leader, Middle, Tail gunner first, then Riders -- checked-in Riders before bare
                     // radios; alphabetical within each. (Until the roles piece only this cart can show a special role.)
-                    fun rank(n: com.geeksville.mesh.convoy.ConvoyNode): Int {
+                    fun rank(n: com.geeksville.mesh.convoy.GtConvoyNode): Int {
                         val r = n.rideRole.ifBlank { if (n.isMyCart) myRole else "" }   // TICKDATA: the node's own role
                         val ci = r.isNotBlank()
                         return when (if (ci) r else "rider") { "leader" -> 0; "middle" -> 1; "tail_gunner" -> 2; else -> if (ci) 3 else 4 }
                     }
-                    nodes.sortedWith(compareBy<com.geeksville.mesh.convoy.ConvoyNode>({ rank(it) }, { it.callsign.lowercase() })).forEach { node ->
+                    nodes.sortedWith(compareBy<com.geeksville.mesh.convoy.GtConvoyNode>({ rank(it) }, { it.callsign.lowercase() })).forEach { node ->
                         // TICKDATA-2026-09-28 (Fred): each cart's OWN role, from the tick (your own cart falls back to your check-in).
                         val nodeRole = node.rideRole.ifBlank { if (node.isMyCart) myRole else "" }
                         val checkedIn = nodeRole.isNotBlank()

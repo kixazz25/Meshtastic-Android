@@ -54,8 +54,8 @@ class ConvoyViewModel @Inject constructor(
     private val commLink: com.grouptrack.comm.CommLink, // COMMLINK-2026-10-11: the radio link through the Comm API
 ) : ViewModel() {
 
-    private val _convoyState = MutableStateFlow(ConvoyEngine.ConvoyState.empty())
-    val convoyState: StateFlow<ConvoyEngine.ConvoyState> = _convoyState.asStateFlow()
+    private val _convoyState = MutableStateFlow(GtConvoyEngine.ConvoyState.empty())
+    val convoyState: StateFlow<GtConvoyEngine.ConvoyState> = _convoyState.asStateFlow()
     private val _rideState = MutableStateFlow(RideState.SOLO)
     val rideState: StateFlow<RideState> = _rideState.asStateFlow()
     private val _activeRide = MutableStateFlow<ConvoyEventConfig?>(null)
@@ -108,8 +108,8 @@ class ConvoyViewModel @Inject constructor(
     private val _pendingImportBanner = MutableStateFlow<String?>(null)
     val pendingImportBanner: StateFlow<String?> = _pendingImportBanner.asStateFlow()
     fun clearImportBanner() { _pendingImportBanner.value = null }
-    private val _selectedNode = MutableStateFlow<ConvoyNode?>(null)
-    val selectedNode: StateFlow<ConvoyNode?> = _selectedNode.asStateFlow()
+    private val _selectedNode = MutableStateFlow<GtConvoyNode?>(null)
+    val selectedNode: StateFlow<GtConvoyNode?> = _selectedNode.asStateFlow()
     private val _offTrackIds = MutableStateFlow<Set<String>>(emptySet())
     val offTrackIds: StateFlow<Set<String>> = _offTrackIds.asStateFlow()
     private val _trackActive = MutableStateFlow(false)
@@ -125,22 +125,13 @@ class ConvoyViewModel @Inject constructor(
     // HEARDBOARD-2026-10-14: THE CART BOARD's fields -- HERE, before init, because init starts the board's listener and on the main thread
     // it runs at once (10-14: a board used before its fields existed crashed the app at start-up).
     // Thread-safe maps: messages arrive on the main thread, tablet fixes possibly from the recording service.
-    @Volatile private var boardMyLastMs = 0L          // BOARDSHOW2-2026-10-15: when my cart last got a board report (one per reporting interval)
-    private var boardShownSig: List<List<Any?>>? = null  // BOARDSHOW2-2026-10-15: what the screen shows now. CODE RULE 1: null = nothing shown yet
     // LEADCLEAR-2026-10-15: the lead the board took FROM A LEADER REPORT. CODE RULE 1: null = the lead (if any) did not come from a report.
-    @Volatile private var reportedLeadId: String? = null
     @Volatile private var radioTrackLastFixMs = 0L   // RADIOTRACK-2026-10-15: the last radio fix fed to the recorder (new fixes only)
     // TICKSMALL-2026-10-15: channel use per radio (node number as text), from each received heard record. CODE RULE 1: null = not reported.
     private val boardUtil = java.util.concurrent.ConcurrentHashMap<String, Float>()   // HOTUTIL-2026-10-28: reported values only (a ConcurrentHashMap refuses null)
     // MYCARTMSG-2026-10-15: the tablet's GPS drives my cart. myTabletFixMs 0 = no tablet fix yet; myFixLat/Lon = the last position sent.
-    @Volatile private var myTabletFixMs = 0L
     // MYCARTRADIO-2026-10-18: when my radio last gave a FRESH position (its own time within 60 s). 0 = none yet -> the tablet is the fallback.
-    @Volatile private var myRadioFixMs = 0L
     // ROLEPOS-2026-10-19: my radio's own last fresh position (valid when myRadioFixMs != 0). The role report sends THIS -- everybody else sees the radio.
-    @Volatile private var myRadioLat = 0.0
-    @Volatile private var myRadioLon = 0.0
-    @Volatile private var myFixLat = 0.0
-    @Volatile private var myFixLon = 0.0
     // LEADTRACKBOARD-2026-10-18 (build 1): the RECEIVING QUEUE -- every real report the board takes goes in, stamped with its received time; ONE
     // consumer (in init) runs the LEAD CART routine (TRACKRULES-2026-10-19, TrackRules.kt) + off-track and marks the ride-JSON hook.
     // Declared ABOVE init. CODE RULE 1: no nullable fields here.
@@ -177,10 +168,10 @@ class ConvoyViewModel @Inject constructor(
     // TRACKORDER-2026-10-18: the newest report time taken into the queue per cart -- an older position never draws a track backwards. Above init.
     private val trackLastMsgT = java.util.concurrent.ConcurrentHashMap<String, Long>()
     // TRACKRULES-2026-10-19: MyTrack (my cart's reports -> a track nobody drew) removed -- my track is the recorder's WRITTEN points (MyCartProcess).
-    private val boardCarts = java.util.concurrent.ConcurrentHashMap<String, ConvoyNode>()
-    private val boardSpeedStart = java.util.concurrent.ConcurrentHashMap<String, Triple<Long, Double, Double>>()
-    private val boardSpeedLast = java.util.concurrent.ConcurrentHashMap<String, Float>()
-    @Volatile private var boardState = ConvoyEngine.ConvoyState.empty()
+    // BOARDA2-2026-12-03: THE CART BOARD is shared code (GtBoard, commonMain). It is installed HERE, before init, with this ViewModel's
+    // values (boardHost) and the same thread-safe maps as before (messages on the main thread, fixes possibly from the recorder).
+    private val boardInstalled = GtBoard.install(boardHost(), java.util.concurrent.ConcurrentHashMap(),
+        java.util.concurrent.ConcurrentHashMap(), java.util.concurrent.ConcurrentHashMap())
 
     // The locked lead node ID — set by user via lead selection dialog before ride start
     private var lockedLeadNodeId: String? = null
@@ -228,7 +219,7 @@ class ConvoyViewModel @Inject constructor(
         // so only this branch's wording was wrong. ⚠ 16 chars where DROID was 12, in a 12 sp
         // monospace lamp: if it clips, "DEVICE GPS" parallels "RADIO GPS" and fits.
     } else {
-        val ok = System.currentTimeMillis() - myRadioFixMs < 45_000L
+        val ok = System.currentTimeMillis() - GtBoard.myRadioFixMs < 45_000L
         Pair(ok, if (ok) "RADIO GPS" else "NO RADIO GPS")
     }
 
@@ -308,7 +299,7 @@ class ConvoyViewModel @Inject constructor(
         // IDENTITY: Set _myCartId ONCE — my radio node from Meshtastic, or !phone if no radio
         val myNum = myRadioNum()   // COMMIDENT-2026-10-09
         _myCartId.value = if (myNum != null) "!%08x".format(myNum) else "!phone"
-        val nodes = boardCarts.values.toList()   // TICKREMOVE-2026-10-20: the board's carts (the carts the screen shows) -- was the tick's readLiveNodes()
+        val nodes = GtBoard.carts.values.toList()   // TICKREMOVE-2026-10-20: the board's carts (the carts the screen shows) -- was the tick's readLiveNodes()
 
         // LEADCLEAN-2026-09-29 (Fred): the lead comes from a Leader report (the tick) or the rider's pick at REC -- nothing
         // else. Only a solo ride leads itself: one cart -> it, none -> my cart. Several carts and no lead -> it stays
@@ -397,9 +388,9 @@ class ConvoyViewModel @Inject constructor(
                 runCatching {
                     // ROLEPOS-2026-10-19 (Fred 10-19 13:07 "everybody else sees the radio"): the report carries MY RADIO'S own last position, never the
                     // tablet's (since ONEFEED my cart = the tablet -> it gave every other tablet a second, different position for my cart).
-                    if (myRadioFixMs == 0L) { gtLogger("ROLEREPORT").w { "ROLEPOS-2026-10-19 ROLEREPORT #$n: no radio position yet -- skipped" }; return@runCatching }
-                    val lat = myRadioLat
-                    val lon = myRadioLon
+                    if (GtBoard.myRadioFixMs == 0L) { gtLogger("ROLEREPORT").w { "ROLEPOS-2026-10-19 ROLEREPORT #$n: no radio position yet -- skipped" }; return@runCatching }
+                    val lat = GtBoard.myRadioLat
+                    val lon = GtBoard.myRadioLon
                     val cs = checkIn.value?.callsign?.trim()?.ifEmpty { null } ?: profileCallsign.ifEmpty { "GroupTrack" }
                     // COMMSEND-2026-10-08 (2.7b cycle 1 step 2a): the report is a CoT message handed to the Comm API; the mesh
                     // translator (app module) turns it into the same TAK V1 report on port 72 as before -- same bytes on the air.
@@ -521,18 +512,18 @@ class ConvoyViewModel @Inject constructor(
     private val _showLeadTrack = MutableStateFlow(true)
     val showLeadTrack: StateFlow<Boolean> = _showLeadTrack.asStateFlow()
 
-    private val _leadTrackSegments = MutableStateFlow<List<ConvoyEngine.LeadTrackSegment>>(emptyList())
-    val leadTrackSegments: StateFlow<List<ConvoyEngine.LeadTrackSegment>> = _leadTrackSegments.asStateFlow()
-    private val _gpsTrailSegments = MutableStateFlow<List<ConvoyEngine.LeadTrackSegment>>(emptyList())
-    val gpsTrailSegments: StateFlow<List<ConvoyEngine.LeadTrackSegment>> = _gpsTrailSegments.asStateFlow()
-    private val _routeTrailSegments = MutableStateFlow<List<ConvoyEngine.LeadTrackSegment>>(emptyList())
-    val routeTrailSegments: StateFlow<List<ConvoyEngine.LeadTrackSegment>> = _routeTrailSegments.asStateFlow()
+    private val _leadTrackSegments = MutableStateFlow<List<GtConvoyEngine.LeadTrackSegment>>(emptyList())
+    val leadTrackSegments: StateFlow<List<GtConvoyEngine.LeadTrackSegment>> = _leadTrackSegments.asStateFlow()
+    private val _gpsTrailSegments = MutableStateFlow<List<GtConvoyEngine.LeadTrackSegment>>(emptyList())
+    val gpsTrailSegments: StateFlow<List<GtConvoyEngine.LeadTrackSegment>> = _gpsTrailSegments.asStateFlow()
+    private val _routeTrailSegments = MutableStateFlow<List<GtConvoyEngine.LeadTrackSegment>>(emptyList())
+    val routeTrailSegments: StateFlow<List<GtConvoyEngine.LeadTrackSegment>> = _routeTrailSegments.asStateFlow()
     private var rideStartTimeMs: Long = 0L  // Unix ms when startGroupTrack() was called
 
     private val _routeRecording = MutableStateFlow(false)
     val routeRecording: StateFlow<Boolean> = _routeRecording.asStateFlow()
-    private val _offTrackNodes = MutableStateFlow<List<ConvoyNode>>(emptyList())
-    val offTrackNodes: StateFlow<List<ConvoyNode>> = _offTrackNodes.asStateFlow()
+    private val _offTrackNodes = MutableStateFlow<List<GtConvoyNode>>(emptyList())
+    val offTrackNodes: StateFlow<List<GtConvoyNode>> = _offTrackNodes.asStateFlow()
     private var admissionWindowHours: Int = 1
 
     // CARTACTIVE-2026-09-30 (Fred): nodeId -> callsign of carts removed on this tablet today (the settings store,
@@ -555,8 +546,9 @@ class ConvoyViewModel @Inject constructor(
             settingsRepository.admissionWindowHours.collect { admissionWindowHours = it }
         }
         // GRPMODE2-2026-10-13 (bug fix): the saved alert values were never read back -- after every restart the built-in ones applied.
-        viewModelScope.launch { settingsRepository.signalDropMinutes.collect { ConvoyConfig.SIGNAL_DROP_MINUTES = it } }
-        viewModelScope.launch { settingsRepository.signalLostMinutes.collect { ConvoyConfig.LOST_MINUTES = it } }
+        // BOARDA1-2026-12-03: the shared GtConvoyEngine reads its own two values (BOARDMATH seam) -- set from the SAME saved settings.
+        viewModelScope.launch { settingsRepository.signalDropMinutes.collect { ConvoyConfig.SIGNAL_DROP_MINUTES = it; GtConvoyEngine.dropMinutes = it } }
+        viewModelScope.launch { settingsRepository.signalLostMinutes.collect { ConvoyConfig.LOST_MINUTES = it; GtConvoyEngine.lostMinutes = it } }
         viewModelScope.launch { settingsRepository.offTrackMilesSaved.collect { v -> if (v != null) ConvoyConfig.OFF_TRACK_MILES = v } }
         // CARTACTIVE-2026-09-30 (Fred): carts removed on this tablet today -- the tick skips them, SELECT CART lists them.
         viewModelScope.launch {
@@ -607,12 +599,12 @@ class ConvoyViewModel @Inject constructor(
                     // HOTUTIL-2026-10-28: a null put crashed every start (10-28). CODE RULE 1: null = no device report from that radio yet -> not in the average.
                     val util = e.member.channelUtilPct
                     if (util != null) boardUtil[e.member.id] = util else boardUtil.remove(e.member.id)
-                    val utils = boardCarts.keys.mapNotNull { id -> id.removePrefix("!").toLongOrNull(16)?.toInt()?.toString()?.let { boardUtil[it] } }
+                    val utils = GtBoard.carts.keys.mapNotNull { id -> id.removePrefix("!").toLongOrNull(16)?.toInt()?.toString()?.let { boardUtil[it] } }
                     _avgChannelUtil.value = if (utils.isEmpty()) 0f else utils.average().toFloat().takeIf { !it.isNaN() } ?: 0f
                     // STATSPANEL-2026-10-20: the ride statistics keep every report -- only while group awareness is on (Fred 10-20)
                     if (GroupMode.on.value) {
-                        val fresh = System.currentTimeMillis() - myRadioFixMs < 120_000L
-                        RideStats.onHeard(e.member, myRadioNum()?.toString(), if (fresh) myRadioLat else null, if (fresh) myRadioLon else null, System.currentTimeMillis())   // RIDESTATS-2026-11-21: the clock is the caller's
+                        val fresh = System.currentTimeMillis() - GtBoard.myRadioFixMs < 120_000L
+                        RideStats.onHeard(e.member, myRadioNum()?.toString(), if (fresh) GtBoard.myRadioLat else null, if (fresh) GtBoard.myRadioLon else null, System.currentTimeMillis())   // RIDESTATS-2026-11-21: the clock is the caller's
                     }
                 }
             }
@@ -623,7 +615,7 @@ class ConvoyViewModel @Inject constructor(
             androidx.compose.runtime.snapshotFlow { GroupMode.on.value }.collect { on ->
                 if (!on) {
                     boardRecompute(System.currentTimeMillis())
-                    gtLogger("TICKSHADOW").i { "GROUPOFF-2026-10-15: group awareness off -- board now ${boardCarts.size} cart(s)" }
+                    gtLogger("TICKSHADOW").i { "GROUPOFF-2026-10-15: group awareness off -- board now ${GtBoard.carts.size} cart(s)" }
                 }
             }
         }
@@ -632,10 +624,10 @@ class ConvoyViewModel @Inject constructor(
         viewModelScope.launch {
             androidx.compose.runtime.snapshotFlow { checkIn.value != null }.collect { checkedIn ->
                 val myNum = myRadioNum()
-                for ((id, c) in boardCarts) {
+                for ((id, c) in GtBoard.carts) {
                     val num = id.removePrefix("!").toLongOrNull(16)?.toInt() ?: continue   // "!phone" (no radio): no role to set
                     val role = if (!checkedIn) "" else takRideRole(num).ifBlank { if (num == myNum) (checkIn.value?.role ?: "") else "" }
-                    if (role != c.rideRole) boardCarts[id] = c.copy(rideRole = role)
+                    if (role != c.rideRole) GtBoard.carts[id] = c.copy(rideRole = role)
                 }
                 boardRecompute(System.currentTimeMillis())
                 gtLogger("TICKSHADOW").i { "ROLESHOW-2026-10-15: checked in = $checkedIn -- roles " + (if (checkedIn) "shown" else "hidden") }
@@ -651,11 +643,11 @@ class ConvoyViewModel @Inject constructor(
                 if (!clearedForThisFailure && h.attempts >= 3 && GroupMode.on.value) {
                     clearedForThisFailure = true
                     enterAndroidMode()   // ANDROIDMODE1: the tick's stores, the lead, the lead track; the screen keeps my cart only
-                    reportedLeadId = null
+                    GtBoard.reportedLeadId = null
                     val mine = resolveMyCartId()
-                    boardCarts.keys.retainAll { it == mine }; boardSpeedStart.keys.retainAll { it == mine }; boardSpeedLast.keys.retainAll { it == mine }
+                    GtBoard.carts.keys.retainAll { it == mine }; GtBoard.speedStart.keys.retainAll { it == mine }; GtBoard.speedLast.keys.retainAll { it == mine }
                     boardRecompute(System.currentTimeMillis())
-                    gtLogger("ANDROIDMODE").i { "FAILCLEAR-2026-10-15: 3 failed reconnects -- Android only (other carts cleared, group awareness stays on; board ${boardCarts.size} cart(s))" }
+                    gtLogger("ANDROIDMODE").i { "FAILCLEAR-2026-10-15: 3 failed reconnects -- Android only (other carts cleared, group awareness stays on; board ${GtBoard.carts.size} cart(s))" }
                 }
             }
         }
@@ -736,11 +728,11 @@ class ConvoyViewModel @Inject constructor(
         setLeadCart(null)                                   // no group, no lead (Fred 10-14)
         _routeTrailSegments.value = emptyList()             // the drawn lead track
         trackQueue.trySend(TrackEntry.Reset)                 // LEADTRACKBOARD-2026-10-18: Android mode -- the board's lead track too
-        _convoyState.value = if (myNodes.isEmpty()) ConvoyEngine.ConvoyState.empty()
-            else ConvoyEngine.compute(nodes = myNodes, myCartId = mine, nowMs = System.currentTimeMillis())
+        _convoyState.value = if (myNodes.isEmpty()) GtConvoyEngine.ConvoyState.empty()
+            else GtConvoyEngine.compute(nodes = myNodes, myCartId = mine, nowMs = System.currentTimeMillis())
         gtLogger("ANDROIDMODE").i { "ANDROIDMODE1-2026-10-14: Android mode -- other carts cleared (kept my cart: ${myNodes.size})" }
     }
-    fun onMarkerTapped(node: ConvoyNode) { _selectedNode.value = node; _hudMode.value = HudMode.NODE }
+    fun onMarkerTapped(node: GtConvoyNode) { _selectedNode.value = node; _hudMode.value = HudMode.NODE }
     fun dismissNodeHud() { _selectedNode.value = null; _hudMode.value = if (GroupMode.on.value) HudMode.GROUP else HudMode.MY_CART }   // GRPMODE-2026-10-13
 
     private val _currentIntervalSecs = MutableStateFlow(5)
@@ -832,7 +824,7 @@ class ConvoyViewModel @Inject constructor(
         _selectedNode.value = null
         _hudMode.value = HudMode.GROUP
         val current = _convoyState.value
-        boardCarts.remove(nodeId)   // BOARDSHOW2-2026-10-15: off the board too, or the next payload redraws it
+        GtBoard.carts.remove(nodeId)   // BOARDSHOW2-2026-10-15: off the board too, or the next payload redraws it
         _convoyState.value = current.copy(nodes = current.nodes.filter { it.nodeId != nodeId })
     }
 
@@ -859,10 +851,10 @@ class ConvoyViewModel @Inject constructor(
                 svc.onSleepTriggered = { recordingState.value = RecordingState.SLEEPING }
                 // TRACKRULES-2026-10-19 (Fred 10-19): my track = the points the recorder WROTE (MyCartProcess) -- the GPX and the screen are the same points.
                 svc.onTrackWritten = { written ->
-                    val add = ArrayList<ConvoyEngine.LeadTrackSegment>()
+                    val add = ArrayList<GtConvoyEngine.LeadTrackSegment>()
                     for (w in written) {
                         val pLat = lastGpsLat; val pLon = lastGpsLon
-                        if (pLat != null && pLon != null) add.add(ConvoyEngine.LeadTrackSegment(startLat = pLat, startLon = pLon, endLat = w.lat, endLon = w.lon, color = "#2E75B6"))
+                        if (pLat != null && pLon != null) add.add(GtConvoyEngine.LeadTrackSegment(startLat = pLat, startLon = pLon, endLat = w.lat, endLon = w.lon, color = "#2E75B6"))
                         lastGpsLat = w.lat; lastGpsLon = w.lon
                     }
                     if (add.isNotEmpty()) _gpsTrailSegments.value = _gpsTrailSegments.value + add
@@ -1003,146 +995,16 @@ class ConvoyViewModel @Inject constructor(
 
     /** A tablet GPS fix (T2's hook). CODE RULE 1: loc null = the recording service's fix (position only). */
     private fun onBoardMyFix(lat: Double, lon: Double, loc: android.location.Location?) {
-        // MYCARTMSG-2026-10-15: my cart ALWAYS uses the tablet's GPS (was: radio talking -> my cart is the radio's record, which never moved)
+        // BOARDA2-2026-12-03: the board is GtBoard.myFix (shared). The network-position warning stays here -- it reads Android's provider name.
         if (lat == 0.0 && lon == 0.0) return
-        val now = System.currentTimeMillis()
-        // BOARDSHOW2-2026-10-15 (Fred 09:49): an Android fix is the tablet's sensor, not a received message -- my cart gets ONE board report
-        // per reporting interval, from the latest fix, like every other cart. CODE RULE 1: interval null = not read from the radio yet -> 6 s.
         // TICKSMALL-2026-10-15: the network-position warning follows each tablet fix (network = will not work on the trail)
         if (loc != null) _networkPositionWarning.value = loc.provider == android.location.LocationManager.NETWORK_PROVIDER ||
             (loc.hasAccuracy() && loc.accuracy > 30f)   // ONEFEED-2026-10-19: fused has no "network" label -- worse than 30 m = a Wi-Fi/cell guess
-        val everyMs = (reportingNowSecs.value ?: 6) * 1000L
-        myTabletFixMs = now
-        // MYCARTMSG-2026-10-15 (Fred 17:46): a message only when the GPS position CHANGED -- else one keep-alive per reporting interval
-        val moved = lat != myFixLat || lon != myFixLon
-        if (!moved && now - boardMyLastMs < everyMs) return
-        boardMyLastMs = now; myFixLat = lat; myFixLon = lon
-        val myNumNow = myRadioNum()
-        if (myNumNow != null && GroupMode.on.value) {
-            // my cart as a CoT message, through the SAME path as every other cart (Fred 17:16)
-            val myId = "!%08x".format(myNumNow)
-            val prevMine = boardCarts[myId]
-            val fixMs = loc?.time?.takeIf { it > 0L } ?: now
-            val msg = com.grouptrack.comm.CommMessage(
-                uid = "MESHTASTIC-" + myId, type = "a-f-G-U-C", how = "m-g",
-                timeMs = fixMs, startMs = fixMs, staleAtMs = now + everyMs,
-                point = com.grouptrack.comm.CotPoint(lat, lon, haeM = loc?.takeIf { it.hasAltitude() }?.altitude, ceM = null, leM = null),
-                // CODE RULE 1 (callsign): the board's name for my cart, else the radio name table, else the id
-                callsign = prevMine?.callsign ?: (commMessaging.memberName(myNumNow.toString()) ?: myId),
-                role = com.grouptrack.comm.Role.RIDER,   // display role comes from the role store / check-in (cartFromMessage)
-                team = "Cyan",
-                track = loc?.takeIf { it.hasSpeed() && it.hasBearing() }?.let { com.grouptrack.comm.CotTrack(it.speed.toDouble(), it.bearing.toDouble()) },
-                batteryPct = prevMine?.battery_pct,   // the radio's battery, as last shown
-                groupTrack = null,
-            )
-            onBoardMessage(msg, fromTablet = true)
-            return
-        }
-        // no radio known, or Android only (group awareness off): the existing tablet cart below
-        val alt = ((loc?.altitude ?: 0.0) * 3.28084).toInt()
-        val spd = (loc?.speed ?: 0f) * 2.23694f
-        val hdg = loc?.bearing ?: 0f
-        var cart = myTabletCart(lat, lon, alt, spd, hdg, loc, now)
-        if (loc == null) {
-            val prevMe = boardCarts[cart.nodeId]
-            cart = cart.copy(speed_mph = prevMe?.speed_mph ?: 0f, heading_deg = prevMe?.heading_deg ?: 0f,
-                tabletLat = lat, tabletLon = lon, tabletFixMs = now)
-        }
-        boardCarts[cart.nodeId] = cart
-        // MYTRACKMSG-2026-10-18: the tablet-only path (no radio known / group awareness off) feeds the queue too -- a rider without a radio sees his track
-        if (_trackActive.value) trackQueue.trySend(TrackEntry.Real(cart.nodeId, TrackPoint(lat, lon), now, now, cart.nodeId == lockedLeadNodeId, true))
-        boardRecompute(now)
+        GtBoard.myFix(lat, lon, loc?.let { boardFix(it) })
     }
 
     /** EVERY message: status for every cart from the time since it was last heard, order, lead / tail, distances. No timer. */
-    private fun boardRecompute(now: Long) {
-        val mine = resolveMyCartId()
-        if (mine != "!phone") boardCarts.remove("!phone")                // my radio identified: the tablet-only id is gone
-        // Group awareness OFF = Android mode = my cart only -- a board rule, applied on EVERY payload (Fred 13:09).
-        if (!GroupMode.on.value && boardCarts.keys.any { it != mine }) {
-            boardCarts.keys.retainAll { it == mine }; boardSpeedStart.keys.retainAll { it == mine }; boardSpeedLast.keys.retainAll { it == mine }
-            gtLogger("TICKSHADOW").i { "board: group awareness off -- my cart only (${boardCarts.size})" }
-        }
-        // ADMITWINDOW-2026-11-20 v4 (Fred 11-20 12:19): "when we populate the map and the cart array which populates the map
-        // the radio has to be heard from within the time period on the slider's setting. that means we need to retrieve the
-        // values from the node database and compare."  THE CART ARRAY IS THE NODE DATABASE INTERSECTED WITH THE WINDOW.
-        // The clock is node.lastHeard (Node.kt:51, "the last time we've seen this node"), reached through
-        // commMessaging.members() as Member.lastHeardMs -- the half of HEARDSHADOW-2026-10-13 D3 that was never built
-        // ("the admission window ... are GroupTrack display rules", Fred 10-13 D3).
-        // Not the cart's own report clock: a parked cart sends no position packets (smart broadcast, RADIODIST30), so its cart
-        // goes quiet while its radio is still heard -- v1 tested that clock and dropped exactly the carts that are present.
-        // A radio outside the window is not in the group, so it is never on the map, whatever created its cart and whether or
-        // not the node database still holds a position for it. CODE RULE 2: compared here, at the point of contact, every tick.
-        val nodes = run {
-            val floorMs = now - admissionWindowHours * 3_600_000L
-            // ADMITWINDOW-2026-11-20 v5: group awareness OFF -> MY CART ONLY. ANDROIDMODE1-2026-10-14 (Fred 10-14): Android mode
-            // starts empty and nothing from before can come back -- so the node database is not read at all in that mode,
-            // or it would re-admit every radio the guard above (:1057) just cleared out of boardCarts.
-            if (!GroupMode.on.value) return@run listOfNotNull(boardCarts[mine])
-            val members = runCatching { commMessaging.members() }.getOrNull().orEmpty()
-            val admitted = members.mapNotNull { m ->
-                val num = m.id.toLongOrNull()?.toInt() ?: return@mapNotNull null
-                ("!%08x".format(num)) to m
-            }.filter { (_, m) -> m.lastHeardMs >= floorMs }
-            val out = ArrayList<ConvoyNode>()
-            boardCarts[mine]?.let { out.add(it) }                       // MY CART IS NEVER DROPPED
-            for ((nodeId, m) in admitted) {
-                if (nodeId == mine) continue
-                if (nodeId in _removedCarts.value) continue             // CARTACTIVE-2026-09-30: removed on this tablet
-                val existing = boardCarts[nodeId]
-                // an existing cart was built from a CoT message and carries more (speed window, roles) -- keep it, but take the
-                // node database's position when the cart has none yet.
-                out.add(when {
-                    existing == null -> cartFromMember(nodeId, m)
-                    existing.latitude == 0.0 && existing.longitude == 0.0 && m.latitude != null && m.longitude != null ->
-                        existing.copy(latitude = m.latitude!!, longitude = m.longitude!!)
-                    else -> existing
-                })
-            }
-            // android.util.Log, NOT gtLogger -- gtLogger output does not reach logcat (proven 11-20).
-            android.util.Log.i("ADMITWINDOW", "window " + admissionWindowHours + " hr -> " + out.size + " cart(s) from " +
-                members.size + " node(s) in the node db: " + members.joinToString("; ") { m ->
-                    m.id + " " + m.callsign + " heard " + ((now - m.lastHeardMs) / 60_000L) + " min ago" +
-                        (if (m.latitude == null) " NO POSITION" else "") +
-                        " -> " + (if (m.lastHeardMs >= floorMs) "IN" else "OUT")
-                })
-            out
-        }
-        // LEADBOARD-2026-10-15 (T5.4b, ROLETICK moved): a cart reporting Leader is the lead -- set through setLeadCart only when it differs.
-        // No Leader reported -> the lead keeps its value (as before). The tail comes from roles below (tail_gunner), as before.
-        val reportedLeader = nodes.firstOrNull { it.rideRole == "leader" }?.nodeId
-        if (reportedLeader != null) {
-            if (reportedLeader != lockedLeadNodeId) {
-                setLeadCart(reportedLeader)
-                gtLogger("ROLEREPORT").i { "LEADBOARD-2026-10-15 applied at ${System.currentTimeMillis()}: lead = " + reportedLeader }
-            }
-            reportedLeadId = reportedLeader   // LEADCLEAR-2026-10-15
-        } else if (reportedLeadId != null && lockedLeadNodeId == reportedLeadId) {
-            // LEADCLEAR-2026-10-15 (Fred 13:19): the Leader dropped the role and nobody claims it -> NO lead (a REC pick is never cleared here)
-            setLeadCart(null)
-            gtLogger("ROLEREPORT").i { "LEADCLEAR-2026-10-15: no Leader reported any more -- lead " + reportedLeadId + " cleared" }
-            reportedLeadId = null
-        }
-        // ADMITWINDOW-2026-11-20 v4: ConvoyEngine orders by projection (:87) and measures with haversine (:132-151), neither
-        // guarded against 0,0 -- a cart with no position would sort to an end and read thousands of miles. The engine sees only
-        // positioned carts; one with no position is appended after, convoyPosition 0. It is in the group and has nowhere to draw.
-        val positioned = nodes.filter { it.latitude != 0.0 || it.longitude != 0.0 }
-        val unpositioned = nodes.filter { it.latitude == 0.0 && it.longitude == 0.0 }
-        boardState = (if (positioned.isEmpty()) ConvoyEngine.ConvoyState.empty() else ConvoyEngine.compute(
-            nodes = positioned, myCartId = mine, nowMs = now,
-            leadLocked = _leadLockedFlag, lockedLeadNodeId = lockedLeadNodeId,
-            tailNodeId = positioned.firstOrNull { it.rideRole == "tail_gunner" }?.nodeId))
-            .let { st -> if (unpositioned.isEmpty()) st else st.copy(nodes = st.nodes + unpositioned.map { it.copy(convoyPosition = 0) }) }
-        run {   // BOARDSHOW2-2026-10-15: the screen draws from the board -- updated only when something VISIBLE changed (TICKREMOVE-2026-10-20: no flag)
-            val sig = boardState.nodes.sortedBy { it.nodeId }.map { listOf<Any?>(it.nodeId, it.latitude, it.longitude, it.status, it.isLead, it.callsign, it.rideRole) }
-            if (sig != boardShownSig) { boardShownSig = sig; _convoyState.value = boardState }
-            GrpAwarenessLauncher.ridingGroup.value = boardState.nodes.any { !it.isMyCart }   // TICKSMALL-2026-10-15: the power-cycle banner's condition
-            // PANELBOARD-2026-10-15 (T5.4d, the tick's refresh moved): an open cart panel shows that cart's latest values on every payload
-            if (_hudMode.value == HudMode.NODE && _selectedNode.value != null) {
-                _selectedNode.value = boardState.nodes.firstOrNull { it.nodeId == _selectedNode.value?.nodeId }
-            }
-        }
-    }
+    private fun boardRecompute(now: Long) = GtBoard.recompute(now)   // BOARDA2-2026-12-03: the board is shared (GtBoard)
 
 
 
@@ -1298,145 +1160,69 @@ class ConvoyViewModel @Inject constructor(
     }
 
     /** COTBOARD-2026-10-15 (T5.4a-2): a CoT message was received -- the board's input (the twin of onBoardHeard, which T5.5 removes). */
-    private fun onBoardMessage(msg: com.grouptrack.comm.CommMessage, fromTablet: Boolean = false) {   // MYCARTMSG-2026-10-15: fromTablet = my cart from the tablet's GPS
-        if (!GroupMode.on.value) return                                  // Android only: no radios
-        // the radio number from the uid (MESHTASTIC-!<node id>, the comm side's rule). CODE RULE 1: null = not a radio we know how to read
-        val num = msg.uid.removePrefix("MESHTASTIC-!").toLongOrNull(16)?.toInt() ?: return
-        val myNum = myRadioNum()
-        // MYCARTRADIO-2026-10-18 (Fred 10-18 09:34): MY RADIO'S FIX ALWAYS WINS; the tablet is the fallback when there is no radio fix.
-        // (was MYCARTMSG-2026-10-15: any tablet fix in the last 15 s -- network fixes included -- threw my radio's report away.)
-        val nowMine = System.currentTimeMillis()
-        if (!fromTablet && num == myNum) {
-            // a stored position replayed at connect is OLD (A3) -> not a fix; the report still counts as heard on the board below
-            val rp = msg.point   // ROLEPOS-2026-10-19: keep the position with the time
-            if (rp != null && msg.timeMs > nowMine - 60_000L) { myRadioFixMs = nowMine; myRadioLat = rp.latitude; myRadioLon = rp.longitude
-                if (GroupMode.on.value) RideStats.onMine(nowMine, rp.latitude, rp.longitude) }   // STATSPANEL-2026-10-20
-        }
-        if (!fromTablet) polyOnMessage(num, myNum, msg, nowMine)   // POLYLINE-2026-10-20: the lead's dead air + its own fixes
-        if (fromTablet && myNum != null && !tabletHasGps && commLink.health.value.talking && nowMine - myRadioFixMs < 45_000L) return   // the radio is driving my cart (ONEFEED-2026-10-19: only on a tablet without GPS)
-        val id = "!%08x".format(num)
-        val now = System.currentTimeMillis()
-        // ONEFEED-2026-10-19 (Fred 10-19 12:05/12:21): on a tablet WITH GPS my radio's own CoT does not move my cart (it is still heard; on a tablet
-        // without GPS it still feeds the recorder below). My cart is the Android feed's CoT message (fromTablet).
-        val skipMine = !fromTablet && num == myNum && tabletHasGps
-        val cart = if (skipMine) null else cartFromMessage(msg, num, now, myNum, getPhoneLocation(), { boardCarts[it] }, boardSpeedStart, boardSpeedLast)
-        if (!skipMine) { if (cart == null) boardCarts.remove(id) else boardCarts[id] = cart }
-        // LEADTRACKBOARD-2026-10-18: the REAL report into the receiving queue (REC on -- as the tick's lead track). A report without a point is not a move.
-        val qp = msg.point
-        if (cart != null && qp != null && _trackActive.value && msg.timeMs > (trackLastMsgT[id] ?: 0L)) {   // TRACKORDER-2026-10-18: newer only
-            trackLastMsgT[id] = msg.timeMs
-            trackQueue.trySend(TrackEntry.Real(id, TrackPoint(qp.latitude, qp.longitude), now, msg.timeMs, id == lockedLeadNodeId, id == resolveMyCartId()))
-        }
-        // RADIOTRACK-2026-10-15 (T5.4c, the tick's feed moved): my radio's NEW fix -> the track recorder (tablet without GPS, REC on), altitude in METRES
-        val rp = msg.point
-        if (num == myNum && rp != null && msg.timeMs != radioTrackLastFixMs && gpsService?.useRadioGps == true && _routeRecording.value) {
-            radioTrackLastFixMs = msg.timeMs
-            gpsService?.onRadioPosition(rp.latitude, rp.longitude, rp.haeM ?: 0.0)   // CODE RULE 1: haeM null = no altitude sent -> 0
-        }
-        boardRecompute(now)
-    }
+    private fun onBoardMessage(msg: com.grouptrack.comm.CommMessage, fromTablet: Boolean = false) =
+        GtBoard.message(msg, fromTablet)   // BOARDA2-2026-12-03: the board is shared (GtBoard)
 
-    /**
-     * COTBOARD-2026-10-15 (T5.4a-2, Plan v3 4a/4d): the board's display rules READING CoT -- the same rules as cartFromMember (which the tick
-     * keeps until T5.5 removes both), CoT fields in. Board only: no tick logs, no last-known map, no GPS start.
-     * Speed: the radio's ground_speed when sent, else the 60-s window as before. Heard = the moment the message arrived.
-     * CODE RULE 1 (return): null = not shown (removed on this tablet, or no position and nothing to fall back on).
-     */
-    /**
-     * ADMITWINDOW-2026-11-20 v4: a cart built from the NODE DATABASE (Member), for a radio heard inside the admission window
-     * that has not yet produced a CoT message on this board. COTBOARD-2026-10-15 referenced cartFromMember and never wrote it.
-     * CODE RULE 1 on every null below: the transport did not report that value (an IP transport carries no radio link quality),
-     * so the cart shows the field's own "not reported" value, exactly as cartFromMessage does.
-     */
-    private fun cartFromMember(nodeId: String, m: com.grouptrack.comm.Member): ConvoyNode = ConvoyNode(
-        nodeId = nodeId,
-        callsign = m.callsign,
-        latitude = m.latitude ?: 0.0,            // 0,0 = this radio has sent no position: listed, and no map path draws it
-        longitude = m.longitude ?: 0.0,
-        altitude_m = m.altitudeM ?: 0,
-        heading_deg = m.headingDeg ?: 0f,
-        battery_pct = m.batteryPct ?: 100,
-        snr_db = m.snr ?: 0f,
-        lastSeenMs = m.lastHeardMs,              // the radio's clock -- the value the window was compared against
-        rideRole = "",                           // no TAK ride role until this radio reports one
-    )
+    /** BOARDA2-2026-12-03: android.location.Location -> the board's fix (the same fields the board read). */
+    private fun boardFix(l: android.location.Location) = GtBoardFix(l.latitude, l.longitude, l.altitude, l.hasAltitude(),
+        l.speed, l.bearing, l.hasSpeed() && l.hasBearing(), l.time)
 
-    private fun cartFromMessage(
-        msg: com.grouptrack.comm.CommMessage, num: Int, nowMs: Long, myNum: Int?, myTablet: android.location.Location?,
-        prev: (String) -> ConvoyNode?,
-        speedStart: MutableMap<String, Triple<Long, Double, Double>>, speedLast: MutableMap<String, Float>,
-    ): ConvoyNode? {
-        val nodeId = "!%08x".format(num)
-        if (nodeId in _removedCarts.value && num != myNum) return null   // CARTACTIVE-2026-09-30: removed on this tablet
-        val p = msg.point
-        val prevPos = prev(nodeId)?.takeIf { it.latitude != 0.0 || it.longitude != 0.0 }?.let { Pair(it.latitude, it.longitude) }
-        val latLon: Pair<Double, Double> = if (p != null) {
-            // stale rebroadcast (fix older than the ride start): keep the previous position, else the reported one (RECSTALE3)
-            val isStale = rideStartTimeMs > 0L && msg.timeMs > 0L && msg.timeMs < rideStartTimeMs
-            if (isStale) prevPos ?: Pair(p.latitude, p.longitude) else Pair(p.latitude, p.longitude)
-        } else if (num != myNum) {
-            prevPos ?: return null                                       // LINKFIX: others -- the previous position, else not shown
-        } else {
-            val phone = myTablet ?: return null                          // MY radio without a position: the tablet's GPS
-            if (phone.latitude == 0.0 && phone.longitude == 0.0) return null
-            Pair(phone.latitude, phone.longitude)
-        }
-        val windowMph = run {   // the 60-second window, as cartFromMember
-            val windowStart = speedStart[nodeId]
-            if (windowStart == null) {
-                speedStart[nodeId] = Triple(nowMs, latLon.first, latLon.second); 0f
-            } else {
-                val (startMs, startLat, startLon) = windowStart
-                if (nowMs - startMs >= 60_000L) {
-                    val speed = ConvoyEngine.haversineMiles(startLat, startLon, latLon.first, latLon.second) * 60f
-                    speedLast[nodeId] = speed
-                    speedStart[nodeId] = Triple(nowMs, latLon.first, latLon.second)
-                    speed
-                } else speedLast[nodeId] ?: 0f
+    /** BOARDA2-2026-12-03: the board's platform values -- each one the ViewModel member the board read before it moved to GtBoard.
+     *  onReal / onTabletCart / onPolyline carry the board's ride-recording lines UNCHANGED (they stay Android's). */
+    private fun boardHost(): GtBoardHost = object : GtBoardHost {
+        override fun nowMs(): Long = System.currentTimeMillis()
+        override fun myRadioNum(): Int? = this@ConvoyViewModel.myRadioNum()
+        override fun myCartId(): String = resolveMyCartId()
+        override fun tabletHasGps(): Boolean = this@ConvoyViewModel.tabletHasGps
+        override fun linkTalking(): Boolean = commLink.health.value.talking
+        override fun reportingSecs(): Int? = reportingNowSecs.value
+        override fun memberName(num: String): String? = commMessaging.memberName(num)
+        override fun members(): List<com.grouptrack.comm.Member> = commMessaging.members()
+        override fun rideRole(num: Int): String = takRideRole(num)
+        override fun checkedIn(): Boolean = checkIn.value != null
+        override fun checkInRole(): String = checkIn.value?.role ?: ""
+        override fun callsign(): String = tickCallsign()
+        override fun rideStartMs(): Long = rideStartTimeMs
+        override fun admissionWindowHours(): Int = this@ConvoyViewModel.admissionWindowHours
+        override fun removedCarts(): Map<String, String> = _removedCarts.value
+        override fun tabletFix(): GtBoardFix? = getPhoneLocation()?.let { boardFix(it) }
+        override fun lockedLeadId(): String? = lockedLeadNodeId
+        override fun leadLocked(): Boolean = _leadLockedFlag
+        override fun setLead(id: String?) = setLeadCart(id)
+        override fun show(state: GtConvoyEngine.ConvoyState) { _convoyState.value = state }
+        override fun refreshed(state: GtConvoyEngine.ConvoyState) {
+            GrpAwarenessLauncher.ridingGroup.value = state.nodes.any { !it.isMyCart }   // TICKSMALL-2026-10-15: the power-cycle banner's condition
+            // PANELBOARD-2026-10-15 (T5.4d, the tick's refresh moved): an open cart panel shows that cart's latest values on every payload
+            if (_hudMode.value == HudMode.NODE && _selectedNode.value != null) {
+                _selectedNode.value = state.nodes.firstOrNull { it.nodeId == _selectedNode.value?.nodeId }
             }
         }
-        val radioMph = msg.track?.speedMps?.let { (it * 2.23694).toFloat() }   // CODE RULE 1: null = the radio sent no ground_speed
-        val mine = num == myNum
-        return ConvoyNode(
-            nodeId = nodeId,
-            callsign = msg.callsign,
-            // ROLESHOW-2026-10-15 (Fred 13:07): roles only while THIS tablet is checked in -- otherwise the cart shows without a role
-            rideRole = if (checkIn.value == null) "" else takRideRole(num).ifBlank { if (mine) (checkIn.value?.role ?: "") else "" },   // OWNROLE (as cartFromMember)
-            latitude = latLon.first,
-            longitude = latLon.second,
-            altitude_m = ((p?.haeM ?: 0.0) * 3.28084).toInt(),          // feet (the field is misnamed); radios send sea level (COTMSG log)
-            speed_mph = radioMph ?: windowMph,
-            heading_deg = msg.track?.courseDeg?.toFloat() ?: 0f,
-            battery_pct = msg.batteryPct ?: 0,
-            radioLat = if (mine) p?.latitude else null, radioLon = if (mine) p?.longitude else null,
-            radioFixMs = if (mine) msg.timeMs else null,
-            tabletLat = if (mine) myTablet?.latitude else null, tabletLon = if (mine) myTablet?.longitude else null,
-            tabletFixMs = if (mine) myTablet?.let { if (it.time > 0L) it.time else nowMs } else null,
-            lastSeenMs = nowMs,
-            prevSeenMs = prev(nodeId)?.lastSeenMs ?: 0L,   // PANELGAP-2026-10-15: the previous report's time (0 = first report)
-            cotType = msg.type,
-            timestampUtc = java.time.Instant.ofEpochMilli(nowMs).toString()
-        )
+        // android.util.Log, NOT gtLogger -- gtLogger output does not reach logcat (proven 11-20).
+        override fun logcat(tag: String, msg: String) { android.util.Log.i(tag, msg) }
+        override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) = polyOnMessage(num, myNum, msg, nowMs)
+        override fun onReal(cart: GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {
+            val now = nowMs
+            // LEADTRACKBOARD-2026-10-18: the REAL report into the receiving queue (REC on -- as the tick's lead track). A report without a point is not a move.
+            val qp = msg.point
+            if (cart != null && qp != null && _trackActive.value && msg.timeMs > (trackLastMsgT[id] ?: 0L)) {   // TRACKORDER-2026-10-18: newer only
+                trackLastMsgT[id] = msg.timeMs
+                trackQueue.trySend(TrackEntry.Real(id, TrackPoint(qp.latitude, qp.longitude), now, msg.timeMs, id == lockedLeadNodeId, id == resolveMyCartId()))
+            }
+            // RADIOTRACK-2026-10-15 (T5.4c, the tick's feed moved): my radio's NEW fix -> the track recorder (tablet without GPS, REC on), altitude in METRES
+            val rp = msg.point
+            if (num == myNum && rp != null && msg.timeMs != radioTrackLastFixMs && gpsService?.useRadioGps == true && _routeRecording.value) {
+                radioTrackLastFixMs = msg.timeMs
+                gpsService?.onRadioPosition(rp.latitude, rp.longitude, rp.haeM ?: 0.0)   // CODE RULE 1: haeM null = no altitude sent -> 0
+            }
+        }
+        override fun onTabletCart(cart: GtConvoyNode, lat: Double, lon: Double, nowMs: Long) {
+            val now = nowMs
+            // MYTRACKMSG-2026-10-18: the tablet-only path (no radio known / group awareness off) feeds the queue too -- a rider without a radio sees his track
+            if (_trackActive.value) trackQueue.trySend(TrackEntry.Real(cart.nodeId, TrackPoint(lat, lon), now, now, cart.nodeId == lockedLeadNodeId, true))
+        }
     }
 
-    /** HEARDBOARD-2026-10-14: my cart from the TABLET (Android mode / Android data) -- MOVED unchanged from readLiveNodes' phone path so the
-     *  tick and the cart board build it the same way. CODE RULE 1: loc null = no live fix (the tick's previous position is used). */
-    private fun myTabletCart(lat: Double, lon: Double, alt: Int, spd: Float, hdg: Float, loc: android.location.Location?, nowMs: Long): ConvoyNode = ConvoyNode(
-        nodeId = resolveMyCartId(),   // LINKFIX-2026-10-03: the SAME cart id in both modes (my radio's, else !phone)
-        // TICKDATA-2026-09-28 (Fred): the rider's callsign (was the device model, e.g. "P50") and the check-in's role.
-        callsign = tickCallsign(),
-        rideRole = checkIn.value?.role ?: "",
-        latitude = lat,
-        longitude = lon,
-        altitude_m = alt,
-        speed_mph = spd,
-        heading_deg = hdg,
-        battery_pct = 100,
-        lastSeenMs = nowMs,
-        status = ConvoyStatus.ACTIVE,
-        tabletLat = loc?.latitude, tabletLon = loc?.longitude,   // HEARDSWITCH-2026-10-13: my cart's tablet fix (recorded)
-        tabletFixMs = loc?.let { if (it.time > 0L) it.time else nowMs }
-    )
+    // BOARDA2-2026-12-03: cartFromMember / cartFromMessage / myTabletCart moved to GtBoard (shared), verbatim.
 
 
     sealed class DownloadState {
