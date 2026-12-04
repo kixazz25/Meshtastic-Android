@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>GroupTrack 2.8b — Mesh radio software: state and clean-up plan (12-03)</title>
+<style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;max-width:980px;margin:24px auto;padding:0 16px;color:#1d2733;line-height:1.45}
+h1{font-size:22px;border-bottom:3px solid #2E75B6;padding-bottom:6px}h2{font-size:17px;color:#2E75B6;margin-top:26px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}td,th{border:1px solid #c8d3de;padding:5px 7px;vertical-align:top;text-align:left}
+th{background:#eaf1f8}code{background:#f2f4f7;padding:0 3px;border-radius:3px;font-size:12.5px}.done{color:#0a7a2f;font-weight:bold}.no{color:#b3261e;font-weight:bold}.part{color:#a65f00;font-weight:bold}
+.note{background:#fff7e0;border-left:4px solid #e0a800;padding:8px 12px}</style></head><body>
+<h1>GroupTrack 2.8b &mdash; Mesh radio software: state and clean-up plan</h1>
+<p>Written 2026-12-03 21:15 at Fred&rsquo;s request (&ldquo;clear concise notes on mesh radio software state and the approach and details on how to clean up missing functionality&rdquo;). Measured from the code, the git history and the navxref drill of the two mesh launch points. The same lists live on checklist v42 (EOD card and MESH DRILL 12-03).</p>
+
+<h2>1 &middot; Where it stands tonight</h2>
+<p><b>Working (20:43, Fred: &ldquo;both devices show both carts&rdquo;):</b> iPad 1 and Droid 1, radios connected, group awareness on &mdash; each device shows both carts at their broadcast positions, names from the radios, check-in callsign on my own cart. The board (engine, board, drawing) is ONE shared code base on both platforms.</p>
+<p><b>Not working yet:</b> roles do not cross from the iPad (it sends nothing); the iPad cannot write a radio&rsquo;s configuration; several screens exist only on Android; the iPad has no HUD screens, no checked-in carts view, no lead track.</p>
+<p><b>Rule fixed today (Fred 19:40&ndash;19:44):</b> a cart&rsquo;s position is ONLY an actual broadcast received this session &mdash; never node data, never a last-known position. A cart heard inside the admission window keeps its last broadcast position until heard again or removed by hand (HOLDPOS). Root of the 11-20 regression found in git and removed (BROADCASTONLY).</p>
+
+<h2>2 &middot; How the mesh software is built (the layers)</h2>
+<table><tr><th>Layer</th><th>What it is</th><th>Rule</th></tr>
+<tr><td>Launch points</td><td><b>GRP Awareness</b> (connect, scan, forget, Bluetooth, apply ride, radio settings, nodes) and <b>Radio setup</b> (apply a ride&rsquo;s config, saved setups, compare). Every mesh interaction starts at one of the two.</td><td>shared launch</td></tr>
+<tr><td>Screens</td><td>Compose panels the launch points open.</td><td>shared screen; a platform copy only where the OS dictates (GRP Awareness &mdash; Bluetooth, pairing, permissions)</td></tr>
+<tr><td>Processes</td><td>Board, role reports, check-in, recording, lead track.</td><td>shared process</td></tr>
+<tr><td>Comm API (contract)</td><td><code>grouptrack-comm</code>: CommLink, CommIdentity, CommConfig, CommMessaging, CommMenus. GroupTrack talks ONLY to this.</td><td>one contract</td></tr>
+<tr><td>Platform comm (actuals)</td><td>Android: <code>Mesh*</code> classes over Meshtastic&rsquo;s core services (plus GroupTrack additions inside Meshtastic core: TAK receive, name/role/seen stores). iPad: <code>GtIos*</code> classes over the Meshtastic KMP SDK 0.2.0.</td><td>per platform &mdash; correct; rules inside them shared where possible (GtTakRules)</td></tr>
+</table>
+
+<h2>3 &middot; State by piece</h2>
+<table><tr><th>Piece</th><th>Android</th><th>iPad</th><th>State</th></tr>
+<tr><td>Board: engine, board, drawing</td><td colspan="2">shared (GtConvoyEngine, GtBoard, GtBoardDraw)</td><td class="done">DONE</td></tr>
+<tr><td>Radio identity (number, name)</td><td>MeshCommIdentity</td><td>GtIosCommIdentity</td><td class="done">DONE</td></tr>
+<tr><td>Connect / disconnect / radio list</td><td>MeshCommLink</td><td>GtIosCommLink</td><td class="done">DONE</td></tr>
+<tr><td>Hear radios, members</td><td>MeshCommMessaging</td><td>GtIosCommMessaging</td><td class="done">DONE</td></tr>
+<tr><td>Read TAK reports (position, name, role)</td><td>own copy in Meshtastic core</td><td>shared GtTakRules</td><td class="part">iPad DONE &middot; Android to move onto the shared rules</td></tr>
+<tr><td>Send my role claim (every 30 s)</td><td>ConvoyViewModel ROLEREPORT + MeshTakTranslator</td><td>nothing (deliver = not supported)</td><td class="no">NOT STARTED on iPad</td></tr>
+<tr><td>Hand my GPS to my radio (every 30 s)</td><td>Meshtastic provide-location</td><td>nothing</td><td class="no">NOT STARTED on iPad</td></tr>
+<tr><td>Automatic config write (radio name = callsign, ride config)</td><td>RadioConfigurator + Writer + Backups + Compare (&asymp;980 lines, app module)</td><td>screens shared; write = not supported</td><td class="part">STARTED, INCOMPLETE (the aborted write)</td></tr>
+<tr><td>GRP Awareness panel</td><td>GrpAwareness.kt (app)</td><td>GtIosGrpAwareness (own copy)</td><td class="part">two screens by design; iPad missing: scan stop / Scan Again, apply ride, network line, last applied, power-cycle banner, placeholders</td></tr>
+<tr><td>Checked-in carts / change role / role conflict</td><td>in GroupTrackScreen (app)</td><td>nothing</td><td class="part">DONE on Android, NOT SHARED</td></tr>
+<tr><td>HUD screens (group, my cart, node)</td><td>in GroupTrackScreen (app)</td><td>HUD button only</td><td class="part">DONE on Android, NOT SHARED</td></tr>
+<tr><td>GPS interval / preset panel</td><td>GpsIntervalDialog (app)</td><td>applyRadioChange works, no panel</td><td class="part">DONE on Android, NOT SHARED</td></tr>
+<tr><td>Lead track, lead estimate, recorder radio fix</td><td>LeadEstimate, LeadCartSegments, track queue (app)</td><td>nothing</td><td class="part">DONE on Android, NOT SHARED</td></tr>
+<tr><td>Check-in radio values (radio number, roles held)</td><td>ConvoyViewModel</td><td>passes none</td><td class="part">STARTED, INCOMPLETE</td></tr>
+<tr><td>TAK V2 / Natak bridge, gap polylines, reporting-interval read</td><td>Meshtastic core + MeshCommMessaging</td><td>nothing</td><td class="no">NOT STARTED on iPad</td></tr>
+<tr><td>Manual tools: Radio Settings, Nodes</td><td>Meshtastic&rsquo;s own screens</td><td>nothing</td><td class="no">LAST (placeholders first)</td></tr>
+</table>
+
+<h2>4 &middot; How we clean it up (12-04, in order)</h2>
+<p class="note"><b>Goal (Fred 21:11):</b> finish the radio and missing items, THEN unit-test both platforms side by side with screen capture &mdash; no start-and-stop testing on unfinished code. Recording, lead-cart and my-cart tracking are in the unit test. <b>Manual Radio Settings and Nodes are the LAST items</b> (Fred 21:03: &ldquo;tools, not requirements&rdquo;; the applied configs are generated automatically).</p>
+<table><tr><th>#</th><th>Step</th><th>Detail</th></tr>
+<tr><td>0</td><td>Two morning decisions</td><td>(a) <b>GRP Awareness differences</b>: list control by control what MUST differ on iOS (pairing / Forget, Bluetooth on-off, app permissions); everything else identical. (b) <b>Upstream Meshtastic check</b>: are the protos (and the node / settings screens) in shared code upstream, and can this fork take them &mdash; that decides how shared code reads radio settings (needed by step 5).</td></tr>
+<tr><td>1</td><td>Two one-line wirings</td><td>iPad Radio setup screens get the real radio (<code>identity.device</code>, today a fixed null &rarr; always &ldquo;No radio connected&rdquo;); iPad GRP Awareness gets the real network line (<code>currentNetwork()</code>, already implemented).</td></tr>
+<tr><td>2</td><td>Finish the iPad GRP Awareness</td><td>Same layout and words as Android; scan on open / stop on close / SCAN AGAIN; the power-cycle banner; apply-ride button &rarr; Radio setup; last-applied line; RADIO SETTINGS and NODES as placeholder buttons (Fred 21:04); the iOS-only differences from step 0a.</td></tr>
+<tr><td>3</td><td>Send side on the iPad</td><td>Role claim: move the ROLEREPORT loop and MeshTakTranslator to shared; iPad <code>deliver</code> sends port 72 through the SDK. Provide-location: the iPad&rsquo;s GPS to its own radio every 30 s, as Meshtastic does on Android. Proof: Billy beans shows Tail gunner on Droid 1; two Leaders trigger the role conflict on both.</td></tr>
+<tr><td>4</td><td>Android onto the shared TAK rules</td><td>Take the decision out of Meshtastic core (core only hands the packet to the comm side); Android reads with GtTakRules like the iPad. Droid 1 test.</td></tr>
+<tr><td>5</td><td>Automatic config write on the iPad</td><td>Move RadioConfigurator, RadioConfigWriter, RadioBackups, ConfigCompare and the CommConfig body to shared (org.json &rarr; GtOrgJson); each platform supplies RadioOps (Android: over Meshtastic core; iPad: over the SDK admin API). Proof: apply a ride on the iPad &rarr; the radio carries the rider&rsquo;s callsign (no more &ldquo;Willy Wonka is really Billy Beans&rdquo;).</td></tr>
+<tr><td>6</td><td>App-module screens and processes to shared</td><td>Checked-in carts + change role + role conflict; the HUD screens behind the existing HUD button; the GPS interval panel; the lead track (required for the unit test). Moved verbatim; the iPad passes its own values.</td></tr>
+<tr><td>7</td><td>Check-in and ride-end values</td><td>iPad check-in gets the radio number and the roles held (enables the role-conflict check); ride end clears roles on both.</td></tr>
+<tr><td>8</td><td>Smaller gaps</td><td>HOLDPOS: an 8-second drop while the node list reloads; launch actions the iPad lacks (rides.carts, map.convert, map.gpxtrails, map.repair, map.restartconv); radio-menu ids; TAK V2 / Natak bridge, gap polylines, reporting-interval read; remove the two look-only diagnostics (BOARDB2DIAG, PKTDIAG) when testing no longer needs them.</td></tr>
+<tr><td>LAST</td><td>Manual tools</td><td>Radio Settings and Nodes on the iPad (placeholders until then; answered by step 0b).</td></tr>
+</table>
+<h2>5 &middot; Then</h2>
+<p>Unit testing on both platforms side by side, with screen capture into the 2.8b tree: connect, check-in, roles, recording, lead-cart and my-cart tracking, radio config. Then the TestFlight items (archive patch, QSREDO, archive / upload, iPad 2) and the Droid 2 install walk just before release (upgrade path, then uninstall + fresh install).</p>
+</body></html>
