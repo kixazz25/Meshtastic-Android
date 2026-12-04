@@ -1065,6 +1065,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // IOSGRP2-2026-11-22: the iPad's OWN GRP Awareness panel exists now (GtIosGrpAwareness.kt),
     // so group mode ON opens a panel instead of only logging that one was missing. Android untouched.
     val grpPanelOpen = remember { mutableStateOf(false) }
+    // GRPSHARE-2026-12-04: as Android (Main.kt COMMRADIOS-2026-10-11) -- look for radios only while GRP Awareness is open.
+    androidx.compose.runtime.LaunchedEffect(grpPanelOpen.value) { if (grpPanelOpen.value) comm.startScan() else comm.stopScan() }
     // IOSRIDEPICK-2026-11-22: Rides > Import a ride. LaunchModules.kt:137 declares the row;
     // iOS had no action for it, so it drew as 'not attached yet'.
     // RIDEIMPORT4-2026-12-01: ridePickOpen retired -- the shared launch
@@ -1855,7 +1857,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 }
                 // IOSCOMMWIRE-2026-11-20: the real link, from the comm module. On the simulator this
                 // reports BLUETOOTH_UNAVAILABLE, which is a true answer rather than a missing feature.
-                comm.startScan()
+                // GRPSHARE-2026-12-04: the scan follows the panel (LaunchedEffect below), as Main.kt
                 val h = comm.health.value
                 grpPanelOpen.value = true   // IOSGRP2-2026-11-22
                 onMessage(
@@ -3044,11 +3046,49 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             kotlinx.coroutines.delay(2000)
                         }
                     }.value
-                    GtIosGrpAwareness(
-                        comm = comm,
-                        menus = grpMenus,
+                    // GRPSHARE-2026-12-04: the SHARED GrpAwarenessPanel -- the Droid's panel, with the iPad's values (as Main.kt hands
+                    // over Android's). GtIosGrpAwareness is retired. Every button is there (Fred 10:41); behind Bluetooth, Turn
+                    // Bluetooth off, Allow and Forget's fallback is iOS Settings (an app may open only its own Settings page).
+                    val grpRadios = comm.radios.collectAsState().value
+                    val grpHealth = comm.health.collectAsState().value
+                    val grpSel = comm.selectedRadioId.collectAsState().value
+                    val grpProblem = comm.scanProblem.collectAsState().value
+                    val grpScope = rememberCoroutineScope()
+                    val grpNum = identity.current()?.id?.toIntOrNull()
+                    val grpLast = remember(grpNum, grpLinkNow) { com.grouptrack.shared.comm.GtRadioApply.lastAppliedLine(commConfig, grpNum) }
+                    val iosSettings = { grpMenus.open(com.grouptrack.shared.comm.GtIosCommMenus.BLUETOOTH_SETTINGS); Unit }
+                    com.geeksville.mesh.convoy.GrpAwarenessPanel(
+                        radios = grpRadios,
+                        scanProblem = grpProblem,
+                        selectedAddress = grpSel ?: "",
+                        connected = grpLinkNow == com.grouptrack.comm.Link.CONNECTED,
+                        unpairedNote = grpHealth.reason == "RADIO_UNPAIRED",
+                        lastApplied = grpLast,
                         network = grpNet,
+                        onDisconnect = { grpScope.launch { comm.disconnect() } },
+                        onConnect = { id, fail ->
+                            grpScope.launch {
+                                when (val r = comm.connect(id)) {
+                                    is com.grouptrack.comm.CommResult.Failed -> fail(r.reason)
+                                    is com.grouptrack.comm.CommResult.NotSupported -> fail("NOT_SUPPORTED")
+                                    else -> {}
+                                }
+                            }
+                        },
+                        onForget = { id, done -> grpScope.launch { done(comm.forget(id) is com.grouptrack.comm.CommResult.Ok) } },
+                        menus = setOf("radio-settings", "nodes"),   // Fred 12-03 21:04: the buttons stay as placeholders (manual tools LAST)
+                        onLocalSettings = { say("grp", "RADIO SETTINGS is not on the iPad yet.") },
+                        onApplyRide = { grpPanelOpen.value = false; com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // as Main.kt
+                        onMeshtastic = { say("grp", "NODES is not on the iPad yet.") },
                         onClose = { grpPanelOpen.value = false },
+                        onBluetooth = iosSettings,
+                        onAppSettings = iosSettings,
+                        onBluetoothPage = iosSettings,
+                        onScanAgain = { comm.stopScan(); comm.startScan() },   // RESCAN-2026-11-18
+                        onConnected = { grpPanelOpen.value = false },   // GRPCLOSE; from CHK IN the link watcher opens the check-in (CHECKINCONNECT)
+                        connectToCheckIn = com.geeksville.mesh.grouptrack.GtCheckIn.thenCheckIn,
+                        platformName = "iPad",
+                        help = { id -> iosHelp(id) },
                     )
                 }
                 if (com.geeksville.mesh.convoy.ProfileLauncher.showing.value) {

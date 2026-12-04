@@ -86,6 +86,8 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
     override fun startScan(): CommResult {
         if (scanJob?.isActive == true) return CommResult.Ok
         _scanProblem.value = null
+        // GRPSHARE-2026-12-04: as Android's beginScan -- radios from an earlier scan are not shown; the radio in use stays.
+        _radios.value = _radios.value.filter { it.id == _selectedRadioId.value }
         scanJob = scope.launch {
             try {
                 val scanner = Scanner { filters { match { services = listOf(BleConstants.MESH_SERVICE_UUID) } } }
@@ -97,7 +99,10 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
                         paired = false,
                         signalDbm = ad.rssi,
                     )
-                    _radios.value = (_radios.value.filter { it.id != id } + entry).sortedByDescending { it.signalDbm ?: Int.MIN_VALUE }
+                    // GRPSHARE-2026-12-04: Android's list rules (MeshRadioList) -- added ONCE per scan, paired first, then by name.
+                    // The list used to be re-sorted by signal on EVERY advertisement: that was the bouncing (Fred 09:08).
+                    if (_radios.value.none { it.id == id })
+                        _radios.value = (_radios.value + entry).sortedWith(compareBy({ !it.paired }, { it.name.lowercase() }))
                 }
             } catch (e: Throwable) {
                 // COMMBTOFF-2026-10-11: the rider needs to know WHY the list is empty. Kable throws when

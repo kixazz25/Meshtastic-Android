@@ -189,7 +189,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                 // CHECKINRADIO-2026-09-28 (Fred): NO RADIO, NO CHECK-IN -- every check-in, No scheduled ride included.
                 if (!radioOn) {
                     Text("\u26D4 You can't check in without a radio. Connect it in GRP Awareness.", color = Gt.bad, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { onCancel(); GrpAwarenessLauncher.open() }) { Text("OPEN GRP AWARENESS") }
+                    TextButton(onClick = { onCancel(); GrpAwarenessLauncher.thenCheckIn = true; GrpAwarenessLauncher.open() }) { Text("OPEN GRP AWARENESS") }   // GRPSHARE-2026-12-04: CHECKINCONNECT was dead -- nothing set the flag
                 }
                 // CHECKINAPPLY-2026-09-28 (Fred): the radio against this ride -- CHECK IN sets it up when needed.
                 if (radioOn) chosen?.let { c ->

@@ -147,4 +147,23 @@ object GtRadioApply {
             .firstOrNull { it.title != "As found" } ?: return null
         return Pair(best.rideId, best.title.ifBlank { "a saved configuration" })
     }
+
+    /** GRPSHARE-2026-12-04: GRP Awareness's "Last applied" line -- Android's lastAppliedLine (GrpAwareness.kt, COMMSAVES-2026-10-14)
+     *  moved. "" = no radio; "none" = never applied by GroupTrack; else "<ride> · <EEE d MMM, HH:mm>" (java.time's pattern,
+     *  written out); the raw appliedAt when it does not read, as Android's getOrDefault. */
+    fun lastAppliedLine(config: CommConfig, nodeNum: Int?): String {
+        if (nodeNum == null || nodeNum == 0) return ""
+        val best = config.appliedHistory(nodeNum.toString()).firstOrNull() ?: return "none"
+        return best.title.ifBlank { "a saved configuration" } + " · " + (appliedWhen(best.appliedAt) ?: best.appliedAt)
+    }
+    private fun appliedWhen(s: String): String? {
+        val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})").find(s) ?: return null
+        val (y, mo, d, h, mi) = m.destructured
+        val month = mo.toInt(); val day = d.toInt()
+        if (month !in 1..12 || day !in 1..31) return null
+        val epochDay = com.grouptrack.shared.text.GtTime.gregorianEpochDay(y.toLong(), month, day)   // 1970-01-01 = a Thursday
+        val dow = listOf("Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed")[(((epochDay % 7) + 7) % 7).toInt()]
+        val mon = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[month - 1]
+        return dow + " " + day + " " + mon + ", " + h + ":" + mi
+    }
 }

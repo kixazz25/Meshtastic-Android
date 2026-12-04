@@ -770,6 +770,19 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
                     convoyViewModel.openCommMenu("nodes")   // NODESMENU-2026-10-15: the side menu is gone; this button opens Nodes
                 },
                 onClose = { com.geeksville.mesh.convoy.GrpAwarenessLauncher.close() },
+                // GRPSHARE-2026-12-04: the panel is shared; Android's own acts behind its buttons (unchanged), handed over
+                onBluetooth = { com.geeksville.mesh.convoy.openBluetoothSettings(grpCtx) },
+                onAppSettings = { com.geeksville.mesh.convoy.openAppSettings(grpCtx) },
+                onBluetoothPage = { com.geeksville.mesh.convoy.openBluetoothPage(grpCtx) },
+                onScanAgain = { convoyViewModel.stopRadioScan(); convoyViewModel.startRadioScan() },   // RESCAN-2026-11-18 (Fred)
+                onConnected = {   // GRPCLOSE-2026-12-04 (Fred 10:04): close on connect; from CHK IN the check-in follows (CHECKINCONNECT)
+                    val then = com.geeksville.mesh.convoy.GrpAwarenessLauncher.thenCheckIn
+                    com.geeksville.mesh.convoy.GrpAwarenessLauncher.close()
+                    if (then) com.geeksville.mesh.convoy.CheckInLauncher.showing.value = true
+                },
+                connectToCheckIn = com.geeksville.mesh.convoy.GrpAwarenessLauncher.thenCheckIn,
+                platformName = "Android",
+                help = { id -> com.geeksville.mesh.grouptrack.GtHelpButton(id) },
             )
         }
 
