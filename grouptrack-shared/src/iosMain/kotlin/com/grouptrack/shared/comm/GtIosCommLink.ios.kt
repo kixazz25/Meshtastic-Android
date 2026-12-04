@@ -80,6 +80,27 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
     private val radioStore = com.grouptrack.shared.platform.IosSettings().store("gt_comm")
     private var rememberedRadioId: String? = radioStore.getString("lastRadioId", null)
 
+    // LINKRULES-2026-12-04 (Fred 10:48): radio-health monitoring and automatic recovery -- the SHARED rules (GtLinkRules, Android's
+    // COMMHEALTH2 numbers), run every 5 s as Android's healthStep; this side only feeds traffic and does the act (its own reconnect).
+    private val rules = GtLinkRules { m -> log.i { "LINKRULES " + m } }
+    init {
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(5_000L)
+                try {
+                    val s = rules.step(com.grouptrack.shared.platform.IosClock.epochMs(), _link.value, null, rememberedRadioId,
+                        savedIsBluetooth = true,
+                        // the iPad cannot read Bluetooth directly: the last scan's answer (BLUETOOTH_UNAVAILABLE) holds reconnects
+                        bluetoothOn = { _scanProblem.value != "BLUETOOTH_UNAVAILABLE" },
+                        unpaired = false)   // no ghost check on iOS: the app owns its radios (Fred 10:53)
+                    _health.value = s.health
+                    if (s.reconnect && active) reconnect()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (e: Exception) { log.w { "LINKRULES step failed: " + e.message } }
+            }
+        }
+    }
+
     // ── radios nearby ───────────────────────────────────────────────────────────────────────────────────
     //
     // Only radios advertising the Meshtastic service, filtered by the SDK's own UUID rather than one copied
@@ -221,6 +242,7 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
      */
     private fun watchConnection(c: RadioClient) {
         linkJob = scope.launch {
+            launch { c.packets.collect { rules.heard(com.grouptrack.shared.platform.IosClock.epochMs()) } }   // LINKRULES-2026-12-04: radio traffic
             c.connection.collect { st ->
                 val attempts = when (st) {
                     is ConnectionState.Reconnecting -> st.attempt

@@ -2897,6 +2897,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
     // ROUTECLEAR2-2026-12-01: the shared screen and rule (the iPad's own dialog, ROUTECLEAR-2026-11-23, retired)
     if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
         com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
+    // LINKRULES-2026-12-04: the SHARED power-cycle banner (the Droid's), on the iPad's health and riding group (other carts on the board)
+    Box(Modifier.fillMaxSize()) {
+        val pbHealth = comm.health.collectAsState().value
+        com.geeksville.mesh.convoy.GtPowerBanner(pbHealth, pbHealth.talking, cartNodes.value.any { !it.isMyCart },
+            Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 96.dp, start = 16.dp, end = 16.dp))
+    }
     // CARTVIEW-2026-12-04: VIEW CHECKED-IN CARTS / CHANGE MY ROLE / ROLE CONFLICT -- the SHARED screen, with the iPad's values (as Android's)
     val removedNow = remember { mutableStateOf(rideSettings.removedCartsForToday()) }
     com.geeksville.mesh.grouptrack.GtCartRoles(
