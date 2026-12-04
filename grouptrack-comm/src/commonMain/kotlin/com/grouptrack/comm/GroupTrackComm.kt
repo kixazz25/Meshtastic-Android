@@ -94,6 +94,20 @@ data class Member(
     val snr: Float?, val rssi: Int?, val hopsAway: Int?, val airUtilPct: Float?,
 )
 
+/** NODESVC-2026-12-04 (Fred 11:44-11:54, additive): one node for the NODES screens -- an ACTIVE-TODAY node (no history), its member
+ *  values plus what Meshtastic's node panels show. CODE RULE 1: each null = not reported by this radio. */
+data class CommNode(
+    val member: Member,
+    val longName: String, val shortName: String,
+    val hwModel: String?,          // the hardware, by Meshtastic's name
+    val deviceRole: String?,       // the RADIO's own role (Meshtastic's device role) -- not GroupTrack's ride role
+    val uptimeSecs: Int?, val voltage: Float?,
+    val viaMqtt: Boolean,
+    val userId: String?,           // the node's own id ("!xxxxxxxx")
+    val publicKey: String?,        // base64; null = the node has sent no key
+    val keyMismatch: Boolean,      // Fred 11:50: its key CHANGED this session (Meshtastic's resolvePublicKey rule, per session)
+)
+
 /** CoT IS THE DATA STANDARD (Fred 10-03). Messages are CoT-shaped: uid, type, time/start/stale, point with accuracy,
  *  contact, group + role, track, status. GroupTrack-only concepts (ride id, check-in, END) travel in a CoT DETAIL
  *  EXTENSION (other TAK apps ignore it). Wire format is the transport's: mesh = Meshtastic's compact TAK packet;
@@ -303,6 +317,9 @@ interface CommMessaging {
     /** D14 — the event stream: deduped, normalised. Hot; collectors start at the current state via members(). */
     val events: Flow<CommEvent>
     fun members(): List<Member>                                       // snapshot for a screen opening mid-ride
+    /** NODESVC-2026-12-04 (additive): the NODES screens' data -- the nodes heard since [sinceMs] (today), live, never a stored copy.
+     *  Default: none. */
+    fun activeNodes(sinceMs: Long): List<CommNode> = emptyList()
     /** REPORTNOW-2026-10-13 (P5.2, additive): the moving reporting interval the radio holds NOW, in seconds (read only).
      *  CODE RULE 1: null = not read yet, or the transport cannot tell. Default: null. */
     val currentReportingSecs: Flow<Int?> get() = kotlinx.coroutines.flow.flowOf(null)

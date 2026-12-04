@@ -739,7 +739,7 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
                 },
                 onMeshtastic = {   // COMMMENUS-2026-10-08: the Meshtastic menu is REQUESTED through the Comm API
                     com.geeksville.mesh.convoy.GrpAwarenessLauncher.close()
-                    convoyViewModel.openCommMenu("nodes")   // NODESMENU-2026-10-15: the side menu is gone; this button opens Nodes
+                    com.grouptrack.shared.nodes.NodesLauncher.open()   // NODESHARE-2026-12-04: the SHARED Nodes screens (were Meshtastic's, NODESMENU-2026-10-15)
                 },
                 onClose = { com.geeksville.mesh.convoy.GrpAwarenessLauncher.close() },
                 // GRPSHARE-2026-12-04: the panel is shared; Android's own acts behind its buttons (unchanged), handed over
@@ -761,6 +761,13 @@ fun MainScreen(uIViewModel: UIViewModel = hiltViewModel(), scanModel: ScannerVie
         // DEADCODE3-2026-10-25: the convoy submenu removed -- only the Meshtastic rail opened it, and the rail is gone (NODESMENU-2026-10-15).
         // ── Event/Ride Services Chooser ───────────────────────────────────
         // DEADCODE3-2026-10-25: the Event / Ride Services chooser removed -- only the Meshtastic rail opened it (NODESMENU-2026-10-15).
+        // NODESHARE-2026-12-04: the SHARED Nodes screens (Meshtastic's list row and Details panel) -- the nodes active today
+        if (com.grouptrack.shared.nodes.NodesLauncher.showing.value) com.grouptrack.shared.nodes.GtNodesScreen(
+            load = { convoyViewModel.activeNodes(com.grouptrack.shared.nodes.gtTodayStartMs()) },
+            myNum = grpMyNode?.id?.toIntOrNull(),
+            connected = grpLink == com.grouptrack.comm.Link.CONNECTED,
+            onClose = { com.grouptrack.shared.nodes.NodesLauncher.close() },
+        )
         com.geeksville.mesh.grouptrack.GtHelpViewer()   // TOUCHSTD-2026-10-22: LAST, so HELP opens on top of every screen
         }
     }

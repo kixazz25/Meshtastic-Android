@@ -155,6 +155,7 @@ class MeshCommMessaging @Inject constructor(
     // start-up and the radio's node dump at connect (old heard times) raise nothing. Runs only while someone listens. Reads only.
     private val eventScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private val eventSessionStartMs = System.currentTimeMillis()
+    private val nodeKeys = com.grouptrack.shared.comm.GtNodeKeys()   // NODESVC-2026-12-04: the session key rule
     // COTMSG-2026-10-15: the reporting interval for CoT stale. CODE RULE 1 (both): null = not read from the radio yet (-> 6 s) / not watching yet.
     @Volatile private var reportSecsCache: Int? = null
     private var reportSecsJob: kotlinx.coroutines.Job? = null
@@ -170,6 +171,7 @@ class MeshCommMessaging @Inject constructor(
                 val heardMs = n.lastHeard.toLong() * 1000L
                 if (n.lastHeard != lastHeard[num] && heardMs >= eventSessionStartMs && heardMs >= now - 120_000L) {
                     lastHeard[num] = n.lastHeard
+                    nodeKeys.received(num, n.user.public_key?.toByteArray())   // NODESVC-2026-12-04: the key rule, on a received update
                     emit(CommEvent.MemberHeard(memberOf(n)))
                     gtLogger("RXSTATS").i { ("LEADVIS-2026-10-20 from " + num + " snr " + n.snr + " rssi " + n.rssi + " hops " + n.hopsAway +
                         " ch " + n.deviceMetrics.channel_utilization + " air " + n.deviceMetrics.air_util_tx + " at " + n.latitude + "," + n.longitude) }   // diagnostic (T6b records it)
@@ -212,6 +214,24 @@ class MeshCommMessaging @Inject constructor(
         // CODE RULE 1: the node database may be unreadable (radio service not up yet) -- then nothing has been heard.
         val nodes = runCatching { nodeRepository.nodeDBbyNum.value }.getOrNull() ?: return emptyList()
         return nodes.values.map { memberOf(it) }
+    }
+
+    // NODESVC-2026-12-04: the NODES screens' data -- the nodes heard since [sinceMs], from the LIVE node list; the key from the node's own
+    // user record (not the phone's resolved copy); its mismatch from the shared session rule (nodeKeys, declared above the collector).
+    override fun activeNodes(sinceMs: Long): List<com.grouptrack.comm.CommNode> {
+        val nodes = runCatching { nodeRepository.nodeDBbyNum.value }.getOrNull() ?: return emptyList()
+        return nodes.values.filter { it.lastHeard.toLong() * 1000L >= sinceMs }.map { n ->
+            val key = n.user.public_key?.toByteArray()?.takeIf { it.isNotEmpty() }
+            com.grouptrack.comm.CommNode(
+                member = memberOf(n),
+                longName = n.user.long_name, shortName = n.user.short_name,
+                hwModel = n.user.hw_model.name, deviceRole = n.user.role.name,
+                uptimeSecs = n.deviceMetrics.uptime_seconds, voltage = n.deviceMetrics.voltage,
+                viaMqtt = n.viaMqtt == true, userId = n.user.id.takeIf { it.isNotBlank() },
+                publicKey = key?.let { com.grouptrack.shared.net.GtBase64.encode(it) },
+                keyMismatch = nodeKeys.mismatch(n.num),
+            )
+        }
     }
 
     private fun memberOf(node: org.meshtastic.core.model.Node): Member {

@@ -2903,6 +2903,18 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
         com.geeksville.mesh.convoy.GtPowerBanner(pbHealth, pbHealth.talking, cartNodes.value.any { !it.isMyCart },
             Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 96.dp, start = 16.dp, end = 16.dp))
     }
+    // RADIOSETNOTE-2026-12-04 (Fred 12:21): RADIO SETTINGS on the iPad -- the "not available on iOS" panel (shared)
+    if (com.geeksville.mesh.convoy.RadioSettingsNoteLauncher.showing.value) com.geeksville.mesh.convoy.GtRadioSettingsUnavailable(
+        onApplyRide = { com.geeksville.mesh.convoy.RadioSettingsNoteLauncher.close(); com.geeksville.mesh.convoy.RadioConfigLauncher.open() },
+        onClose = { com.geeksville.mesh.convoy.RadioSettingsNoteLauncher.close() },
+    )
+    // NODESHARE-2026-12-04: the SHARED Nodes screens (Meshtastic's list row and Details panel), the iPad's values -- as Main.kt
+    if (com.grouptrack.shared.nodes.NodesLauncher.showing.value) com.grouptrack.shared.nodes.GtNodesScreen(
+        load = { messaging.activeNodes(com.grouptrack.shared.nodes.gtTodayStartMs()) },
+        myNum = identity.current()?.id?.toIntOrNull(),
+        connected = comm.link.collectAsState().value == com.grouptrack.comm.Link.CONNECTED,
+        onClose = { com.grouptrack.shared.nodes.NodesLauncher.close() },
+    )
     // CARTVIEW-2026-12-04: VIEW CHECKED-IN CARTS / CHANGE MY ROLE / ROLE CONFLICT -- the SHARED screen, with the iPad's values (as Android's)
     val removedNow = remember { mutableStateOf(rideSettings.removedCartsForToday()) }
     com.geeksville.mesh.grouptrack.GtCartRoles(
@@ -3059,6 +3071,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     // over Android's). GtIosGrpAwareness is retired. Every button is there (Fred 10:41); behind Bluetooth, Turn
                     // Bluetooth off, Allow and Forget's fallback is iOS Settings (an app may open only its own Settings page).
                     val grpRadios = comm.radios.collectAsState().value
+                    // GRPNAME-2026-12-04 (Fred 12:26): the radio in use under its OWN long name (identity), added when the list lacks it
+                    val grpSelNow = comm.selectedRadioId.collectAsState().value
+                    val grpMyName = identity.current()?.name?.takeIf { it.isNotBlank() }
+                    val grpRadiosNamed = grpRadios.let { l ->
+                        if (grpSelNow != null && l.none { it.id == grpSelNow }) l + com.grouptrack.comm.RadioEntry(grpSelNow, grpMyName ?: grpSelNow, false, null) else l
+                    }.map { if (it.id == grpSelNow && grpMyName != null) it.copy(name = grpMyName) else it }
                     val grpHealth = comm.health.collectAsState().value
                     val grpSel = comm.selectedRadioId.collectAsState().value
                     val grpProblem = comm.scanProblem.collectAsState().value
@@ -3067,7 +3085,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     val grpLast = remember(grpNum, grpLinkNow) { com.grouptrack.shared.comm.GtRadioApply.lastAppliedLine(commConfig, grpNum) }
                     val iosSettings = { grpMenus.open(com.grouptrack.shared.comm.GtIosCommMenus.BLUETOOTH_SETTINGS); Unit }
                     com.geeksville.mesh.convoy.GrpAwarenessPanel(
-                        radios = grpRadios,
+                        radios = grpRadiosNamed,   // GRPNAME-2026-12-04
                         scanProblem = grpProblem,
                         selectedAddress = grpSel ?: "",
                         connected = grpLinkNow == com.grouptrack.comm.Link.CONNECTED,
@@ -3086,9 +3104,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         },
                         onForget = { id, done -> grpScope.launch { done(comm.forget(id) is com.grouptrack.comm.CommResult.Ok) } },
                         menus = setOf("radio-settings", "nodes"),   // Fred 12-03 21:04: the buttons stay as placeholders (manual tools LAST)
-                        onLocalSettings = { say("grp", "RADIO SETTINGS is not on the iPad yet.") },
+                        onLocalSettings = { grpPanelOpen.value = false; com.geeksville.mesh.convoy.RadioSettingsNoteLauncher.open() },   // RADIOSETNOTE-2026-12-04
                         onApplyRide = { grpPanelOpen.value = false; com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // as Main.kt
-                        onMeshtastic = { say("grp", "NODES is not on the iPad yet.") },
+                        onMeshtastic = { grpPanelOpen.value = false; com.grouptrack.shared.nodes.NodesLauncher.open() },   // NODESHARE-2026-12-04: the SHARED Nodes screens
                         onClose = { grpPanelOpen.value = false },
                         onBluetooth = iosSettings,
                         onAppSettings = iosSettings,

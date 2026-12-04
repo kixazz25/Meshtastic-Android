@@ -84,6 +84,8 @@ class ConvoyViewModel @Inject constructor(
     val radios: StateFlow<List<com.grouptrack.comm.RadioEntry>> = commLink.radios
     val selectedRadioId: StateFlow<String?> = commLink.selectedRadioId
     /** COMMRADIOS-2026-10-11: GRP Awareness opened -- look for radios nearby. CODE RULE 1: null = scanning; else why not. */
+    /** NODESHARE-2026-12-04: the NODES screens' data (the comm service, NODESVC) -- the nodes heard since [sinceMs]. */
+    fun activeNodes(sinceMs: Long): List<com.grouptrack.comm.CommNode> = commMessaging.activeNodes(sinceMs)
     fun startRadioScan(): String? = (commLink.startScan() as? com.grouptrack.comm.CommResult.Failed)?.reason
     fun stopRadioScan() { commLink.stopScan() }
     /** COMMBTOFF-2026-10-11: why the radio list cannot look for radios, LIVE. CODE RULE 1: null = nothing wrong. */

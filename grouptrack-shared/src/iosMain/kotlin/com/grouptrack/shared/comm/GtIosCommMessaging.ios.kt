@@ -47,6 +47,7 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
     private val log = gtLogger("GtIosCommMessaging")
     private val sessionStartMs = IosClock.epochMs()
     private var latest: Map<Int, NodeInfo> = emptyMap()   // main thread only (the screen's scope)
+    private val nodeKeys = GtNodeKeys()   // NODESVC-2026-12-04: the session key rule
     private val _events = MutableSharedFlow<CommEvent>(extraBufferCapacity = 64)
     override val events: Flow<CommEvent> = _events.asSharedFlow()
 
@@ -73,6 +74,7 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
                     val heardMs = n.last_heard.toLong() * 1000L
                     if (n.last_heard != lastHeard[num] && heardMs >= sessionStartMs && heardMs >= now - 120_000L) {
                         lastHeard[num] = n.last_heard
+                        nodeKeys.received(num, n.user?.public_key?.toByteArray())   // NODESVC-2026-12-04: the key rule, on a received update
                         _events.emit(CommEvent.MemberHeard(memberOf(n)))
                         log.i { "BOARDB2 heard " + num + " snr " + n.snr + " hops " + n.hops_away + " at " + n.position?.latitude_i + "," + n.position?.longitude_i }
                         val msg = messageOf(n, 6)   // CODE RULE 1: reporting interval not read on the iPad -> 6 s (the board's own default)
@@ -131,6 +133,22 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
             "PKT " + t + " from " + p.from + " " + (memberName(p.from.toString()) ?: "?") + " port " + port + " " + bytes + " B" + pos
         }
     }
+
+    // NODESVC-2026-12-04: the NODES screens' data -- as MeshCommMessaging.activeNodes, from the SDK's live node map.
+    override fun activeNodes(sinceMs: Long): List<com.grouptrack.comm.CommNode> =
+        latest.values.filter { it.last_heard.toLong() * 1000L >= sinceMs }.map { n ->
+            val u = n.user
+            val key = u?.public_key?.toByteArray()?.takeIf { it.isNotEmpty() }
+            com.grouptrack.comm.CommNode(
+                member = memberOf(n),
+                longName = u?.long_name ?: "", shortName = u?.short_name ?: "",
+                hwModel = u?.hw_model?.name, deviceRole = u?.role?.name,
+                uptimeSecs = n.device_metrics?.uptime_seconds, voltage = n.device_metrics?.voltage,
+                viaMqtt = n.via_mqtt == true, userId = u?.id?.takeIf { it.isNotBlank() },
+                publicKey = key?.let { com.grouptrack.shared.net.GtBase64.encode(it) },
+                keyMismatch = nodeKeys.mismatch(n.num),
+            )
+        }
 
     private fun memberOf(node: NodeInfo): Member {
         val id = node.num.toString()
