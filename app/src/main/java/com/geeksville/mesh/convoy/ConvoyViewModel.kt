@@ -344,7 +344,7 @@ class ConvoyViewModel @Inject constructor(
         if (GroupMode.on.value) commMessaging.clearRoles()   // GRPMODE-2026-10-13 · COMMRECV-2026-10-08 (via the Comm API) · LEADCLEAN-2026-09-29 (Fred): END -- the ride's roles end with the ride (the lead is cleared above)
         _leadLocked.value = false
         rideStartTimeMs = 0L
-        roleReportJob?.cancel()   // ROLECHANGE-2026-09-29 (Fred): END -- the role reports stop with the ride
+        GtRoleReport.stop()   // ROLECHANGE-2026-09-29 (Fred): END -- the role reports stop with the ride (ROLESEND-2026-12-04: shared)
     }
 
     /**
@@ -353,74 +353,17 @@ class ConvoyViewModel @Inject constructor(
      * Middle -> RTO, Tail gunner -> ForwardObserver. Sent at check-in, then every 30 s for 3 minutes (7 reports), no ack.
      * A report, not a message: nobody answers it. Logged "ROLEREPORT sent n/7 ...".
      */
-    // CODE RULE 1: null = no report run in progress (a new check-in cancels the previous run).
-    private var roleReportJob: kotlinx.coroutines.Job? = null
-    fun startRoleReports(rideRole: String) {
-        // ROLECHANGE-2026-09-29 (Fred): every cart reports ONLY its own role. A rider who HELD a special role and now checks in (or
-        // changes) as Rider RELEASES it: announced as HQ ("now Rider") so every tablet drops it. Riders otherwise never report.
-        val myNum = myRadioNum()   // COMMIDENT-2026-10-09
-        // COMMRECV-2026-10-08: the ride role in the Comm API's terms (LEADER/MIDDLE/TAIL_GUNNER/RIDER); the mesh translator
-        // maps it to TAK (TeamLead/RTO/ForwardObserver/HQ) -- the same 2.7a table.
-        val role = when (rideRole) {
-            "leader" -> com.grouptrack.comm.Role.LEADER
-            "middle" -> com.grouptrack.comm.Role.MIDDLE
-            "tail_gunner" -> com.grouptrack.comm.Role.TAIL_GUNNER
-            else -> {
-                val held = myNum?.let { commMessaging.reportedRole(it.toString()) }
-                if (held == com.grouptrack.comm.Role.LEADER || held == com.grouptrack.comm.Role.MIDDLE ||
-                    held == com.grouptrack.comm.Role.TAIL_GUNNER) com.grouptrack.comm.Role.RIDER
-                else {
-                    roleReportJob?.cancel()
-                    gtLogger("ROLEREPORT").i { "ROLEREPORT: role '$rideRole' -- riders do not report" }
-                    return
-                }
-            }
-        }
-        // OWNROLE-2026-09-28 (Fred): MY role lives in the SAME store as everyone else's (against my own radio's number).
-        if (!GroupMode.on.value) { gtLogger("ROLEREPORT").i { "GRPMODE-2026-10-13: group awareness off -- no role reports" }; return }
-        myNum?.let { commMessaging.recordOwnRole(it.toString(), role) }   // COMMRECV-2026-10-08
-        roleReportJob?.cancel()
-        val startedAt = System.currentTimeMillis()
-        roleReportJob = viewModelScope.launch {
-            var n = 0
-            while (true) {
-                n++
-                runCatching {
-                    // ROLEPOS-2026-10-19 (Fred 10-19 13:07 "everybody else sees the radio"): the report carries MY RADIO'S own last position, never the
-                    // tablet's (since ONEFEED my cart = the tablet -> it gave every other tablet a second, different position for my cart).
-                    if (GtBoard.myRadioFixMs == 0L) { gtLogger("ROLEREPORT").w { "ROLEPOS-2026-10-19 ROLEREPORT #$n: no radio position yet -- skipped" }; return@runCatching }
-                    val lat = GtBoard.myRadioLat
-                    val lon = GtBoard.myRadioLon
-                    val cs = checkIn.value?.callsign?.trim()?.ifEmpty { null } ?: profileCallsign.ifEmpty { "GroupTrack" }
-                    // COMMSEND-2026-10-08 (2.7b cycle 1 step 2a): the report is a CoT message handed to the Comm API; the mesh
-                    // translator (app module) turns it into the same TAK V1 report on port 72 as before -- same bytes on the air.
-                    val nowMs = System.currentTimeMillis()
-                    val res = commMessaging.deliver(com.grouptrack.comm.CommMessage(
-                        uid = "GroupTrack-" + (myNum ?: 0),   // cycle 2: the rider's GroupTrack id (V1 does not carry a uid)
-                        type = "a-f-G-U-C", how = "m-g",
-                        timeMs = nowMs, startMs = nowMs, staleAtMs = nowMs + 90_000L,   // stale = 3 report intervals (not on the V1 wire)
-                        point = com.grouptrack.comm.CotPoint(lat, lon, null, null, null),
-                        callsign = cs, role = role, team = "Cyan",
-                        track = null, batteryPct = null,
-                        groupTrack = com.grouptrack.comm.GroupTrackDetail(checkIn.value?.rideId ?: "",
-                            com.grouptrack.comm.GroupTrackDetail.Kind.REPORT),
-                    ))
-                    if (res !is com.grouptrack.comm.CommResult.Ok) {
-                        gtLogger("ROLEREPORT").w { "ROLEREPORT #$n not sent: $res" }; return@runCatching
-                    }
-                    gtLogger("ROLEREPORT").i { "ROLEREPORT sent #$n at ${System.currentTimeMillis()}: $cs as $role" }
-                }.onFailure { gtLogger("ROLEREPORT").w { "ROLEREPORT #$n not sent: ${it.message}" } }
-                kotlinx.coroutines.delay(if (n < 3) 5_000L else 30_000L)   // ROLEBTN-2026-09-29: the first three 5 s apart, then 30 s
-                // THE SCHEDULE (Fred): until 3 minutes after REC; a change made DURING the ride: 3 minutes from the change.
-                // No REC yet: keep going (capped at 4 hours). END cancels this job (stopGroupTrack).
-                val recAt = rideStartTimeMs
-                // ROLEWINDOW2-2026-10-27 (Fred 14:21): until 2 minutes after REC (was 3), or 2 minutes after a change made during the ride.
-                val endAt = if (recAt == 0L) startedAt + 4 * 3_600_000L else maxOf(recAt, startedAt) + 120_000L
-                if (System.currentTimeMillis() >= endAt) break
-            }
-            gtLogger("ROLEREPORT").i { "ROLEREPORT: run complete ($n reports, $role)" }
-        }
+    // ROLESEND-2026-12-04: the role reports are SHARED (GtRoleReport, commonMain) -- moved verbatim; this ViewModel hands in its values.
+    private val roleHost = object : GtRoleReportHost {
+        override fun myRadioNum(): Int? = this@ConvoyViewModel.myRadioNum()
+        override val messaging: com.grouptrack.comm.CommMessaging get() = commMessaging
+        override fun callsign(): String = checkIn.value?.callsign?.trim()?.ifEmpty { null } ?: profileCallsign.ifEmpty { "GroupTrack" }
+        override fun rideId(): String = checkIn.value?.rideId ?: ""
+        override fun rideStartMs(): Long = rideStartTimeMs
+        override fun nowMs(): Long = System.currentTimeMillis()
+        override val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
     }
+    fun startRoleReports(rideRole: String) = GtRoleReport.start(roleHost, rideRole)   // ROLESEND-2026-12-04
 
     fun setLeadCart(nodeId: String?) {
         if (nodeId != null) {
@@ -459,13 +402,9 @@ class ConvoyViewModel @Inject constructor(
 
     /** TAKROLE-2026-09-28 (Fred): a radio's RIDE ROLE from its TAK reports -- THE one mapping table (the send side uses the
      *  same). TeamMember (every radio's default), no report, or anything else = "" = a bare radio. Display only. */
-    private fun takRideRole(nodeNum: Int): String = when (commMessaging.reportedRole(nodeNum.toString())) {   // COMMRECV-2026-10-08
-        com.grouptrack.comm.Role.LEADER -> "leader"
-        com.grouptrack.comm.Role.MIDDLE -> "middle"
-        com.grouptrack.comm.Role.TAIL_GUNNER -> "tail_gunner"
-        com.grouptrack.comm.Role.RIDER -> "rider"
-        null -> ""
-    }
+    // ROLEREAD-2026-12-04: the mapping is shared (GtTakRules.rideRoleName), unchanged -- the iPad board uses the same one
+    private fun takRideRole(nodeNum: Int): String =   // COMMRECV-2026-10-08
+        com.grouptrack.shared.comm.GtTakRules.rideRoleName(commMessaging.reportedRole(nodeNum.toString()))
     /** The check-in of the recording being ended -- read by the end form; cleared on save or delete. */
     var endingCheckIn: ConvoyRideStore.CheckIn? = null
     var pendingTrackName = androidx.compose.runtime.mutableStateOf("")
@@ -714,7 +653,7 @@ class ConvoyViewModel @Inject constructor(
         GroupMode.set(appContext, on)
         viewModelScope.launch { commLink.setActive(on) }
         if (!on && _hudMode.value == HudMode.GROUP) _hudMode.value = HudMode.MY_CART
-        if (!on) { roleReportJob?.cancel(); GrpAwarenessLauncher.close(); enterAndroidMode() }   // ANDROIDMODE1-2026-10-14
+        if (!on) { GtRoleReport.stop(); GrpAwarenessLauncher.close(); enterAndroidMode() }   // ANDROIDMODE1-2026-10-14
     }
 
     /**

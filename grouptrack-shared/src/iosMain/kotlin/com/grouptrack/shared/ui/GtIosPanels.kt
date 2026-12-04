@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState   // IOSQLAUNCH-2026-11-25
+import kotlinx.coroutines.flow.stateIn   // MESHWIRE-2026-12-04
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1253,6 +1254,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // Android: viewModel.endingCheckIn -- the form reads it for the ride name, the survey and
     // isPublic. The iPad used to DISCARD the check-in result, so the form had nothing to read.
     val endingCheckIn = remember { mutableStateOf<com.grouptrack.shared.ride.GtRideStore.CheckIn?>(null) }
+    // ROLESEND-2026-12-04: the ride start time, as Android's rideStartTimeMs (set at REC, 0 at END). CODE RULE 1 n/a: 0 = no ride started.
+    val rideStartMs = remember { mutableStateOf(0L) }
     // BOARDB1-2026-12-03 (Fred 18:37): THE SHARED BOARD ON THE iPAD -- GtBoard with the iPad's own values (GtBoardHost), as
     // ConvoyViewModel installs it on Android (BOARDA2). One host value per line; each is a value the iPad already has.
     // ⚠ B2 GAPS (no iPad CommMessaging yet): no radio number, no members, no ride roles, no ride start -- each says so below.
@@ -1283,14 +1286,15 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // BOARDB2-2026-12-03: the comm side's name for any radio (as ConvoyViewModel: commMessaging.memberName), else my own radio's (B2a)
             override fun memberName(num: String): String? = messaging.memberName(num) ?: identity.current()?.takeIf { it.id == num }?.name?.takeIf { it.isNotEmpty() }
             override fun members(): List<com.grouptrack.comm.Member> = messaging.members()   // BOARDB2-2026-12-03: the node map, as commMessaging.members()
-            override fun rideRole(num: Int): String = ""              // B2: "" = a bare radio (TAKROLE's own default)
+            // ROLEREAD-2026-12-04: as ConvoyViewModel.takRideRole -- the role this radio reported (TAKRECV), else "" (a bare radio)
+            override fun rideRole(num: Int): String = com.grouptrack.shared.comm.GtTakRules.rideRoleName(messaging.reportedRole(num.toString()))
             override fun checkedIn(): Boolean = endingCheckIn.value != null
             override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
             override fun callsign(): String =                          // tickCallsign: check-in, then profile, then the device model
                 endingCheckIn.value?.callsign?.trim()?.takeIf { it.isNotEmpty() }
                     ?: runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: platform.UIKit.UIDevice.currentDevice.model
-            override fun rideStartMs(): Long = 0L                      // B2: 0 = Android's "no ride started" (only filters received reports)
+            override fun rideStartMs(): Long = rideStartMs.value       // ROLESEND-2026-12-04: the REC time (was 0, a B2 gap)
             override fun admissionWindowHours(): Int = rideSettings.admissionWindowHours()
             override fun removedCarts(): Map<String, String> = rideSettings.removedCartsForToday()
             override fun tabletFix(): com.geeksville.mesh.convoy.GtBoardFix? = GtIosLocation.boardFix()
@@ -1319,6 +1323,20 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun onTabletCart(cart: com.geeksville.mesh.convoy.GtConvoyNode, lat: Double, lon: Double, nowMs: Long) {}
         }, HashMap(), HashMap(), HashMap())
     }
+    // ROLESEND-2026-12-04: the iPad's values for the shared role reports (Android: ConvoyViewModel.roleHost).
+    val roleHost = remember {
+        val m = messaging
+        object : com.geeksville.mesh.convoy.GtRoleReportHost {
+            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
+            override val messaging: com.grouptrack.comm.CommMessaging get() = m
+            override fun callsign(): String = endingCheckIn.value?.callsign?.trim()?.ifEmpty { null }
+                ?: (runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.ifEmpty { null } ?: "GroupTrack")
+            override fun rideId(): String = endingCheckIn.value?.rideId ?: ""
+            override fun rideStartMs(): Long = rideStartMs.value
+            override fun nowMs(): Long = IosClock.epochMs()
+            override val scope: kotlinx.coroutines.CoroutineScope get() = commScope
+        }
+    }
     val endScope = androidx.compose.runtime.rememberCoroutineScope()
     // IOSSAVE-2026-11-24: Android keeps this on its object (RouteModule.kt showSaveChoice); the iPad
     // holds it beside the panel, like its other route dialog asks.
@@ -1341,8 +1359,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // beside commConfig (:970) so the apply path and the archive path cannot diverge.
     val radioFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
     val radioSheets = remember { com.grouptrack.shared.platform.IosSheetOut() }
+    // MESHWIRE-2026-12-04: the REAL radio for the Radio setup screens -- GtIosCommIdentity.device (B2a) as the StateFlow they take.
+    // Was a fixed MutableStateFlow(null) -> always "No radio connected". CODE RULE 1: null = no radio / not reported yet (the contract's).
     val radioDevice = remember {
-        kotlinx.coroutines.flow.MutableStateFlow<com.grouptrack.comm.DeviceInfo?>(null)
+        identity.device.stateIn(commScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
     }
     // MAPACTIONS-2026-12-02: tilt and headingUp are the shared GtMapView now (Android's)
 
@@ -2029,6 +2049,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                         // Its LEADCLEAN block is DELIBERATELY SKIPPED because the lead is
                                         // already locked above -- that is Android's ordering, not a shortcut.
                                         recState.value = RecordingState.RECORDING
+                                        rideStartMs.value = IosClock.epochMs()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC
                                         gtMyCart.reset()
                                         gtRecPoints.clear()
                                         // ⚠ AUTO-PAN IS NOT THIS ROW'S STATE. Android also sets
@@ -2053,6 +2074,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                 gtMyCart.reset()
                                 gtRecPoints.clear()
                                 recState.value = RecordingState.RECORDING
+                                rideStartMs.value = IosClock.epochMs()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC
                                 onMessage("record", "recording")
                             }
                             RecordingState.RECORDING -> recMenu.value = true
@@ -2562,6 +2584,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                         "SAVE FAILED: " + (e.message ?: "unknown")
                                     }
                                 }
+                                com.geeksville.mesh.convoy.GtRoleReport.stop(); if (com.grouptrack.shared.settings.GtGroupMode.on.value) messaging.clearRoles(); rideStartMs.value = 0L   // ROLESEND-2026-12-04: Android's END -- reports stop, the ride's roles end, no ride
                                 endingCheckIn.value = null
                                 say("record", gtSaid)
                             }
@@ -2570,6 +2593,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // Android deletes its temp GPX; the iPad never wrote one, so discarding the
                             // held geometry IS the delete. Nothing to undo and nothing left behind.
                             endGeom.value = null
+                            com.geeksville.mesh.convoy.GtRoleReport.stop(); if (com.grouptrack.shared.settings.GtGroupMode.on.value) messaging.clearRoles(); rideStartMs.value = 0L   // ROLESEND-2026-12-04: Android's END -- reports stop, the ride's roles end, no ride
                             endingCheckIn.value = null
                             say("record", "track discarded -- nothing was written")
                         },
@@ -2597,6 +2621,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // the END form reads the ride name, isPublic and the survey from it.
                             endingCheckIn.value = ci
                             say("record", "checked in as " + ci.callsign + " (" + ci.role + ")")
+                            com.geeksville.mesh.convoy.GtRoleReport.start(roleHost, ci.role)   // ROLESEND-2026-12-04: as GroupTrackScreen.kt:730
                         },
                         onCancel = { com.geeksville.mesh.grouptrack.GtCheckIn.showing.value = false },
                         onOpenGrpAwareness = {
@@ -2979,10 +3004,21 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 if (grpPanelOpen.value) {
                     // IOSGRP2-2026-11-22: every fact from the comm API. `network` is null until radio
                     // settings lands (N38) -- CODE RULE 1, and Android defines null as 'not read yet'.
+                    // MESHWIRE-2026-12-04: the network line, as Android's host does it (Main.kt RADIONET-2026-10-12): after CONNECTED, ask
+                    // the comm side up to 6 times, 2 s apart (its settings arrive after the link). CODE RULE 1: null = not connected / not read yet.
+                    val grpLinkNow = comm.link.collectAsState().value
+                    val grpNet = androidx.compose.runtime.produceState<String?>(null, grpLinkNow) {
+                        value = null
+                        if (grpLinkNow != com.grouptrack.comm.Link.CONNECTED) return@produceState
+                        repeat(6) {
+                            commConfig.currentNetwork()?.let { value = it; return@produceState }
+                            kotlinx.coroutines.delay(2000)
+                        }
+                    }.value
                     GtIosGrpAwareness(
                         comm = comm,
                         menus = grpMenus,
-                        network = null,
+                        network = grpNet,
                         onClose = { grpPanelOpen.value = false },
                     )
                 }

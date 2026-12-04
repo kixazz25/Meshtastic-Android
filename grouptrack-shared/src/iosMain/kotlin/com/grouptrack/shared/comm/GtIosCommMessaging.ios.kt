@@ -185,9 +185,35 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
         takName[n] ?: latest[n]?.user?.long_name?.takeIf { it.isNotBlank() } }
     override fun reportedRole(memberId: String): Role? = memberId.toIntOrNull()?.let { GtTakRules.roleFromName(takRole[it]) }
     override fun lastReportFromMs(memberId: String): Long? = memberId.toIntOrNull()?.let { takSeenMs[it] }
-    override fun recordOwnRole(memberId: String, role: Role) {}
-    override fun clearRoles() {}
-    override suspend fun deliver(message: CommMessage): CommResult = CommResult.NotSupported
+    // ROLESEND-2026-12-04: my role in the same table as everyone else's (Android: TakRoleStore.put / clear)
+    override fun recordOwnRole(memberId: String, role: Role) { memberId.toIntOrNull()?.let { takRole[it] = GtTakRules.memberRoleName(role) } }
+    override fun clearRoles() { takRole.clear() }
+    /** ROLESEND-2026-12-04: MeshTakTranslator.toV1TakPacket with the SDK's protos -- uncompressed, contact = callsign (twice), group = role +
+     *  team, PLI = lat/lon in 1e-7 degrees -- on port 72 (ATAK_PLUGIN), broadcast, no ack: the same bytes Android puts on the air. */
+    override suspend fun deliver(message: CommMessage): CommResult {
+        val c = link.radioClient() ?: return CommResult.Failed("NOT_CONNECTED")
+        val p = message.point ?: return CommResult.Failed("TAK V1 report needs a position")
+        return try {
+            val roleName = GtTakRules.memberRoleName(message.role)
+            // ROLESENDFIX-2026-12-04: the SDK's protos are built through Builders (as GtIosCommConfig: Config.Builder().also { .. }.build())
+            val tak = org.meshtastic.proto.TAKPacket.Builder().also { t ->
+                t.is_compressed = false
+                t.contact = org.meshtastic.proto.Contact.Builder().also { c ->
+                    c.callsign = message.callsign; c.device_callsign = message.callsign }.build()
+                t.group = org.meshtastic.proto.Group.Builder().also { g ->
+                    g.role = org.meshtastic.proto.MemberRole.values().first { it.name == roleName }
+                    g.team = org.meshtastic.proto.Team.values().firstOrNull { it.name == message.team } ?: org.meshtastic.proto.Team.Cyan }.build()
+                t.pli = org.meshtastic.proto.PLI.Builder().also { l ->
+                    l.latitude_i = (p.latitude * 1e7).toInt(); l.longitude_i = (p.longitude * 1e7).toInt() }.build()
+            }.build()
+            c.send(org.meshtastic.proto.PortNum.ATAK_PLUGIN, org.meshtastic.proto.TAKPacket.ADAPTER.encode(tak))
+            CommResult.Ok
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CommResult.Failed(e.message ?: "deliver failed")
+        }
+    }
     override suspend fun deliverText(text: String): CommResult = CommResult.NotSupported
     override suspend fun setReporting(request: ReportingRequest): CommResult = CommResult.NotSupported
 }
