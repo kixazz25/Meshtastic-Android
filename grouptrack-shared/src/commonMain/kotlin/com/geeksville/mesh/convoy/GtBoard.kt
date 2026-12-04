@@ -224,12 +224,8 @@ object GtBoard {
                 val existing = carts[nodeId]
                 // an existing cart was built from a CoT message and carries more (speed window, roles) -- keep it, but take the
                 // node database's position when the cart has none yet.
-                out.add(when {
-                    existing == null -> cartFromMember(nodeId, m)
-                    existing.latitude == 0.0 && existing.longitude == 0.0 && m.latitude != null && m.longitude != null ->
-                        existing.copy(latitude = m.latitude!!, longitude = m.longitude!!)
-                    else -> existing
-                })
+                // BROADCASTONLY-2026-12-03: an existing cart keeps its saved BROADCAST position; the node database's is never copied in
+                out.add(existing ?: cartFromMember(nodeId, m))
             }
             h.logcat("ADMITWINDOW", "window " + h.admissionWindowHours() + " hr -> " + out.size + " cart(s) from " +
                 members.size + " node(s) in the node db: " + members.joinToString("; ") { m ->
@@ -276,10 +272,12 @@ object GtBoard {
     fun cartFromMember(nodeId: String, m: Member): GtConvoyNode = GtConvoyNode(
         nodeId = nodeId,
         callsign = m.callsign,
-        latitude = m.latitude ?: 0.0,            // 0,0 = this radio has sent no position: listed, and no map path draws it
-        longitude = m.longitude ?: 0.0,
-        altitude_m = m.altitudeM ?: 0,
-        heading_deg = m.headingDeg ?: 0f,
+        // BROADCASTONLY-2026-12-03 (Fred 19:44 "no node data"): LISTED with no position (0,0 -- no map path draws it) until this radio's
+        // own broadcast reaches the board (cartFromMessage). Was the node database's position.
+        latitude = 0.0,
+        longitude = 0.0,
+        altitude_m = 0,
+        heading_deg = 0f,
         battery_pct = m.batteryPct ?: 100,
         snr_db = m.snr ?: 0f,
         lastSeenMs = m.lastHeardMs,              // the radio's clock -- the value the window was compared against

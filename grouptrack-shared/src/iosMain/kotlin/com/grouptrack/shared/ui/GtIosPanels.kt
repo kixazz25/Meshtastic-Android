@@ -1259,6 +1259,13 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // The maps are plain HashMaps: the iPad board runs on the main thread only (GtBoard.kt header).
     // BOARDB2A-2026-12-03: THIS RADIO (the CommIdentity contract's iPad actual, over the SDK's ownNode) -- the board's radio number and name
     val identity = remember { com.grouptrack.shared.comm.GtIosCommIdentity(comm) }
+    // BOARDB2-2026-12-03: what the radio HEARS (the CommMessaging contract's iPad actual, receive side, over the SDK's node map)
+    val messaging = remember { com.grouptrack.shared.comm.GtIosCommMessaging(comm, commScope) }
+    // PKTDIAG-2026-12-03 (DIAGNOSTIC, Fred 20:13 "I want to see the activity"): every received packet -> LOG +. Look-only.
+    androidx.compose.runtime.LaunchedEffect(Unit) { messaging.packetLines().collect { line -> onMessage("pkt", line) } }
+    // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): the last ADMITWINDOW sent to LOG +, and when
+    var boardDiagHead = ""
+    var boardDiagMs = 0L
     val boardInstalled = remember {
         com.geeksville.mesh.convoy.GtConvoyEngine.dropMinutes = rideSettings.signalDropMinutes()   // as BOARDA1 on Android
         com.geeksville.mesh.convoy.GtConvoyEngine.lostMinutes = rideSettings.signalLostMinutes()
@@ -1273,8 +1280,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun reportingSecs(): Int? = null                  // CODE RULE 1: null = not read from the radio yet -> the board's 6 s
             // BOARDB2A-2026-12-03: my own radio's long name; other radios' names come with B2 (the iPad name table).
             // CODE RULE 1: null = not known ("" until the radio's user record arrives is treated as not known)
-            override fun memberName(num: String): String? = identity.current()?.takeIf { it.id == num }?.name?.takeIf { it.isNotEmpty() }
-            override fun members(): List<com.grouptrack.comm.Member> = emptyList()   // B2: no iPad CommMessaging yet
+            // BOARDB2-2026-12-03: the comm side's name for any radio (as ConvoyViewModel: commMessaging.memberName), else my own radio's (B2a)
+            override fun memberName(num: String): String? = messaging.memberName(num) ?: identity.current()?.takeIf { it.id == num }?.name?.takeIf { it.isNotEmpty() }
+            override fun members(): List<com.grouptrack.comm.Member> = messaging.members()   // BOARDB2-2026-12-03: the node map, as commMessaging.members()
             override fun rideRole(num: Int): String = ""              // B2: "" = a bare radio (TAKROLE's own default)
             override fun checkedIn(): Boolean = endingCheckIn.value != null
             override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
@@ -1295,7 +1303,16 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
             }
             override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {}   // Android's banner/cart panel: not on the iPad yet
-            override fun logcat(tag: String, msg: String) { com.grouptrack.shared.log.gtLogger(tag).i { msg } }
+            override fun logcat(tag: String, msg: String) {
+                com.grouptrack.shared.log.gtLogger(tag).i { msg }
+                // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): ADMITWINDOW to LOG + -- gtLogger does not reach us from the iPad. When the counts
+                // change, else every 30 s (it runs on every board report).
+                if (tag == "ADMITWINDOW") {
+                    val head = msg.substringBefore(" in the node db")
+                    val t = IosClock.epochMs()
+                    if (head != boardDiagHead || t - boardDiagMs > 30_000L) { boardDiagHead = head; boardDiagMs = t; onMessage("board", msg) }
+                }
+            }
             // the ride-recording side of a message stays the platform's: the iPad recorder takes its own fix (IOSREC-2026-11-21)
             override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
             override fun onReal(cart: com.geeksville.mesh.convoy.GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
@@ -1880,6 +1897,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // BOARDB1-2026-12-03: the same fix to the shared board (Android: onBoardMyFix from its location feed)
             com.geeksville.mesh.convoy.GtBoard.myFix(lat, lon, GtIosLocation.boardFix())
         }
+    }
+    // BOARDB2-2026-12-03: every received report -> the board (ConvoyViewModel: commMessaging.events.collect -> onBoardMessage)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        messaging.events.collect { e -> if (e is com.grouptrack.comm.CommEvent.Received) com.geeksville.mesh.convoy.GtBoard.message(e.message) }
     }
     // BOARDB1-2026-12-03: the page arrived (or came back) -> draw the board as it stands; the board only draws on a visible change
     androidx.compose.runtime.LaunchedEffect(web.value) {

@@ -246,13 +246,15 @@ class MeshCommMessaging @Inject constructor(
     /**
      * COTMSG-2026-10-15 (T5.4a-1, Plan v3 4a/4d) -- the received report as CoT, from the same node record as memberOf(). The comm side converts;
      * GroupTrack will only see this. uid = the RADIO id (Fred 10-15 09:20: the radio is the cart -- a bare radio has no GroupTrack user id).
-     * CODE RULE 1 (return): null = this radio has no position yet -- nothing to report as CoT.
+     * CODE RULE 1 (return): never null since BROADCASTONLY-2026-12-03 -- a report with point = null keeps the cart heard at its saved position.
      */
     private fun messageOf(node: org.meshtastic.core.model.Node, reportSecs: Int): CommMessage? {
         val m = memberOf(node)
-        val lat = m.latitude ?: return null
-        val lon = m.longitude ?: return null
         val pos = node.position
+        // BROADCASTONLY-2026-12-03 (Fred 19:44): a POINT only for a position RECEIVED THIS SESSION (fix time >= the session start). A stored
+        // record (the node list reloading at a reconnect) is not a broadcast -> no point -> the board keeps the cart's saved broadcast position.
+        val fresh = m.latitude != null && m.longitude != null && (m.fixTimeMs ?: 0L) >= eventSessionStartMs
+        if (!fresh && m.latitude != null) gtLogger("BROADCASTONLY").i { "BROADCASTONLY-2026-12-03: " + node.num + " position fix " + m.fixTimeMs + " is not from this session -- not used" }
         val hae = (pos.altitude_hae ?: pos.altitude)?.toDouble()   // CODE RULE 1: null = no altitude sent at all
         val speed = pos.ground_speed?.toDouble()                   // m/s; CODE RULE 1: null = the radio did not send it
         val course = m.headingDeg?.toDouble()
@@ -260,9 +262,9 @@ class MeshCommMessaging @Inject constructor(
         return CommMessage(
             uid = "MESHTASTIC-!%08x".format(node.num), type = "a-f-G-U-C", how = "m-g",
             timeMs = fix, startMs = fix, staleAtMs = m.lastHeardMs + reportSecs * 1000L,
-            point = com.grouptrack.comm.CotPoint(lat, lon, haeM = hae, ceM = null, leM = null),
+            point = if (fresh) com.grouptrack.comm.CotPoint(m.latitude!!, m.longitude!!, haeM = hae, ceM = null, leM = null) else null,   // BROADCASTONLY: fresh => both non-null
             callsign = m.callsign, role = m.reportedRole ?: Role.RIDER, team = "Cyan",
-            track = if (speed != null && course != null) com.grouptrack.comm.CotTrack(speed, course) else null,
+            track = if (fresh && speed != null && course != null) com.grouptrack.comm.CotTrack(speed, course) else null,
             batteryPct = m.batteryPct, groupTrack = null,
         )
     }
