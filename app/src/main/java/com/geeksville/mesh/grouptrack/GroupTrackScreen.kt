@@ -2656,101 +2656,28 @@ fun GroupTrackScreen(
             if (pendingImportNav) { pendingImportNav = false; onNavigateToTrackImport() }
         }
         // ── Button bar ────────────────────────────────────────────────────
-        var showCartPicker by CartPickerLauncher.showing   // CARTLIST2-2026-09-28: shared -- CartPickerLauncher.open()/close() from anywhere
         // CLASSICGONE-2026-10-23: the classic bottom button bar -- removed (ONE MAP is the only layout).
-        // ROLECHANGE-2026-09-29 (Fred): CHANGE MY ROLE from the group panel -- MY OWN cart only; nobody changes anyone else's.
-        // A special role someone holds is refused (released first); Rider releases mine. The Leader is the last assignment.
-        var showRoleChange by remember { mutableStateOf(false) }
-        if (showRoleChange) viewModel.checkIn.value?.let { rci ->
-            RoleChangeDialog(
-                currentRole = rci.role,
-                heldBy = convoyState.nodes
-                    .filter { !it.isMyCart && it.rideRole in setOf("leader", "middle", "tail_gunner") }
-                    .associate { it.rideRole to it.callsign.ifBlank { it.nodeId } },
-                onApply = { newRole ->
-                    viewModel.checkIn.value = rci.copy(role = newRole)
-                    viewModel.startRoleReports(newRole)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not
-                    showRoleChange = false
-                    CartPickerLauncher.open()   // ROLERETURN-2026-10-06 (Fred): back to VIEW CART ROLES, showing the new role
-                },
-                onDismiss = { showRoleChange = false; CartPickerLauncher.open() }   // ROLERETURN-2026-10-06: Cancel returns there too
-            )
-        }
-        // ROLECONFLICT-2026-10-15 (Fred 13:53): two carts claiming the same role -> BOTH back to Rider (the normal release, as RoleChangeDialog's
-        // onApply), a red flashing conflict screen on each of the two devices, View Cart Roles opened behind it.
-        val rcRoleNames = mapOf("leader" to "Leader", "middle" to "Middle", "tail_gunner" to "Tail gunner")
-        val rcMyRole = viewModel.checkIn.value?.role ?: ""
-        val rcOther = if (rcMyRole in rcRoleNames.keys) convoyState.nodes.firstOrNull { !it.isMyCart && it.rideRole == rcMyRole } else null
-        var roleConflict by remember { mutableStateOf<Pair<String, String>?>(null) }   // CODE RULE 1: null = no conflict screen showing
-        androidx.compose.runtime.LaunchedEffect(rcOther?.nodeId, rcMyRole) {
-            val other = rcOther ?: return@LaunchedEffect
-            val ci = viewModel.checkIn.value ?: return@LaunchedEffect
-            val otherName = other.callsign.ifBlank { other.nodeId }
-            roleConflict = Pair(rcRoleNames[rcMyRole] ?: rcMyRole, otherName)
-            viewModel.checkIn.value = ci.copy(role = "rider")   // the normal release (as View Cart Roles' change to Rider)
-            viewModel.startRoleReports("rider")
-            gtLogger("ROLEREPORT").i { "ROLECONFLICT-2026-10-15: " + rcMyRole + " also claimed by " + otherName + " -- this cart set back to Rider" }
-            CartPickerLauncher.open()
-        }
-        roleConflict?.let { (rcRole, rcName) ->
-            val rcBlink = androidx.compose.animation.core.rememberInfiniteTransition(label = "roleconflict")
-            val rcAlpha = rcBlink.animateFloat(
-                initialValue = 1f, targetValue = 0.25f,
-                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                    androidx.compose.animation.core.tween(500), androidx.compose.animation.core.RepeatMode.Reverse),
-                label = "roleconflict").value
-            AlertDialog(
-                onDismissRequest = { },   // stays until OK
-                title = { Text("ROLE CONFLICT — " + rcRole, color = Color(0xFFFF3B30).copy(alpha = rcAlpha), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                text = {
-                    Text("You and " + rcName + " both claimed " + rcRole + ".\n\n" +
-                        "Only one rider can hold " + rcRole + ", so BOTH of you have been set back to Rider.\n\n" +
-                        "Agree who takes " + rcRole + ", then that rider claims it again in View Cart Roles (open behind this message). " +
-                        "A role can be claimed once nobody else holds it.",
-                        color = Color.White, fontSize = 15.sp)
-                },
-                confirmButton = { TextButton(onClick = { roleConflict = null }) { Text("OK", color = Color(0xFF4AB8E8), fontWeight = FontWeight.Bold) } },
-                containerColor = Color(0xFF3A0D0D)
-            )
-        }
-        // ── Cart Picker Panel (Phase 0 stub) ──────────────────────────────
-        if (showCartPicker) {
-            // CARTPICKER-2026-09-28: the ride and this tablet's role, from the check-in.
-            val pickCi = viewModel.checkIn.value
-            val pickRide = remember(pickCi?.rideId) { pickCi?.rideId?.let { ConvoyRideStore.rideForEdit(it) } }
-            CartPickerPanel(
-                removed = viewModel.removedCarts.collectAsStateWithLifecycle().value,   // CARTACTIVE-2026-09-30
-                onToggleActive = { id, cs ->
-                    val removing = !viewModel.removedCarts.value.containsKey(id)
-                    viewModel.toggleCartActive(id, cs)
-                    if (removing) webViewRef.value?.evaluateJavascript("removeMarker('$id')", null)   // as the old REMOVE did
-                },
-                nodes = convoyState.nodes,
-                rideTitle = pickRide?.name ?: (if (pickCi != null) "No scheduled ride" else ""),
-                rideSub = pickRide?.let { r -> listOf(r.date, if (r.startTime.isNotBlank()) "rollout " + r.startTime else "")
-                    .filter { it.isNotBlank() }.joinToString(" \u00b7 ") } ?: "",
-                myRole = pickCi?.role ?: "",
-                onSelect = { selectedNode ->
-                    // CARTROLESTAP-2026-10-06 (Fred): only MY OWN role can be changed here. Another cart -> say so and stay
-                    // open (it used to open that cart's information and close the panel, which looked like it vanished).
-                    when {
-                        selectedNode.isMyCart && viewModel.checkIn.value != null -> { showRoleChange = true; showCartPicker = false }
-                        selectedNode.isMyCart -> android.widget.Toast.makeText(context,
-                            "Check in first \u2014 tap CHECK IN at the top left.", android.widget.Toast.LENGTH_LONG).show()
-                        else -> {
-                            // ROLEMSG-2026-10-06 (Fred): name the radio this tablet is connected to (a guest radio later on)
-                            val mine = convoyState.nodes.firstOrNull { it.isMyCart }?.callsign?.takeIf { it.isNotBlank() }
-                            android.widget.Toast.makeText(context,
-                                if (mine != null) "You can only change the role of \"" + mine + "\"."
-                                else "You can only change the role of the radio connected to this tablet.",
-                                android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
-                onDismiss = { showCartPicker = false },
-                onChangeMyRole = { showRoleChange = true; showCartPicker = false }   // ROLEBTN-2026-09-29
-            )
-        }
+        // CARTVIEW-2026-12-04: VIEW CART ROLES, CHANGE MY ROLE (ROLECHANGE-2026-09-29) and ROLECONFLICT-2026-10-15 are ONE shared screen,
+        // GtCartRoles (grouptrack-shared) -- moved verbatim from here. Android hands over its values and its actions; unchanged behaviour.
+        GtCartRoles(
+            nodes = convoyState.nodes,
+            myRole = viewModel.checkIn.value?.role,     // CODE RULE 1: null = not checked in
+            rideId = viewModel.checkIn.value?.rideId,   // CODE RULE 1: null = not checked in / no scheduled ride
+            setMyRole = { r ->   // as RoleChangeDialog's onApply and ROLECONFLICT's release: the check-in's role, then the role reports
+                viewModel.checkIn.value?.let { ci ->
+                    viewModel.checkIn.value = ci.copy(role = r)
+                    viewModel.startRoleReports(r)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not
+                }
+            },
+            removed = viewModel.removedCarts.collectAsStateWithLifecycle().value,   // CARTACTIVE-2026-09-30
+            onToggleActive = { id, cs ->
+                val removing = !viewModel.removedCarts.value.containsKey(id)
+                viewModel.toggleCartActive(id, cs)
+                if (removing) webViewRef.value?.evaluateJavascript("removeMarker('$id')", null)   // as the old REMOVE did
+            },
+            toast = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() },
+            help = { id -> GtHelpButton(id) },
+        )
 
         val avgChannelUtil by viewModel.avgChannelUtil.collectAsStateWithLifecycle()
         val currentIntervalSecs by viewModel.currentIntervalSecs.collectAsStateWithLifecycle()
@@ -3395,132 +3322,7 @@ fun HudStat(label: String, value: String, valueColor: Color = Color.White) {   /
 // DEADCODE2-2026-10-23: HudModeRow (unused) moved to retired/2.7c_dead/pieces/convoy/ConvoyScreen.pieces.txt
 
 
-// ── CART PICKER PANEL ─────────────────────────────────────────────────────────
-// CARTPICKER-2026-09-28 (Fred): SELECT CART design v4 -- the ride on top; the radios on this network, each with its
-// status dot, callsign and role. Everything shown comes from each radio's own reports; until the roles piece, only THIS
-// tablet's check-in is known, so this cart is green with its role and every other radio is red, "not checked in", Rider.
-@Composable
-fun CartPickerPanel(
-    nodes: List<com.geeksville.mesh.convoy.GtConvoyNode>,
-    rideTitle: String,   // the checked-in ride's name, "No scheduled ride", or "" when not checked in
-    rideSub: String,     // its date and rollout, or ""
-    myRole: String,      // this tablet's check-in role ("leader"...), or "" when not checked in
-    onSelect: (com.geeksville.mesh.convoy.GtConvoyNode) -> Unit,
-    onDismiss: () -> Unit,
-    removed: Map<String, String>,              // CARTACTIVE-2026-09-30: nodeId -> callsign, removed on this tablet today
-    onToggleActive: (String, String) -> Unit,  // CARTACTIVE-2026-09-30: one tap -- Active <-> Removed
-    onChangeMyRole: () -> Unit   // ROLEBTN-2026-09-29 (Fred): opens "Change my role" -- my own cart only
-) {
-    fun roleLabel(r: String) = when (r) { "leader" -> "Leader"; "middle" -> "Middle"; "tail_gunner" -> "Tail gunner"; else -> "Rider" }
-    val dim = Gt.text   // CARTSCOLOUR2-2026-10-26 (Fred 10:58): no fixed colours -- panel text outside boxes; inside a box, the panel colour
-    var listOpen by remember { mutableStateOf(true) }   // CARTPICKER3-2026-09-28 (Fred): the twistie -- opens unfolded
-    // CARTPICKER2-2026-09-28 (Fred): shown OVER the map -- no dark curtain, a semi-transparent panel, and the map stays
-    // usable (taps outside the panel reach the map); the list closes with CLOSE or REC.
-    Box(
-        modifier = Modifier
-            .zIndex(5f)   // PANELTOP-2026-11-01: above the HUD
-            .fillMaxSize()   // CARTBTN-2026-09-30: fill the screen so BottomCenter places it above the bar
-            .padding(bottom = 96.dp),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 360.dp)   // CARTROLES-2026-10-06 (Fred): narrower
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-            color = Gt.panel   // CARTROLES-2026-10-06 (Fred): SOLID black -- was ~55% see-through and unreadable over the map
-        ) {
-            Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {   // STDSCROLL-2026-10-22: the cart list scrolls
-                // The ride, on top.
-                if (rideTitle.isNotBlank()) {
-                    Text(rideTitle, color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    if (rideSub.isNotBlank()) Text(rideSub, color = dim, fontSize = 12.sp)
-                } else Text("Not checked in yet \u2014 tap CHECK IN at the top left to choose your ride.",   // CARTROLES-2026-10-06
-                    color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                // ROLEBTN-2026-09-29 (Fred): change MY role from here -- whether or not my own cart is in the list.
-                // CARTSCOLOUR2-2026-10-26 (Fred 10:54): CHANGE MY ROLE in a box -- yellow text with no box was unreadable on white.
-                if (rideTitle.isNotBlank()) Surface(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { onChangeMyRole() },
-                    shape = RoundedCornerShape(10.dp), color = Gt.text) {
-                    Text("CHANGE MY ROLE \u00b7 now " + roleLabel(myRole), color = Gt.panel, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                }
-                // The title and the list's own CLOSE (tapping outside still closes it too).
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (listOpen) "\u25BE" else "\u25B8", color = Gt.text, fontSize = 18.sp,   // CARTPICKER3
-                        modifier = Modifier.clickable { listOpen = !listOpen }.padding(end = 8.dp))
-                    Text("CART ROLES \u00b7 ${nodes.size} radio" + (if (nodes.size == 1) "" else "s") + " on this network",   // CARTROLES
-                        color = Gt.text, fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    com.geeksville.mesh.grouptrack.GtHelpButton("rides.carts")   // GTRIDES-2026-10-22: the standard HELP ✕ (was CLOSE)
-                    com.geeksville.mesh.grouptrack.GtCloseButton({ onDismiss() })
-                }
-                if (listOpen) {   // CARTPICKER3: the radios and the legend fold away
-                if (nodes.isEmpty()) {
-                    Text("No radios heard yet", color = Gt.dim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                } else {
-                    // CARTPICKER5-2026-09-28 (Fred): Leader, Middle, Tail gunner first, then Riders -- checked-in Riders before bare
-                    // radios; alphabetical within each. (Until the roles piece only this cart can show a special role.)
-                    fun rank(n: com.geeksville.mesh.convoy.GtConvoyNode): Int {
-                        val r = n.rideRole.ifBlank { if (n.isMyCart) myRole else "" }   // TICKDATA: the node's own role
-                        val ci = r.isNotBlank()
-                        return when (if (ci) r else "rider") { "leader" -> 0; "middle" -> 1; "tail_gunner" -> 2; else -> if (ci) 3 else 4 }
-                    }
-                    nodes.sortedWith(compareBy<com.geeksville.mesh.convoy.GtConvoyNode>({ rank(it) }, { it.callsign.lowercase() })).forEach { node ->
-                        // TICKDATA-2026-09-28 (Fred): each cart's OWN role, from the tick (your own cart falls back to your check-in).
-                        val nodeRole = node.rideRole.ifBlank { if (node.isMyCart) myRole else "" }
-                        val checkedIn = nodeRole.isNotBlank()
-                        val role = if (checkedIn) roleLabel(nodeRole) else "Rider"
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
-                                .clickable { onSelect(node) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = Gt.text   // CARTROLES-2026-10-06: solid. CARTSCOLOUR2-2026-10-26: the box; its text is the panel colour
-                        ) {
-                            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (checkedIn) "\u2714" else "\u25CF", color = Gt.panel, fontSize = 16.sp,   // CARTROLES: check / dot
-                                    fontWeight = FontWeight.Black, modifier = Modifier.padding(end = 10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(node.callsign, color = Gt.panel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    Text((if (checkedIn) "checked in" else if (node.isMyCart) "not checked in" else "bare radio") + (if (node.isMyCart) " \u00b7 you" else ""),
-                                        color = Gt.panel, fontSize = 12.sp)
-                                }
-                                Text(role.uppercase(), color = Gt.panel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                if (!node.isMyCart) {   // CARTACTIVE-2026-09-30 (Fred): one tap -- Active -> Removed (my own cart: never)
-                                    Text("REMOVE", color = Gt.panel, fontSize = 12.sp, fontWeight = FontWeight.Bold,   // CARTBTN-2026-09-30: the action
-                                        modifier = Modifier.padding(start = 10.dp).border(1.dp, Gt.panel, RoundedCornerShape(6.dp))
-                                            .clickable { onToggleActive(node.nodeId, node.callsign) }.padding(horizontal = 10.dp, vertical = 5.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-                // CARTACTIVE-2026-09-30 (Fred): carts removed on this tablet -- off the map and out of the group; one tap reactivates.
-                removed.filterKeys { k -> nodes.none { it.nodeId == k } }.toList().sortedBy { it.second.lowercase() }.forEach { (rid, rcall) ->
-                    Surface(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), shape = RoundedCornerShape(8.dp), color = Gt.text) {   // CARTROLES: solid
-                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("\u25CB", color = Gt.panel, fontSize = 16.sp, modifier = Modifier.padding(end = 10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(rcall, color = Gt.panel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text("removed \u00b7 off the map", color = Gt.panel, fontSize = 12.sp)
-                            }
-                            Text("ACTIVATE", color = Gt.panel, fontSize = 12.sp, fontWeight = FontWeight.Bold,   // CARTBTN-2026-09-30: the action
-                                modifier = Modifier.padding(start = 10.dp).border(1.dp, Gt.panel, RoundedCornerShape(6.dp))
-                                    .clickable { onToggleActive(rid, rcall) }.padding(horizontal = 10.dp, vertical = 5.dp))
-                        }
-                    }
-                }
-                Text("\u2714 checked in    \u25CF not checked in \u2014 a bare radio, or a rider who has not checked in yet: " +   // CARTROLES
-                    "counted as Rider.", color = dim, fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 8.dp))
-                }   // CARTPICKER3: end of the folding list
-            }
-        }
-    }
-}
+// CARTVIEW-2026-12-04: CartPickerPanel MOVED to grouptrack-shared GtCartRoles.kt (one screen, both platforms).
 
 // ── CONVOY BUTTON BAR ─────────────────────────────────────────────────────────
 
@@ -3746,55 +3548,7 @@ private fun GpsOutlinedText(text: String, color: Color, sizeSp: Int, weight: Fon
     }
 }
 
-// === ROLECHANGE-2026-09-29 (Fred): "Change my role" -- opened from MY OWN cart in SELECT CART ===
-@Composable
-fun RoleChangeDialog(currentRole: String, heldBy: Map<String, String>, onApply: (String) -> Unit, onDismiss: () -> Unit) {
-    val roles = listOf("leader" to "Leader", "rider" to "Rider", "middle" to "Middle", "tail_gunner" to "Tail gunner")
-    val now = currentRole.ifBlank { "rider" }
-    var role by remember { mutableStateOf(now) }
-    var heldWarn by remember { mutableStateOf<String?>(null) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {   // GTRIDES-2026-10-22: HELP ✕ top right
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Change my role", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                com.geeksville.mesh.grouptrack.GtHelpButton("rides.carts")
-                com.geeksville.mesh.grouptrack.GtCloseButton(onDismiss)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {   // STDSCROLL-2026-10-22
-                Text("Now: " + (roles.firstOrNull { it.first == now }?.second ?: "Rider"))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    roles.forEach { (v, l) ->
-                        androidx.compose.material3.FilterChip(selected = role == v,
-                            onClick = { if (heldBy[v] != null) heldWarn = v else role = v }, label = { Text(l) })
-                    }
-                }
-                Text("To give up a role, choose Rider. A role someone holds must be released first. The Leader is changed last.",
-                    fontSize = 12.sp, color = Color(0xFF8899AA))
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(enabled = role != now, onClick = { onApply(role) }) { Text("APPLY") }
-        },
-        // GTRIDES-2026-10-22: the bottom CANCEL is gone -- ✕ at the top
-    )
-    heldWarn?.let { w ->
-        val label = roles.firstOrNull { it.first == w }?.second ?: w
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { heldWarn = null },
-            containerColor = Color(0xFFB3261E),
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
-            title = { Text("\u26D4 " + label + " is taken", fontWeight = FontWeight.Black, fontSize = 22.sp) },
-            text = { Text(label + " is held by " + (heldBy[w] ?: "another cart") + ".\n\n" +
-                "It must be released first: its holder changes to Rider.", fontSize = 17.sp) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { heldWarn = null }) {
-                Text("OK", color = Color.White, fontWeight = FontWeight.Black) } }
-        )
-    }
-}
+// CARTVIEW-2026-12-04: RoleChangeDialog MOVED to grouptrack-shared GtCartRoles.kt (one screen, both platforms).
 
 // === HUDTEXT-2026-09-29 (Fred): OUTDOOR LEGIBILITY -- the shared high-visibility text ===
 // The fill drawn over a CRISP DARK STROKE -- no blur (the white 6-10 px blurred glow read as haze over SAT imagery).

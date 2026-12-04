@@ -1269,6 +1269,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): the last ADMITWINDOW sent to LOG +, and when
     var boardDiagHead = ""
     var boardDiagMs = 0L
+    // CARTVIEW-2026-12-04: the board's carts for the shared cart view -- set where Android refreshes its cart panel (show / refreshed)
+    val cartNodes = remember { mutableStateOf<List<com.geeksville.mesh.convoy.GtConvoyNode>>(emptyList()) }
     val boardInstalled = remember {
         com.geeksville.mesh.convoy.GtConvoyEngine.dropMinutes = rideSettings.signalDropMinutes()   // as BOARDA1 on Android
         com.geeksville.mesh.convoy.GtConvoyEngine.lostMinutes = rideSettings.signalLostMinutes()
@@ -1302,11 +1304,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun leadLocked(): Boolean = leadLocked.value
             override fun setLead(id: String?) { leadId.value = id ?: "" }
             override fun show(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {
+                cartNodes.value = state.nodes                         // CARTVIEW-2026-12-04
                 val w = web.value ?: return                            // no page yet: the redraw below draws it when it arrives
                 com.geeksville.mesh.convoy.GtBoardDraw.draw(state.nodes, emptySet(), null, { c -> w.evaluateJavaScript(c, null) },
                     { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
             }
-            override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {}   // Android's banner/cart panel: not on the iPad yet
+            override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) { cartNodes.value = state.nodes }   // CARTVIEW-2026-12-04: Android's cart panel refresh
             override fun logcat(tag: String, msg: String) {
                 com.grouptrack.shared.log.gtLogger(tag).i { msg }
                 // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): ADMITWINDOW to LOG + -- gtLogger does not reach us from the iPad. When the counts
@@ -1747,6 +1750,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // IOSMYRIDES-2026-11-22: Android is "rides.mine" to { RidesLauncher.open() }
         // (GroupTrackScreen.kt:3089). Same row, same id.
         "rides.mine" to { com.geeksville.mesh.convoy.RidesLauncher.open() },   // LAUNCHSHARE-2026-12-01: Android's line
+        "rides.carts" to { com.geeksville.mesh.convoy.CartPickerLauncher.open() },   // CARTVIEW-2026-12-04: Android's line (GroupTrackScreen "rides.carts")
         // IOSRIDEFORM-2026-11-22: Android is "rides.ride.form" to { GtRideStart.handOff(...) }
         // (GroupTrackScreen.kt:3086). The iPad opens the form directly; the area hand-off is
         // what Search feeds it, below.
@@ -2049,7 +2053,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                         // Its LEADCLEAN block is DELIBERATELY SKIPPED because the lead is
                                         // already locked above -- that is Android's ordering, not a shortcut.
                                         recState.value = RecordingState.RECORDING
-                                        rideStartMs.value = IosClock.epochMs()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC
+                                        rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                         gtMyCart.reset()
                                         gtRecPoints.clear()
                                         // ⚠ AUTO-PAN IS NOT THIS ROW'S STATE. Android also sets
@@ -2074,7 +2078,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                 gtMyCart.reset()
                                 gtRecPoints.clear()
                                 recState.value = RecordingState.RECORDING
-                                rideStartMs.value = IosClock.epochMs()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC
+                                rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                 onMessage("record", "recording")
                             }
                             RecordingState.RECORDING -> recMenu.value = true
@@ -2888,6 +2892,31 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
     // ROUTECLEAR2-2026-12-01: the shared screen and rule (the iPad's own dialog, ROUTECLEAR-2026-11-23, retired)
     if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
         com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
+    // CARTVIEW-2026-12-04: VIEW CHECKED-IN CARTS / CHANGE MY ROLE / ROLE CONFLICT -- the SHARED screen, with the iPad's values (as Android's)
+    val removedNow = remember { mutableStateOf(rideSettings.removedCartsForToday()) }
+    com.geeksville.mesh.grouptrack.GtCartRoles(
+        nodes = cartNodes.value,
+        myRole = endingCheckIn.value?.role,     // CODE RULE 1: null = not checked in (the iPad's check-in, as the board host's checkedIn())
+        rideId = endingCheckIn.value?.rideId,   // CODE RULE 1: null = not checked in / no scheduled ride
+        setMyRole = { r ->
+            endingCheckIn.value?.let { ci ->
+                endingCheckIn.value = ci.copy(role = r)
+                com.geeksville.mesh.convoy.GtRoleReport.start(roleHost, r)   // as Android: startRoleReports(r)
+            }
+        },
+        removed = removedNow.value,
+        onToggleActive = { id, cs ->   // as ConvoyViewModel.toggleCartActive (my own cart never) + the old REMOVE's marker
+            val mine = identity.current()?.id?.toIntOrNull()?.let { com.geeksville.mesh.convoy.GtBoard.nodeId(it) } ?: "!phone"
+            if (id != mine) {
+                val removing = !rideSettings.removedCartsForToday().containsKey(id)
+                if (removing) rideSettings.removeCart(id, cs.ifBlank { id }.replace("|", "/")) else rideSettings.reinstateCart(id)
+                removedNow.value = rideSettings.removedCartsForToday()
+                if (removing) web.value?.evaluateJavaScript("removeMarker('$id')", null)
+            }
+        },
+        toast = { m -> say("toast", m) },
+        help = { id -> iosHelp(id) },
+    )
                 if (com.geeksville.mesh.convoy.RidesLauncher.showing) {
                     // MYRIDESCOLLAPSE-2026-11-26: the SHARED RidesScreen, the same code the Droid
                     // draws. GtIosMyRides.kt (356 ln) is retired -- it was a private copy of this
