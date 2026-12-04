@@ -399,8 +399,11 @@ class ConvoyViewModel @Inject constructor(
     /** TICKDATA-2026-09-28 (Fred): the rider's CALLSIGN for this tablet's node -- the check-in's, else the profile's (read once,
      *  then kept: not a database read every tick), else the device model only if neither exists. */
     private val profileCallsign: String by lazy { runCatching { ConvoyProfileStore.load()?.callsign }.getOrNull()?.trim().orEmpty() }
+    // CARTNAME-2026-12-04 (Fred 13:00): not checked in -> the RADIO'S OWN NAME before the profile callsign
     private fun tickCallsign(): String =
-        checkIn.value?.callsign?.trim()?.takeIf { it.isNotEmpty() } ?: profileCallsign.takeIf { it.isNotEmpty() } ?: android.os.Build.MODEL
+        checkIn.value?.callsign?.trim()?.takeIf { it.isNotEmpty() }
+            ?: _myDevice.value?.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: profileCallsign.takeIf { it.isNotEmpty() } ?: android.os.Build.MODEL
 
     /** TAKROLE-2026-09-28 (Fred): a radio's RIDE ROLE from its TAK reports -- THE one mapping table (the send side uses the
      *  same). TeamMember (every radio's default), no report, or anything else = "" = a bare radio. Display only. */

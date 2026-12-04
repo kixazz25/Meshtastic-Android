@@ -368,6 +368,19 @@ private fun installMapHost(app: Context) {
     h.newestRecipe = { com.geeksville.mesh.convoy.DownloadQueueManager.vecQueue().newestRecipe() }
     h.saveDr = { day, name, text -> com.geeksville.mesh.convoy.GtFileHome.saveIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, text) != null }
     h.drPlace = { day -> "Download/" + com.geeksville.mesh.convoy.GtFileFamily.ROOT.dirName + "/" + day }
+    // DRZIP-2026-12-04: the GTDR into the GroupTrack folder (a cache copy through GtFileHome's file save); its content uri for EMAIL
+    h.saveGtdr = { name, bytes ->
+        try {
+            val f = java.io.File(java.io.File(app.cacheDir, "gtdr_out").also { it.mkdirs() }, name)
+            f.writeBytes(bytes)
+            val saved = com.geeksville.mesh.convoy.GtFileHome.save(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f)
+            f.delete()
+            if (saved == null) null
+            else com.geeksville.mesh.convoy.GtFileHome.rowsIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT)
+                .firstOrNull { it.name.equals(saved, ignoreCase = true) }?.uri?.toString()
+        } catch (e: Exception) { com.grouptrack.shared.log.gtLogger("Backup").e { "DRZIP-2026-12-04: $name FAILED: ${e.message}" }; null }
+    }
+    h.fileOpenHost = { com.geeksville.mesh.convoy.GtFileOpenAndroid(app) }
     h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true } catch (e: Exception) { false } }
     h.dbAudit = { GtDbAudit.run(app) }

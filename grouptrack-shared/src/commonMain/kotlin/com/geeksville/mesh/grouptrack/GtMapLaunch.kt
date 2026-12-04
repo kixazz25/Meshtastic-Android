@@ -61,6 +61,11 @@ object GtMapHost {
     var saveDr: (day: String, name: String, text: String) -> Boolean = { _, _, _ -> unset("saveDr") }
     /** where [day]'s folder is, as the rider finds it */
     var drPlace: (day: String) -> String = { _ -> unset("drPlace") }
+    /** DRZIP-2026-12-04: writes the GTDR [bytes] as [name] into the GroupTrack folder, replacing one of that name. Returns its
+     *  handle (Android content uri, iPad path) for EMAIL; null = not written, the reason logged -- the caller reports it. */
+    var saveGtdr: (name: String, bytes: ByteArray) -> String? = { _, _ -> unset("saveGtdr") }
+    /** DRZIP-2026-12-04: the platform's file-open host, so a restore row runs THE per-file restore (GtFileOpen.receive). */
+    var fileOpenHost: () -> com.geeksville.mesh.convoy.GtFileOpenHost = { unset("fileOpenHost") }
     var online: () -> Boolean = { unset("online") }
     /** DBAUDIT-2026-11-03: the read-only database audit (logged) */
     var dbAudit: () -> Unit = { unset("dbAudit") }
@@ -141,6 +146,7 @@ fun GtMapLaunch() {
             )
         }
         "backup" -> GtBackupScreen(done)   // map.backup -- BACKUPDR-2026-12-01
+        "drrestore" -> GtDrRestoreScreen(done)   // DRZIP-2026-12-04: a tapped GTDR -- unpack + the restore checklist
         "exportall" -> GtExportFeaturesPanel(done)   // map.export_all -- EXPORTSHARE-2026-12-01
         "bystate" -> GtStateCountsScreen(done)   // map.imported -- STATECOUNTS-2026-12-01
         "rmfeat" -> GtRemoveFeaturesScreen(GtArea.box.value, done)   // map.rm_feat, the drawn box -- TRAILCLEAN2-2026-12-01

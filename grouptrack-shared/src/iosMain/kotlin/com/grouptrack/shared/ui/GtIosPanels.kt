@@ -1276,6 +1276,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     var boardDiagMs = 0L
     // CARTVIEW-2026-12-04: the board's carts for the shared cart view -- set where Android refreshes its cart panel (show / refreshed)
     val cartNodes = remember { mutableStateOf<List<com.geeksville.mesh.convoy.GtConvoyNode>>(emptyList()) }
+    // HUDSHARE-2026-12-04: the board's whole convoy state, for the shared HUD (GtHudLayer) -- as Android's convoyState
+    val convoyState = remember { mutableStateOf(com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState.empty()) }
     val boardInstalled = remember {
         com.geeksville.mesh.convoy.GtConvoyEngine.dropMinutes = rideSettings.signalDropMinutes()   // as BOARDA1 on Android
         com.geeksville.mesh.convoy.GtConvoyEngine.lostMinutes = rideSettings.signalLostMinutes()
@@ -1297,8 +1299,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun rideRole(num: Int): String = com.grouptrack.shared.comm.GtTakRules.rideRoleName(messaging.reportedRole(num.toString()))
             override fun checkedIn(): Boolean = endingCheckIn.value != null
             override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
-            override fun callsign(): String =                          // tickCallsign: check-in, then profile, then the device model
+            // tickCallsign: check-in, then (CARTNAME-2026-12-04, Fred 13:00) the RADIO'S OWN NAME, then profile, then the device model
+            override fun callsign(): String =
                 endingCheckIn.value?.callsign?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: identity.current()?.name?.trim()?.takeIf { it.isNotEmpty() }
                     ?: runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: platform.UIKit.UIDevice.currentDevice.model
             override fun rideStartMs(): Long = rideStartMs.value       // ROLESEND-2026-12-04: the REC time (was 0, a B2 gap)
@@ -1310,11 +1314,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun setLead(id: String?) { leadId.value = id ?: "" }
             override fun show(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {
                 cartNodes.value = state.nodes                         // CARTVIEW-2026-12-04
+                convoyState.value = state                             // HUDSHARE-2026-12-04
                 val w = web.value ?: return                            // no page yet: the redraw below draws it when it arrives
                 com.geeksville.mesh.convoy.GtBoardDraw.draw(state.nodes, emptySet(), null, { c -> w.evaluateJavaScript(c, null) },
                     { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
             }
-            override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) { cartNodes.value = state.nodes }   // CARTVIEW-2026-12-04: Android's cart panel refresh
+            override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) { cartNodes.value = state.nodes; convoyState.value = state }   // HUDSHARE-2026-12-04   // CARTVIEW-2026-12-04: Android's cart panel refresh
             override fun logcat(tag: String, msg: String) {
                 com.grouptrack.shared.log.gtLogger(tag).i { msg }
                 // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): ADMITWINDOW to LOG + -- gtLogger does not reach us from the iPad. When the counts
@@ -1356,7 +1361,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // the module call put back in line, not a new wire. On the simulator it answers null because
     // there is no Bluetooth, which is the same honest NotSupported path -- but the moment a real
     // iPad has a radio, the config works without touching this line.
-    val commConfig = remember { com.grouptrack.shared.comm.GtIosCommConfig { comm.radioClient() } }
+    // CONFIGTOOL-2026-12-04: GtIosCommConfig takes the link (reconnects + the hold). IOSAPPLYFIX-2026-12-04: comment on its own line
+    val commConfig = remember { com.grouptrack.shared.comm.GtIosCommConfig(comm) { comm.radioClient() } }
     val checkInFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
     // IOSROUTEENVWIRE-2026-11-23: GtRoute.env is lateinit and its own comment says a platform that
     // forgets it "fails on the first draft with UninitializedPropertyAccessException". Android sets
@@ -1671,7 +1677,6 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // are transcription; everything else stays unattached until its function is ported.
     val rideImportOpen = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01
     // MODESWITCH-2026-12-01: the iPad's steps for a mode change -- ConvoyViewModel.setGroupMode's, as far as the iPad has the pieces.
-    // The other carts: the iPad holds no convoy state yet (see the HUD note: level B/G work), so there is nothing to clear.
     val applyMode: (Boolean) -> Unit = { on ->
         com.grouptrack.shared.settings.GtGroupMode.set(IosSettings(), on)
         commScope.launch { comm.setActive(on) }
@@ -2137,13 +2142,13 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // HUDRIDE-2026-11-01 (Fred 18:56-19:31): the HUD is a RIDE feature -- Android's gate is
         // `recordingState != RecordingState.CHECK_IN`, so it appears once the rider has checked in or
         // started recording, and the light/dark button shows alone before that.
-        // ⛔ NOT BUILT: the GROUP / NODE readouts below this line on Android (HudMode's GroupHud and the
-        // tapped-cart readout). Both are rendered from convoyState -- the carts, their roles, their signal
-        // -- and there is no convoy state on the iPad. That is Fred's level B / G work, not a stub to fake:
-        // an empty cart list would look like a ride with nobody in it.
-        Box(
+        // HUDSHARE-2026-12-04: the readout under the GPS line is THE shared GtHudLayer, fed by the board's convoy state.
+        com.geeksville.mesh.grouptrack.GtHudLostBanner(hudView.value, convoyState.value,
+            Modifier.align(androidx.compose.ui.Alignment.TopCenter))   // HUDSHARE-2026-12-04: CONTACT LOST, as Android
+        Column(
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                 .padding(bottom = 72.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),   // GPSPANEL-2026-09-29, as Android
         ) {
             GtGpsHudRow(
                 // HUDVIEW-2026-11-21: HIDDEN takes the GPS line with it -- the enum's own rule. The
@@ -2151,13 +2156,25 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 showGps = com.geeksville.mesh.grouptrack.GtHudViews.showGps(
                     hudView.value, recState.value != RecordingState.CHECK_IN,
                 ),
-                // the mesh's two numbers. No radio on the iPad, so 0 and 0f -- which Android renders as
-                // "-- s" and a green 0%, not as an error.
+                // HUDSHARE-2026-12-04: the interval and channel use are not read on the iPad yet (the GPS interval panel is
+                // still Android's), so 0 and 0f -- which Android renders as "-- s" and a green 0%, not as an error.
                 intervalSecs = 0,
                 channelUtil = 0f,
                 group = group.value,
                 onOpen = { say("gps", "the GPS interval panel is not built on the iPad yet") },
                 onToggleText = { hudOnDark.value = !hudOnDark.value },
+            )
+            // HUDSHARE-2026-12-04: THE HUD readout. NODE needs a tapped cart -- the iPad's map has no cart tap yet, so none.
+            com.geeksville.mesh.grouptrack.GtHudLayer(
+                view = hudView.value,
+                onRide = recState.value != RecordingState.CHECK_IN,
+                state = convoyState.value,
+                myCartId = identity.current()?.name ?: "",
+                selectedNode = null,
+                onDark = hudOnDark.value,
+                defaultWhite = false,   // IOSSTD-2026-11-23: the vector map, so Android's hudDefaultWhite is false
+                groupOn = group.value,
+                onView = { v -> hudView.value = v },
             )
         }
 
@@ -3208,6 +3225,14 @@ internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQue
         } catch (e: Throwable) { gtLogger("Backup").e { "BACKUPDR-2026-12-01: " + day + "/" + name + " FAILED: " + e.message }; false }
     }
     h.drPlace = { day -> "GroupTrack/" + day + "  (Files \u203a On My iPad)" }
+    h.saveGtdr = { name, bytes ->   // DRZIP-2026-12-04: the GTDR into the GroupTrack root (Files > On My iPad > GroupTrack); its path is the handle
+        try {
+            val p = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + name).toPath() }
+            okio.FileSystem.SYSTEM.write(p) { write(bytes) }
+            p.toString()
+        } catch (e: Throwable) { gtLogger("Backup").e { "DRZIP-2026-12-04: " + name + " FAILED: " + e.message }; null }
+    }
+    h.fileOpenHost = { IosFileOpenHost }   // DRZIP-2026-12-04
     h.online = { com.grouptrack.shared.platform.IosReachability.online() }
     h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
     h.cleanupDb = {   // TRAILCLEAN2-2026-12-01

@@ -52,6 +52,7 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
         "rmtrack" -> GtRemoveTrackScreen(done)   // GTHEAVY-2026-10-23
         "refresh" -> GtRefreshSourceScreen(done)   // GTHEAVY-2026-10-23
         "backup" -> GtMapLaunch()   // BACKUPDR-2026-12-01 (was a toast from GtBackup.start)
+        "drrestore" -> GtMapLaunch()   // DRZIP-2026-12-04: a tapped GTDR -- the shared restore checklist
         "exportall" -> GtMapLaunch()   // EXPORTSHARE-2026-12-01 (was GtExportFeaturesScreen, EXPORTONE-2026-11-18)
         "features" -> GtMapLaunch()   // SAVEDFEAT2-2026-12-01 (was GtSavedFeaturesScreen, SAVEDFEAT-2026-11-18)
         "bystate" -> GtMapLaunch()   // STATECOUNTS-2026-12-01 (was GtStateCountsScreen, AREASKIP-2026-10-24)

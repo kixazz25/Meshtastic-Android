@@ -72,3 +72,6 @@ internal object IosFileOpenInbox {
 
 /** Swift's .onOpenURL hands the file over here (name + text). Kotlin file GtIosFileOpen.kt -> GtIosFileOpenKt. */
 fun gtOpenFile(name: String, content: String) = IosFileOpenInbox.receive(name, content)
+
+/** DRZIP-2026-12-04: a GTDR opened with GroupTrack -- Swift copies it to a local [path] (it is binary); the shared checklist unpacks it. */
+fun gtOpenGtdr(name: String, path: String) = com.geeksville.mesh.grouptrack.GtDrPack.arrived(path, name)

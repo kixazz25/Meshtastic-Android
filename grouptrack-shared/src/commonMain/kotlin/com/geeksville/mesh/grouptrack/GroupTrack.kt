@@ -360,24 +360,27 @@ fun GroupTrackLaunchLayer(
 
 /** VECCOMPASS-2026-10-30 (Fred 17:36): the compass beside MENU -- a red needle with "N", turned by the map's bearing
  *  (it points where north is on the screen). Tap = north up. */
+/** COMPASS4X-2026-12-04 (Fred 13:27): the compass's size -- 1 = the 10-30 original. */
+private const val COMPASS_SCALE = 3   // COMPASS3X-2026-12-04 (Fred 14:07): 4 was too big
+
 @Composable
 private fun GtCompass(bearing: Float, onClick: () -> Unit) {
     val s = GtScheme.current.value
     val red = androidx.compose.ui.graphics.Color(0xFFD32F2F)
     Box(
         modifier = Modifier
-            .background(s.bg, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .border(androidx.compose.foundation.BorderStroke(1.dp, s.edge), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(s.bg, androidx.compose.foundation.shape.RoundedCornerShape((10 * COMPASS_SCALE).dp))
+            .border(androidx.compose.foundation.BorderStroke(1.dp, s.edge), androidx.compose.foundation.shape.RoundedCornerShape((10 * COMPASS_SCALE).dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = (10 * COMPASS_SCALE).dp, vertical = (3 * COMPASS_SCALE).dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.rotate(-bearing)) {
-            Text("N", color = red, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("N", color = red, fontSize = (11 * COMPASS_SCALE).sp, fontWeight = FontWeight.Bold)
             androidx.compose.material3.Icon(Icons.Filled.Navigation,
                 contentDescription = "Compass -- tap for north up", tint = red,
-                modifier = Modifier.size(18.dp))
+                modifier = Modifier.size((18 * COMPASS_SCALE).dp))
         }
     }
 }

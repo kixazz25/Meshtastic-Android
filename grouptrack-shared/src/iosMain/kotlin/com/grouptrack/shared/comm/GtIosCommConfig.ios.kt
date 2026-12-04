@@ -36,7 +36,7 @@ import org.meshtastic.sdk.RadioClient
  *   simulator, which has no Bluetooth. Every function below treats that as NOT_CONNECTED rather than
  *   pretending, because an apply that silently did nothing is the worst outcome for a rider.
  */
-class GtIosCommConfig(private val clientOf: () -> RadioClient?) : CommConfig {
+class GtIosCommConfig(private val link: GtIosCommLink, private val clientOf: () -> RadioClient?) : CommConfig {   // CONFIGTOOL-2026-12-04: + the link
 
     private val log = gtLogger("GtIosCommConfig")
 
@@ -139,12 +139,60 @@ class GtIosCommConfig(private val clientOf: () -> RadioClient?) : CommConfig {
     // These need GroupTrack's config-doc format and RadioBackups' file store. Android has both; iOS has
     // neither, and inventing a second format here is exactly the parallel helper Fred ruled out on 11-18.
 
-    override suspend fun previewConfig(configDoc: String, callsign: String): Pair<List<ConfigChange>, CommResult> =
-        emptyList<ConfigChange>() to CommResult.NotSupported
+    // CONFIGTOOL-2026-12-04: the apply's change list, from the SHARED engine (as MeshCommConfig.previewConfig) -- reads the radio, writes nothing.
+    override suspend fun previewConfig(configDoc: String, callsign: String): Pair<List<ConfigChange>, CommResult> = try {
+        val v = GtRadioEngine.fromRideFile(configDoc, com.grouptrack.shared.platform.iosBundleAsset("grouptrack_default.json"), callsign)
+        GtRadioEngine.build(GtIosRadioOps(link, clientOf).retrieve(), v).changes.map { change(it) } to CommResult.Ok
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { emptyList<ConfigChange>() to CommResult.Failed(e.message ?: "PREVIEW_FAILED") }
+
+    /** "field: old -> new" -> a ConfigChange (MeshCommConfig.change, as is). */
+    private fun change(line: String): ConfigChange {
+        val i = line.indexOf(": "); val rest = if (i < 0) "" else line.substring(i + 2); val j = rest.indexOf(" -> ")
+        return if (i < 0 || j < 0) ConfigChange(line, "", "") else ConfigChange(line.substring(0, i), rest.substring(0, j), rest.substring(j + 4))
+    }
+
+    /** CONFIGTOOL-2026-12-04: the iPad's apply records, newest first (Last applied, the check-in's radio-ready). */
+    override fun appliedHistory(memberId: String): List<com.grouptrack.comm.AppliedRecord> = GtIosApplyRecords.list(memberId)
 
     override suspend fun applyConfig(configDoc: String, callsign: String): CommResult = CommResult.NotSupported
 
-    override suspend fun applyRide(request: ApplyRequest): CommResult = CommResult.NotSupported
+    /**
+     * CONFIGTOOL-2026-12-04: APPLY RIDE TO RADIO -- the SHARED engine (GtRadioEngine) over the iPad's radio operations (GtIosRadioOps),
+     * as MeshCommConfig.run: values from the ride + the GroupTrack default, the plan, the writer (groups, waits, final reconnect,
+     * own record), the verify; the report published as it runs; a record saved when done (titled with the ride, as Android's save).
+     */
+    override suspend fun applyRide(request: ApplyRequest): CommResult {
+        _report.value = null
+        val lines = mutableListOf<String>()
+        val v = try { GtRadioEngine.fromRideFile(request.configDoc, com.grouptrack.shared.platform.iosBundleAsset("grouptrack_default.json"), request.callsign) }
+            catch (e: Exception) { log.e { "CONFIGTOOL: cannot use this configuration: " + e.message }; return CommResult.Failed(e.message ?: "BAD_CONFIG") }
+        val ops = GtIosRadioOps(link, clientOf)
+        val memberId = ops.ownNodeNum()?.toString() ?: return notConnected("applyRide")
+        fun addLog(s: String) { log.i { s }; lines.add(s.removePrefix("RADIOWRITER: ")); publish(running = true, lines = lines, checks = emptyList(), verified = false) }
+        publish(running = true, lines = lines, checks = emptyList(), verified = false)
+        return try {
+            val plan = GtRadioEngine.build(ops.retrieve(), v)
+            when (val r = GtRadioEngine.apply(ops, plan, v, { addLog(it) })) {
+                is GtWriteResult.Done -> {
+                    GtIosApplyRecords.add(memberId, request.saveTitle, request.rideId)
+                    publish(running = false, lines = lines, checks = r.checks, verified = r.verified, groupsWritten = r.groupsWritten,
+                        savedAs = request.saveTitle + if (r.verified) "" else " (unverified)")
+                    CommResult.Applied(r.verified, r.checks.filter { !it.ok }.map { it.field })
+                }
+                is GtWriteResult.Stopped -> {
+                    publish(running = false, lines = lines, checks = emptyList(), verified = false, stoppedAt = r.group, stopReason = r.reason,
+                        groupsWritten = r.groupsWritten)
+                    CommResult.Failed("STOPPED")
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) {
+            addLog("ERROR: " + e.message)
+            publish(running = false, lines = lines, checks = emptyList(), verified = false)
+            CommResult.Failed(e.message ?: "APPLY_FAILED")
+        }
+    }
 
     override suspend fun applySaved(id: String, saveTitle: String): CommResult = CommResult.NotSupported
 
@@ -192,6 +240,8 @@ class GtIosCommConfig(private val clientOf: () -> RadioClient?) : CommConfig {
         verified: Boolean,
         stoppedAt: String? = null,
         stopReason: String? = null,
+        groupsWritten: List<String> = emptyList(),   // CONFIGTOOL-2026-12-04: the ride apply reports its groups
+        savedAs: String? = null,                     // CONFIGTOOL-2026-12-04: and its record. CODE RULE 1: null = nothing saved
     ) {
         _report.value = ApplyReport(
             running = running,
@@ -202,8 +252,8 @@ class GtIosCommConfig(private val clientOf: () -> RadioClient?) : CommConfig {
             stopReason = stopReason,
             // No group writes and no save: the iPad writes the two settings directly and has no saved-setups
             // store, so claiming either would be false. CODE RULE 1: savedAs null = nothing saved.
-            groupsWritten = emptyList(),
-            savedAs = null,
+            groupsWritten = groupsWritten,
+            savedAs = savedAs,
         )
     }
 }

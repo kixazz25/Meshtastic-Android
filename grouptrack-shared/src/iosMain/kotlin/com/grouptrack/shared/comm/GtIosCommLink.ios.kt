@@ -83,6 +83,8 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
     // LINKRULES-2026-12-04 (Fred 10:48): radio-health monitoring and automatic recovery -- the SHARED rules (GtLinkRules, Android's
     // COMMHEALTH2 numbers), run every 5 s as Android's healthStep; this side only feeds traffic and does the act (its own reconnect).
     private val rules = GtLinkRules { m -> log.i { "LINKRULES " + m } }
+    /** CONFIGTOOL-2026-12-04: an apply restarts the radio ON PURPOSE -- hold reconnects (COMMRADIOOPS-2026-10-12, the rules' own hold). */
+    fun holdReconnects(ms: Long = 90_000L) { rules.holdReconnects(com.grouptrack.shared.platform.IosClock.epochMs(), ms) }
     init {
         scope.launch {
             while (true) {

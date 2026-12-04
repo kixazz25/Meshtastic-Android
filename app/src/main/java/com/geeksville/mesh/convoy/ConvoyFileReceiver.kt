@@ -45,6 +45,23 @@ class ConvoyFileReceiver : Activity() {
 
             gtLogger(TAG).i { "Received convoy file URI: $uri" }
 
+            // DRZIP-2026-12-04: a GTDR (GroupTrack disaster recovery) is a ZIP -- binary -- so it is recognised by its first four
+            // bytes BEFORE the text read below. Copied into the app's cache; the shared checklist unpacks it once the map is up.
+            val magic = ByteArray(4)
+            val got = contentResolver.openInputStream(uri)?.use { s ->
+                var k = 0
+                while (k < 4) { val r = s.read(magic, k, 4 - k); if (r < 0) break; k += r }
+                k
+            } ?: 0
+            if (got == 4 && com.geeksville.mesh.grouptrack.GtDrPack.isGtdr(magic)) {
+                val name = GpxOpen.displayName(this, uri) ?: ("GTDR received " + System.currentTimeMillis() + ".gtdr")
+                val local = File(File(cacheDir, "gtdr_in").also { it.mkdirs() }, "received.gtdr")
+                contentResolver.openInputStream(uri)?.use { i -> local.outputStream().use { o -> i.copyTo(o) } }
+                com.geeksville.mesh.grouptrack.GtDrPack.arrived(local.path, name)
+                GtFileOpenAndroid(this).bringForward()
+                android.widget.Toast.makeText(this, "Opening $name \u2014 unpacking into your GroupTrack folder.", android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
             // HEADREAD-2026-11-17: route on the HEAD, then read the rest only if something recognised
             // it. Before this the whole file was decoded into a String first -- 293 MB of .db in the
             // real Download folder, to decide it was not ours. See GtFileOpen.HEAD_CHARS.
