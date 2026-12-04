@@ -75,7 +75,10 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
 
     /** GRPMODE-2026-10-13: group awareness off = the transport goes quiet, and the radio in use is REMEMBERED. */
     private var active = true
-    private var rememberedRadioId: String? = null
+    // RECONNECTLAST-2026-12-04: the remembered radio survives a restart -- kept in the iPad's settings store (GtSettings, as
+    // GtGroupMode). CODE RULE 1: null = no radio connected on this iPad yet.
+    private val radioStore = com.grouptrack.shared.platform.IosSettings().store("gt_comm")
+    private var rememberedRadioId: String? = radioStore.getString("lastRadioId", null)
 
     // ── radios nearby ───────────────────────────────────────────────────────────────────────────────────
     //
@@ -155,6 +158,7 @@ class GtIosCommLink(private val scope: CoroutineScope) : CommLink {
             client = c
             _selectedRadioId.value = radioId
             rememberedRadioId = radioId
+            radioStore.edit { putString("lastRadioId", radioId) }   // RECONNECTLAST-2026-12-04
             watchConnection(c)
             c.connect()
             CommResult.Ok

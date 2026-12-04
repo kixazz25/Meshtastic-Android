@@ -1050,6 +1050,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // mid-certification (Fred 11-19 10:48).
     val commScope = rememberCoroutineScope()
     val comm = remember { com.grouptrack.shared.comm.GtIosCommLink(commScope) }
+    // RECONNECTLAST-2026-12-04 (Fred 11:07): at start, with group awareness on, the last radio -- the comm side's own reconnect (A6),
+    // as the Droid's service reconnects its saved radio. No radio remembered = nothing happens.
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (group.value) comm.reconnect() }
     // IOSGRP-2026-11-19: D.GRP Awareness's popup. MEASURED -- GrpAwarenessLauncher.open()
     // (GrpAwareness.kt:65-68) is TWO branches, and only one of them is Meshtastic:
     //     if (!GroupMode.on.value) { GroupMode.askToActivate(); return }

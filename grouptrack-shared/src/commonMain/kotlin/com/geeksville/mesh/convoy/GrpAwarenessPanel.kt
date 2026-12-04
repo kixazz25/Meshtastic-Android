@@ -81,8 +81,11 @@ fun GrpAwarenessPanel(
         "CONNECT_TIMEOUT" -> "The radio did not answer. Turn it off and on, then try again."
         else -> "The radio could not be connected ($reason)."
     }
-    Box(modifier = Modifier.fillMaxSize().background(Gt.panel), contentAlignment = Alignment.Center) {
-        Surface(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(14.dp), color = Gt.panel) {
+    // GRPFLOAT-2026-12-04 (Fred 11:11): no full-screen background -- the map shows around the panel (as CARTPICKER2-2026-09-28).
+    // The card stays solid and readable, with a shadow off the map and a width cap (a panel on the iPad, not a full-width band).
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Surface(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(14.dp), color = Gt.panel,
+            shadowElevation = 12.dp) {
             Column(modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {   // TOUCHSTD-2026-10-22: scrolls
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("GRP Awareness", color = if (connected) green else red, fontSize = 18.sp, fontWeight = FontWeight.Bold,
