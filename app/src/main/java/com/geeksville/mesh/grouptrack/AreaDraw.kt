@@ -27,6 +27,7 @@ import com.geeksville.mesh.convoy.DownloadBbox
 @Composable
 fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
     GtOffGrid.js = js   // GTOFFGRID-2026-10-23: the off-grid overlays draw on this page
+    GtOffGrid.host = GtOffGridAndroid   // OFFGRIDSHARE-2026-12-05: the shared object's Android primitives
     // GTOFFGRID: "Downloading" follows the queue while it is ticked.
     val qNow = DownloadQueueManager.queue.collectAsState().value
     LaunchedEffect(qNow) { if (GtOffGrid.downloading.value) GtOffGrid.setDownloading(true) }

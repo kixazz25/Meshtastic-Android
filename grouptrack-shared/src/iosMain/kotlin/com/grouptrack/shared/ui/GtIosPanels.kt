@@ -1160,6 +1160,14 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     }
     // AREARM-2026-11-25: the tile store remove-by-area counts against -- <GroupTrack>/maps/tiles, the store the runner and the map use.
     val tileStore = remember { com.grouptrack.shared.mbtiles.GtMBTiles(com.grouptrack.shared.platform.IosTileEnv(IosImportPaths())) }
+    // OFFGRIDSHARE-2026-12-05: the shared GtOffGrid's page and primitives (Android: GtAreaHost, AreaDraw.kt:29), and
+    // "Downloading follows the queue while it is ticked" (AreaDraw.kt:30-32).
+    remember { com.geeksville.mesh.grouptrack.GtOffGrid.js = { s -> js(s) }
+        com.geeksville.mesh.grouptrack.GtOffGrid.host = com.grouptrack.shared.platform.IosOffGridHost(dlQueue); true }
+    val offGridQueueNow = dlQueue.queueState.collectAsState().value
+    androidx.compose.runtime.LaunchedEffect(offGridQueueNow) {
+        if (com.geeksville.mesh.grouptrack.GtOffGrid.downloading.value) com.geeksville.mesh.grouptrack.GtOffGrid.setDownloading(true)
+    }
     // SRCCREDITS-2026-11-20: menu.settings > "Map source credits". Reached ONLY from settings, as on
     // Android. There is no service behind it -- CORRCREDITS-2026-11-13 found the screen is a credits
     // page whose picker is unreachable -- so the iPad carries the text, which is a licence obligation.
@@ -1390,8 +1398,6 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // the rider had -- Android's gtHideSaved. Empty = nothing hidden. A rider who had Tracks off
     // keeps Tracks off when they come back; "show everything" would be a different feature.
     val hiddenSaved = remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    val offAvailable = remember { mutableStateOf(false) }
-    val offDownloading = remember { mutableStateOf(false) }
 
     fun slot(t: String) = when (t) {
         "Trails" -> trails
@@ -1621,12 +1627,11 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         },
         // GroupTrackScreen.kt:3178 -- the trails re-read after a category or land change.
         trailsChanged = { js(viewportJs) },
-        // GtOffGrid is Android's (Thread, MBTilesStore, VectorTiles, GtMapEngine), so the iPad
-        // keeps the ticks' STATE and the overlay itself waits for J.
-        offGridAvailable = { offAvailable.value },
-        setOffGridAvailable = { on -> offAvailable.value = on; onMessage("offGridAvailable", on.toString()) },
-        offGridDownloading = { offDownloading.value },
-        setOffGridDownloading = { on -> offDownloading.value = on; onMessage("offGridDownloading", on.toString()) },
+        // OFFGRIDSHARE-2026-12-05: the SHARED GtOffGrid, exactly as Android's FILTER host (GroupTrackScreen.kt:2939-2942)
+        offGridAvailable = { com.geeksville.mesh.grouptrack.GtOffGrid.available.value },
+        setOffGridAvailable = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setAvailable(on) },
+        offGridDownloading = { com.geeksville.mesh.grouptrack.GtOffGrid.downloading.value },
+        setOffGridDownloading = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setDownloading(on) },
     )
 
     val search = GtSearchBridge(

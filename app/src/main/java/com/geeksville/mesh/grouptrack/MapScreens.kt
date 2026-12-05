@@ -132,59 +132,18 @@ fun GtDownloadTracksScreen(onDone: () -> Unit) {
 }
 
 /**
- * GTOFFGRID-2026-10-23 (Fred 11:11): FILTER > OFF-GRID MAPS. The planner's two Show-downloads overlays, copied as is.
- * [js] is the ONE MAP page, set by GtAreaHost.
+ * GTOFFGRID-2026-10-23 (Fred 11:11): FILTER > OFF-GRID MAPS.
+ * OFFGRIDSHARE-2026-12-05: GtOffGrid MOVED VERBATIM to shared code (commonMain, same package and name -- every call site
+ * unchanged). This is Android's HOST: the primitives it used inline (GtMapEngine, MBTilesStore, DownloadQueueManager,
+ * Thread, the main Handler). Installed beside GtOffGrid.js in GtAreaHost.
  */
-object GtOffGrid {
-    var js: (String) -> Unit = {}
-    val available = androidx.compose.runtime.mutableStateOf(false)
-    val downloading = androidx.compose.runtime.mutableStateOf(false)
-
-    /** Available: SAT tiles at z16, merged into runs per row (OVERLAYZ16-2026-08-12E) -- where you hold DETAIL.
-     *  GTFIX2-2026-10-23 (Fred 11:36): RESTORED -- this view was working; GTFIX1 changed it by mistake. */
-    fun setAvailable(on: Boolean) {
-        available.value = on
-        if (!on) { js("clearDownloadedAreas()"); return }
-        Thread {
-            val bounds = mutableListOf<String>()
-            // VECPORTS-2026-10-31: on vector the held maps are the VEC store (max z14); SAT z16 had nothing to show
-            val vec = GtMapEngine.isVectorCached()
-            val type = if (vec) com.geeksville.mesh.convoy.VectorTiles.SLOT else "SAT"
-            val z = if (vec) 14 else 16; val n = 1 shl z
-            val byRow = HashMap<Long, MutableList<Long>>()
-            for ((x, y) in com.geeksville.mesh.convoy.MBTilesStore.xyAtZoom(type, z)) byRow.getOrPut(y) { ArrayList() }.add(x)
-            for ((ry, xs) in byRow) {
-                xs.sort()
-                var i = 0
-                while (i < xs.size) {
-                    var j = i
-                    while (j + 1 < xs.size && xs[j + 1] == xs[j] + 1) j++
-                    val tN = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * ry / n))))
-                    val tS = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * (ry + 1) / n))))
-                    val tW = xs[i].toDouble() / n * 360.0 - 180.0
-                    val tE = (xs[j] + 1).toDouble() / n * 360.0 - 180.0
-                    bounds.add("{\"n\":$tN,\"s\":$tS,\"e\":$tE,\"w\":$tW}")
-                    i = j + 1
-                }
-            }
-            gtLogger("Overlay").i { "GTOFFGRID available: ${bounds.size} rect(s) from $type z$z" }
-            val json = "[" + bounds.joinToString(",") + "]"
-            android.os.Handler(android.os.Looper.getMainLooper()).post { if (available.value) js("showDownloadedAreas($json)") }
-        }.start()
-    }
-
-    /** Downloading: every DOWNLOADING / QUEUED job's box; a corridor's box is an estimate, drawn hollow. */
-    fun setDownloading(on: Boolean) {
-        downloading.value = on
-        if (!on) { js("clearQueuedAreas()"); return }
-        val pending = DownloadQueueManager.queue.value.filter {
-            it.status == com.geeksville.mesh.convoy.QueueStatus.DOWNLOADING || it.status == com.geeksville.mesh.convoy.QueueStatus.QUEUED }
-        val bounds = pending.map { e ->
-            "{" + "\"n\":" + e.north + ",\"s\":" + e.south + ",\"e\":" + e.east + ",\"w\":" + e.west +
-                ",\"corridor\":" + (e.geomHash.isNotEmpty()) + ",\"label\":\"" + e.label.replace("\"", "") + "\"}"
-        }
-        js("showQueuedAreas([" + bounds.joinToString(",") + "])")
-    }
+object GtOffGridAndroid : GtOffGridHost {
+    override fun isVector(): Boolean = GtMapEngine.isVectorCached()
+    override fun xyAtZoom(slot: String, z: Int): List<Pair<Long, Long>> = com.geeksville.mesh.convoy.MBTilesStore.xyAtZoom(slot, z)
+    override fun pending(): List<com.grouptrack.shared.queue.GtQueueEntry> =
+        with(DownloadQueueManager) { queue.value.toGt() }
+    override fun background(work: () -> Unit) { Thread { work() }.start() }
+    override fun onMain(work: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post { work() } }
 }
 
 /** GTRECIPES-2026-10-23 / MAPRECIPES-2026-11-03: Saved map recipes. MAPRECIPESHARE-2026-11-25: Android's HOST for the SHARED
