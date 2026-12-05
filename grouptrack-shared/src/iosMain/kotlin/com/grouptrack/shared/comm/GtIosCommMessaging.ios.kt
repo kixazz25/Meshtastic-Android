@@ -54,8 +54,7 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
     // TAKRECV-2026-12-03: what the radios' TAK reports told us, per radio number (Android: RadioNameStore, TakRoleStore, TakSeenStore).
     // Main thread only (the screen's scope), as `latest`.
     private val takName = HashMap<Int, String>()
-    private val takRole = HashMap<Int, String>()
-    private val takSeenMs = HashMap<Int, Long>()
+    // TAKSHARE-2026-12-05: roles and last-seen are the shared TakRoleStore / TakSeenStore (Android's, moved from Meshtastic core)
 
     init {
         // TAKRECV-2026-12-03: port 72 (TAK V1) -> the shared receive rules -> the board. A new client per connect (follows health).
@@ -95,22 +94,23 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
             log.w { "TAKRECV: port 72 from " + p.from + " not decodable: " + it.message }; return }
         val now = IosClock.epochMs()
         val from = p.from
-        takSeenMs[from] = now                                                     // LINKHB: every TAK report
         val myNum = link.radioClient()?.ownNode?.value?.num
-        val t = GtTakRules.take(from, myNum, tak.is_compressed, tak.group?.role?.name, tak.status != null, tak.pli != null)
-        if (!t.use) return                                                        // TAKDUP: the compressed copy
-        if (t.name) tak.contact?.callsign?.takeIf { it.isNotBlank() }?.let { takName[from] = it }   // RADIONAMES
-        t.role?.let { takRole[from] = it; log.i { "TAKRECV role from " + from + ": " + it } }          // TAKROLE
+        // TAKSHARE-2026-12-05: GroupTrack's TAK receive is the SHARED GtTakReceive -- Android's MeshDataHandlerImpl lines, moved as is
+        val v1 = GtTakReceive.onTakV1(from, myNum, tak.is_compressed, tak.contact?.callsign, tak.group?.role?.name,
+            tak.status != null, tak.pli != null, now) ?: return
+        v1.name?.takeIf { it.isNotBlank() }?.let { takName[from] = it }   // RADIONAMES (the iPad's name table until RadioNameStore moves)
         val pli = tak.pli
-        if (!t.position || pli == null) { if (t.role != null) log.i { "TAKRECV role report from " + from + ": role kept, its position not used" }; return }   // ROLEPOSDROP
+        if (!v1.usePosition || pli == null) return
+        // TAKSHARE-2026-12-05: the TAK position is the SHARED GtTakReceive.takPosition -- Android's TAKPOS mapping, moved as is
+        val tp = GtTakReceive.takPosition(pli.latitude_i, pli.longitude_i, pli.altitude, pli.speed, pli.course, now)
         val id = from.toString()
         val name = memberName(id) ?: ("!" + from)
         val msg = CommMessage(
             uid = "MESHTASTIC-!" + (from.toLong() and 0xFFFFFFFFL).toString(16).padStart(8, '0'), type = "a-f-G-U-C", how = "m-g",
             timeMs = now, startMs = now, staleAtMs = now + 6_000L,                 // the PLI carries no fix time: received now (Android stamps the same)
-            point = CotPoint(pli.latitude_i * 1e-7, pli.longitude_i * 1e-7, haeM = pli.altitude.toDouble(), ceM = null, leM = null),
+            point = CotPoint(tp.latitudeI * 1e-7, tp.longitudeI * 1e-7, haeM = tp.altitude.toDouble(), ceM = null, leM = null),
             callsign = name, role = reportedRole(id) ?: Role.RIDER, team = "Cyan",
-            track = CotTrack(pli.speed.toDouble(), pli.course.toDouble()),
+            track = CotTrack(tp.groundSpeed.toDouble(), tp.groundTrack / 100_000.0),   // ground_track (1e-5 deg) back to degrees, as memberOf reads it
             batteryPct = latest[from]?.device_metrics?.battery_level, groupTrack = null,
         )
         _events.emit(CommEvent.Received(msg, setOf(Transport.LORA)))
@@ -201,11 +201,11 @@ class GtIosCommMessaging(private val link: GtIosCommLink, scope: CoroutineScope)
     // TAKRECV-2026-12-03: the name last used (a readable TAK callsign), else the node's long name -- MeshCommMessaging's order
     override fun memberName(memberId: String): String? = memberId.toIntOrNull()?.let { n ->
         takName[n] ?: latest[n]?.user?.long_name?.takeIf { it.isNotBlank() } }
-    override fun reportedRole(memberId: String): Role? = memberId.toIntOrNull()?.let { GtTakRules.roleFromName(takRole[it]) }
-    override fun lastReportFromMs(memberId: String): Long? = memberId.toIntOrNull()?.let { takSeenMs[it] }
+    override fun reportedRole(memberId: String): Role? = memberId.toIntOrNull()?.let { GtTakRules.roleFromName(TakRoleStore.roleOf(it)) }   // TAKSHARE
+    override fun lastReportFromMs(memberId: String): Long? = memberId.toIntOrNull()?.let { TakSeenStore.lastFrom(it) }   // TAKSHARE
     // ROLESEND-2026-12-04: my role in the same table as everyone else's (Android: TakRoleStore.put / clear)
-    override fun recordOwnRole(memberId: String, role: Role) { memberId.toIntOrNull()?.let { takRole[it] = GtTakRules.memberRoleName(role) } }
-    override fun clearRoles() { takRole.clear() }
+    override fun recordOwnRole(memberId: String, role: Role) { memberId.toIntOrNull()?.let { TakRoleStore.put(it, GtTakRules.memberRoleName(role)) } }   // TAKSHARE
+    override fun clearRoles() { TakRoleStore.clear() }   // TAKSHARE
     /** ROLESEND-2026-12-04: MeshTakTranslator.toV1TakPacket with the SDK's protos -- uncompressed, contact = callsign (twice), group = role +
      *  team, PLI = lat/lon in 1e-7 degrees -- on port 72 (ATAK_PLUGIN), broadcast, no ack: the same bytes Android puts on the air. */
     override suspend fun deliver(message: CommMessage): CommResult {

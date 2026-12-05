@@ -14,7 +14,8 @@ import com.grouptrack.comm.Role
  *   TAKROLE-2026-09-28 / ROLEREPORT-2026-09-29 / ROLECHANGE-2026-09-29  keep ONLY GroupTrack's roles (TeamLead, RTO, ForwardObserver,
  *                         HQ = "now a Rider"); TeamMember (the radios' own reports) and others never erase a role
  *   ROLEPOSDROP-2026-10-27 a GroupTrack ROLE report (special role, no battery status) carries an old position -- role kept, position not used
- * ⇒ SYNC ITEM (inventory 12-03): Android still runs its own copy inside Meshtastic core; moving Android onto these rules is on the list.
+ * TAKSHARE-2026-12-05: the receive rules themselves are GtTakReceive.onTakV1 (Android's MeshDataHandlerImpl lines, moved as is); this file
+ * keeps the role-name tables only.
  */
 object GtTakRules {
     /** GroupTrack's four role names on the wire (MeshTakTranslator.memberRole, read the other way). */
@@ -46,23 +47,5 @@ object GtTakRules {
         Role.TAIL_GUNNER -> "ForwardObserver"
         Role.RIDER -> "HQ"
     }
-
-    /** What to take from one received TAK V1 report. */
-    class Take(
-        /** false = the compressed copy of another radio's report: nothing is taken (TAKDUP). */
-        val use: Boolean,
-        /** the readable callsign is this radio's name (RADIONAMES); false when compressed. */
-        val name: Boolean,
-        /** the role to keep, or null = keep the role it had (CODE RULE 1: null = this report carries no GroupTrack role). */
-        val role: String?,
-        /** the PLI is this radio's position, received now (false: ROLEPOSDROP, or no PLI). */
-        val position: Boolean,
-    )
-
-    fun take(from: Int, myNum: Int?, compressed: Boolean, roleName: String?, hasStatus: Boolean, hasPli: Boolean): Take {
-        if (compressed && from != myNum) return Take(use = false, name = false, role = null, position = false)   // TAKDUP / OWNTAKPOS
-        val role = roleName?.takeIf { it in RIDE_ROLE_NAMES }                                                    // TAKROLE
-        val roleReport = role != null && !hasStatus                                                              // ROLEPOSDROP
-        return Take(use = true, name = !compressed, role = role, position = hasPli && !roleReport)
-    }
+    // TAKSHARE-2026-12-05: take() / Take -- this file's copy of the receive rules -- removed: Android's own lines are the shared GtTakReceive.
 }

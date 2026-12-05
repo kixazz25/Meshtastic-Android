@@ -235,7 +235,7 @@ class MeshCommLink @Inject constructor(
         }
         hWasConnected = connected
         val myNum = nodeRepository.myNodeInfo.value?.myNodeNum
-        val ownTakMs = myNum?.let { org.meshtastic.core.data.manager.TakSeenStore.lastFrom(it) }
+        val ownTakMs = myNum?.let { com.grouptrack.shared.comm.TakSeenStore.lastFrom(it) }   // TAKLINK-2026-12-05: the store is shared code (TAKSHARE)
         // HEALTHTRAFFIC-2026-10-16 (Fred 10-16): a radio with NO GPS fix sends no TAK report of its own -- that is not a dead link. Talking =
         // my own report within 45 s OR any radio traffic within 120 s (was: own report only, once one had been seen).
         val ownFresh = ownTakMs != null && now - maxOf(ownTakMs, hConnectedAtMs) < 45_000L

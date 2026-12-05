@@ -36,6 +36,7 @@ dependencies {
     implementation(projects.core.network)
     implementation(projects.core.prefs)
     implementation(projects.core.proto)
+    implementation(projects.grouptrackShared)   // TAKSHARE-2026-12-05: GroupTrack's TAK receive is shared code
     // TAKV2-2026-09-25: reference zstd (with dictionaries) for TAK V2 -- the Android AAR from Maven Central.
     // ZSTDVER-2026-09-25: 1.5.7-12 = newest zstd-jni whose AAR accepts compileSdk 36 (1.5.7-13+ require 37).
     implementation("com.github.luben:zstd-jni:1.5.7-12@aar")

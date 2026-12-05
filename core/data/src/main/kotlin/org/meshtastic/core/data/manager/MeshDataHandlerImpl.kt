@@ -369,38 +369,22 @@ constructor(
         val payload = packet.decoded?.payload ?: return
         val tak = org.meshtastic.proto.TAKPacket.ADAPTER.decodeOrNull(payload, Logger) ?: return
         android.util.Log.i("TAKDUMP", "TAKDUMP-2026-09-25 port 72 from ${packet.from}: ${org.meshtastic.proto.TAKPacket.ADAPTER.toOneLiner(tak)}") // CLEANUP-2026-09-25
-        // TAKDUP-2026-09-26: every TAK report reaches the tablet twice -- the over-the-air original (is_compressed=true,
-        // callsign unishox-compressed, unreadable) and a copy the RECEIVING radio decompresses for the phone. Use only that one.
-        TakSeenStore.saw(packet.from)   // LINKHB-2026-10-05: every TAK report -- our own radio's is the hand-off heartbeat
-        // OWNTAKPOS-2026-10-16 (Fred 10-16): MY OWN radio's report reaches me ONLY compressed (no readable copy) -- dropping it meant my radio's
-        // position was never read. Only the callsign is compressed; the PLI numbers are the same in both copies -> read my own.
-        if (tak.is_compressed && packet.from != myNodeNum) return
-        // RADIONAMES-2026-10-03 (Fred): the callsign in a TAK payload is that radio's long name last used (only on change).
-        if (!tak.is_compressed) tak.contact?.callsign?.let { RadioNameStore.put(packet.from, it, "TAK payload") }   // OWNTAKPOS-2026-10-16: compressed = unreadable
-        // TAKROLE-2026-09-28 (GroupTrack, Fred): keep the report's ROLE per sending node, for the ride map -- display only.
-        // ROLEREPORT-2026-09-29 (Fred): lift ONLY GroupTrack's three roles -- TeamMember (the radios' own reports) and every
-        // other role are ignored, so a radio's own report can never erase a role. Position reports only (no PLI -> returned above).
-        // ROLECHANGE-2026-09-29 (Fred): + HQ = "now a Rider" -- a cart RELEASING its special role (only GroupTrack tablets send HQ;
-        // the radios' own reports say TeamMember, still ignored). Received time in absolute ms.
-        tak.group?.role?.name?.takeIf { it == "TeamLead" || it == "RTO" || it == "ForwardObserver" || it == "HQ" }?.let {
-            TakRoleStore.put(packet.from, it)
-            android.util.Log.i("ROLEREPORT", "ROLEREPORT received at ${System.currentTimeMillis()} from ${packet.from}: $it")
-        }
-        // ROLEPOSDROP-2026-10-27 (drive 10-27): a GroupTrack ROLE report -- a special role and no battery status -- carries the sender radio's
-        // LAST position (up to 60 s old, no fix time). Read as a new fix it put a 470 m spike in the lead track and stalled the trim 7.5 min.
-        // The role is kept above; the position is not used. The radio's own reports (TeamMember, with battery, every 6 s) place the cart.
-        if (tak.group?.role?.name in setOf("TeamLead", "RTO", "ForwardObserver", "HQ") && tak.status == null) {
-            android.util.Log.i("ROLEREPORT", "ROLEPOSDROP-2026-10-27 role report from ${packet.from}: role kept, its position not used")
-            return
-        }
+        // TAKSHARE-2026-12-05: GroupTrack's TAK receive (LINKHB, TAKDUP, OWNTAKPOS, RADIONAMES, TAKROLE, ROLEPOSDROP) is the SHARED
+        // GtTakReceive.onTakV1 -- these lines, moved as is. Meshtastic's position feed below is unchanged.
+        val v1 = com.grouptrack.shared.comm.GtTakReceive.onTakV1(packet.from, myNodeNum, tak.is_compressed, tak.contact?.callsign,
+            tak.group?.role?.name, tak.status != null, tak.pli != null, System.currentTimeMillis()) ?: return
+        v1.name?.let { RadioNameStore.put(packet.from, it, "TAK payload") }   // RADIONAMES-2026-10-03
+        if (!v1.usePosition) return
         val pli = tak.pli ?: return
+        // TAKSHARE-2026-12-05: TAKPOS's mapping is the SHARED GtTakReceive.takPosition (moved as is); Meshtastic's Position built from it
+        val tp = com.grouptrack.shared.comm.GtTakReceive.takPosition(pli.latitude_i, pli.longitude_i, pli.altitude, pli.speed, pli.course, dataPacket.time)
         val p = Position(
-            latitude_i = pli.latitude_i,
-            longitude_i = pli.longitude_i,
-            altitude = pli.altitude,
-            ground_speed = pli.speed,
-            ground_track = pli.course * 100_000,
-            time = (dataPacket.time / 1000L).toInt(),
+            latitude_i = tp.latitudeI,
+            longitude_i = tp.longitudeI,
+            altitude = tp.altitude,
+            ground_speed = tp.groundSpeed,
+            ground_track = tp.groundTrack,
+            time = tp.timeSec,
         )
         Logger.d { "TAKPOS-2026-09-24: TAK position from ${packet.from}: ${Position.ADAPTER.toOneLiner(p)}" }
         nodeManager.handleReceivedPosition(packet.from, myNodeNum, p, dataPacket.time)
@@ -425,13 +409,10 @@ constructor(
             return
         }
         android.util.Log.i("TAKDUMP", "TAKDUMP-2026-09-25 V2 (bridged=$bridged) from ${packet.from}: ${org.meshtastic.proto.TAKPacketV2.ADAPTER.toOneLiner(tak)}") // CLEANUP-2026-09-25
-        // POLYLINE-2026-10-20: ANY drawn shape -> TakShapeInbox (generic; the comm layer decides what it is -- no GroupTrack knowledge here)
+        // TAKSHARE-2026-12-05: ANY drawn shape -> the SHARED GtTakReceive.onTakV2Shape (POLYLINE-2026-10-20, moved as is)
         tak.shape?.let { s ->
-            val n = minOf(s.vertex_lat_deltas.size, s.vertex_lon_deltas.size)
-            TakShapeInbox.shapes.tryEmit(TakShapeInbox.Shape(packet.from, tak.uid, tak.callsign, tak.remarks, tak.cot_type_id.name,
-                (0 until n).map { (tak.latitude_i.toLong() + s.vertex_lat_deltas[it]) / 1e7 },
-                (0 until n).map { (tak.longitude_i.toLong() + s.vertex_lon_deltas[it]) / 1e7 }, System.currentTimeMillis()))
-            android.util.Log.i("TAKSHAPE", "POLYLINE-2026-10-20 shape " + tak.cot_type_id.name + " " + n + " points from " + packet.from + " uid " + tak.uid)
+            com.grouptrack.shared.comm.GtTakReceive.onTakV2Shape(packet.from, tak.uid, tak.callsign, tak.remarks, tak.cot_type_id.name,
+                tak.latitude_i, tak.longitude_i, s.vertex_lat_deltas, s.vertex_lon_deltas, System.currentTimeMillis())
         }
         if (!TakV2Decoder.isPosition(tak)) {
             Logger.d { "TAKV2-2026-09-25: non-position TAK V2 from ${packet.from} (uid=${tak.uid}) -- ignored" }

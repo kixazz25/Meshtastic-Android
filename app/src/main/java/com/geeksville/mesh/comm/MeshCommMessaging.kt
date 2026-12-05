@@ -9,8 +9,8 @@ import com.grouptrack.comm.Member
 import com.grouptrack.comm.ReportingRequest
 import com.grouptrack.comm.ReportingStep   // COMMREPORT-2026-10-12
 import com.grouptrack.comm.Role
-import org.meshtastic.core.data.manager.TakRoleStore
-import org.meshtastic.core.data.manager.TakSeenStore
+import com.grouptrack.shared.comm.TakRoleStore   // TAKSHARE-2026-12-05
+import com.grouptrack.shared.comm.TakSeenStore   // TAKSHARE-2026-12-05
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.shareIn   // HEARDBOARDIMPORT-2026-10-14
 import kotlinx.coroutines.launch   // COTMSG-2026-10-15
@@ -184,10 +184,10 @@ class MeshCommMessaging @Inject constructor(
     }
     // POLYLINE-2026-10-20 (Fred 10-20 14:27): the comm layer turns a received TAK drawn shape into GroupTrack's event -- a CoT u-d-f with uid
     // "GT-gap-<radio>-<t0 s>" and remarks "GT gap step=<ms>" is a GAP POLYLINE. Anything else is not ours (ignored).
-    private val polylineEvents: Flow<CommEvent> = org.meshtastic.core.data.manager.TakShapeInbox.shapes.mapNotNull { s ->
+    private val polylineEvents: Flow<CommEvent> = com.grouptrack.shared.comm.TakShapeInbox.shapes.mapNotNull { s ->
         polylineOf(s)?.let { CommEvent.PolylineReceived(it, setOf(com.grouptrack.comm.Transport.LORA)) }
     }
-    private fun polylineOf(s: org.meshtastic.core.data.manager.TakShapeInbox.Shape): GapPolyline? {
+    private fun polylineOf(s: com.grouptrack.shared.comm.TakShapeInbox.Shape): GapPolyline? {
         if (s.cotType != "CotType_u_d_f" || !s.uid.startsWith("GT-gap-")) return null
         val t0s = s.uid.substringAfterLast('-').toLongOrNull() ?: return null
         val step = Regex("step=(\\d+)").find(s.remarks)?.groupValues?.get(1)?.toLongOrNull() ?: return null
