@@ -307,7 +307,7 @@ internal fun IosQueuePanel(q: GtDownloadQueue, expanded: Boolean, onToggle: () -
         onToggle = onToggle,
         modifier = modifier,
         entries = entries,
-        paused = q.isQueuePaused(),
+        paused = q.held.collectAsState().value,   // QHELDVIEW-2026-12-05: watched, so HOLD shows at once
         maxConcurrent = q.MAX_CONCURRENT,
         onLoadMaxConcurrent = { q.loadMaxConcurrent(IosSettings()) },
         onSetMaxConcurrent = { v -> q.setMaxConcurrent(IosSettings(), v) },

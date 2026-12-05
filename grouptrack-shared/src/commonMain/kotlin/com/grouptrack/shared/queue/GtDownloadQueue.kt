@@ -90,7 +90,11 @@ class GtDownloadQueue {
 
     /** 2.7e _queue. Public so a platform front door can do its locked read-change-write; write it only inside [locked]. */
     val state = MutableStateFlow<List<GtQueueEntry>>(emptyList())
-    private var queuePaused = false
+    /** QHELDVIEW-2026-12-05: HOLD / RESUME, published so a panel redraws the moment it changes (was a plain var a panel read once). */
+    val held = MutableStateFlow(false)
+    private var queuePaused: Boolean
+        get() = held.value
+        set(v) { held.value = v }
     val queue: StateFlow<List<GtQueueEntry>> = state.asStateFlow()
 
     private var host: GtDownloadQueueHost? = null   // CODE RULE 1: null = init has not run (2.7e: lateinit appCtx + initialized)

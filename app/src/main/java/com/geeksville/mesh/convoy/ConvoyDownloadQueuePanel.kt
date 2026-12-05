@@ -34,7 +34,7 @@ fun DownloadQueuePanel(
         onToggle = onToggle,
         modifier = modifier,
         entries = entries,
-        paused = DownloadQueueManager.isQueuePaused(),
+        paused = DownloadQueueManager.core.held.collectAsState().value,   // QHELDVIEW-2026-12-05: watched, so HOLD shows at once
         maxConcurrent = DownloadQueueManager.MAX_CONCURRENT,
         onLoadMaxConcurrent = { DownloadQueueManager.loadMaxConcurrent(ctx) },
         onSetMaxConcurrent = { v -> DownloadQueueManager.setMaxConcurrent(ctx, v) },
