@@ -479,52 +479,22 @@ class ScreenWriter(val updateFrequency: Int = 1) {
 
 /** THE LEAD CART: his radio reports (any lead -- a lead change continues the ONE track). Correction: his polyline (stage 2). */
 class LeadCartProcess(val updateFrequency: Int = 1) {
-    companion object { const val TRIM_M = 50.0; const val TRIM_SLACK_M = 150.0 }   // TRIM-2026-10-20: level = within 50 m; the cut runs at most 150 m past what I drove
+    // MYCARTREC2B-2026-12-05: TRIM_M / TRIM_SLACK_M moved with the trim to GtMyCartTrim (my cart's calculation)
     private val track = TrackWriter("lead", fill = true)    // MYCARTRAW-2026-10-19: the lead track keeps the route / trail rules
     private val screen = ScreenWriter(updateFrequency)
     private var lead = ""
     private var lastRidePts: List<WPoint> = emptyList()   // RIDESTATSSEND-2026-10-26: the drawn lead track of the ride before the last reset
     /** RIDESTATSSEND-2026-10-26: the lead track as drawn, with each point's rule -- this ride's, or the last ride's when it has been reset. */
     fun writtenPoints(): List<WPoint> = if (track.pts.isNotEmpty()) ArrayList(track.pts) else lastRidePts
-    fun reset() { if (track.pts.isNotEmpty()) lastRidePts = ArrayList(track.pts); track.reset(); screen.reset(); lead = ""; dotPts.clear(); trimMs = 0L; myLast = null; myTravelM = 0.0 }   // POLYLINE-2026-10-20: + the dots; TRIM-2026-10-20: + the trim
-    /** TRIM-2026-10-20 (Fred 10-20 14:49-14:56): the lead track is SHOWN from this time on -- everything the lead wrote before the point my cart has
-     *  reached is behind me (my own track shows there). 0 = nothing trimmed. Only the DISPLAY is trimmed: the written track stays whole
-     *  (fills, polyline pins and other carts' off-track still use all of it). All times UTC epoch ms -- never local time. */
+    fun reset() { if (track.pts.isNotEmpty()) lastRidePts = ArrayList(track.pts); track.reset(); screen.reset(); lead = ""; dotPts.clear(); trimMs = 0L }   // POLYLINE-2026-10-20: + the dots; TRIM-2026-10-20: + the cut (MYCARTREC2B: my cart's trim state is GtMyCartTrim's)
+    /** TRIM-2026-10-20: the lead track is SHOWN from this time on (UTC epoch ms; 0 = nothing trimmed). Only the DISPLAY is trimmed: the
+     *  written track stays whole. MYCARTREC2B-2026-12-05: the cut is MY CART's calculation (GtMyCartTrim, fed by my recorded points);
+     *  the riding layer sets it here with [showFrom]. */
     private var trimMs = 0L
-    /** TRIM-2026-10-20: one MY-CART position. Searching FORWARD ONLY from the last cut, in the lead's time order: the first lead-track SEGMENT
-     *  within 50 m of my cart (segments, not points -- the lead's fixes are ~160 m apart at speed, so my cart can sit ON his line yet
-     *  > 50 m from both ends; the desk test then jumped 10 km to the return leg of an out-and-back), then on while the next segments are
-     *  still within 50 m AND my cart is level with the joint (within 50 m of it -- at a twist the next segment can pass near me while its
-     *  start is 350-500 m on; the desk test cut that far ahead). The display is cut at that segment's START, BY TIME.
-     *  DRIVING ORDER: the cut moves ahead along the lead's line no further than MY CART HAS DRIVEN since the last cut (+150 m) -- a
-     *  parked cart cannot pass a loop that came back to it (desk test: lead parked at home, 10 km loop, home again while I was still
-     *  parked -> the cut jumped to his return). My movement counts in steps of 5 m or more (GPS jitter is not driving).
-     *  No segment within reach (my cart off the lead's path) = nothing trimmed. Returns true when the shown track changed. */
-    fun trimTo(my: TrackPoint): Boolean {
-        val ml = myLast
-        if (ml == null) myLast = my else { val d = TrackGeo.metres(ml, my); if (d >= 5.0) { myTravelM += d; myLast = my } }
-        val l = screen.line
-        if (l.size < 2) return false
-        val j = l.indexOfFirst { it.tMs >= trimMs }
-        if (j < 0) return false
-        fun pt(k: Int) = TrackPoint(l[k].lat, l[k].lon)
-        fun near(k: Int) = TrackGeo.metresToSegment(my, pt(k - 1), pt(k)) <= TRIM_M
-        var i = maxOf(1, j + 1)   // segment i = l[i-1] -> l[i], starting at or after the last cut
-        var along = 0.0           // the lead's line skipped so far (metres)
-        while (i < l.size && !near(i)) {
-            if (trimMs > 0L && along > myTravelM + TRIM_SLACK_M) return false   // further than I have driven: not reached yet
-            along += TrackGeo.metres(pt(i - 1), pt(i)); i++
-        }
-        if (i >= l.size) return false
-        if (trimMs > 0L && along > myTravelM + TRIM_SLACK_M) return false
-        while (i + 1 < l.size && near(i + 1) && TrackGeo.metres(my, pt(i)) <= TRIM_M) i++   // on only when level with the JOINT (twists)
-        if (l[i - 1].tMs <= trimMs) return false
-        trimMs = l[i - 1].tMs
-        myTravelM = 0.0
-        return true
-    }
-    private var myLast: TrackPoint? = null   // TRIM-2026-10-20. CODE RULE 1: null = no my-cart position yet (nothing driven to count)
-    private var myTravelM = 0.0              // TRIM-2026-10-20: metres my cart has driven since the last cut (steps >= 5 m)
+    /** MYCARTREC2B-2026-12-05: the lead line as the screen holds it -- what my cart's trim measures against. */
+    fun screenLine(): List<WPoint> = screen.line
+    /** MYCARTREC2B-2026-12-05: my cart's cut (GtMyCartTrim) -- the lead track is shown from [ms]; it only moves forward. */
+    fun showFrom(ms: Long) { if (ms > trimMs) trimMs = ms }
     fun trimmedAtMs(): Long = trimMs   // TRIM-2026-10-20: diagnostics
     private val dotPts = ArrayList<TrackPoint>()   // POLYLINE-2026-10-20: gap-polyline pins that fit no line -- shown as dots, never joined
     fun dots(): List<TrackPoint> = ArrayList(dotPts)
