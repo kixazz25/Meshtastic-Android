@@ -967,15 +967,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // IOSTOASTSHOW-2026-12-02: a RIDER message -- to the log as before AND on the glass (Android's Toast). Instrument reports stay onMessage only.
     val say: (String, String) -> Unit = { ch, m -> onMessage(ch, m); GtIosToast.show(m) }
 
-    // TrailFilterState is a PLATFORM INPUT. GtIosHkEnv:173 normally sets it during housekeeping;
-    // this makes the screen self-sufficient if it is opened before that has run. Same root as the
-    // databases and the map, so it cannot point at a second map_keys.json.
+    // PATHONE-2026-12-05 (Fred 13:03): where map_keys.json lives (TrailFilterState.pathProvider) is set in ONE place -- IosHkEnv's init{}
+    // (as Android's TrailFilterState init{}). The startup screen runs housekeeping (IosHkEnv) before this screen, always. The fallback
+    // that stood here was a second definition of the same path -- removed.
     remember {
-        if (runCatching { TrailFilterState.pathProvider() }.isFailure) {
-            TrailFilterState.pathProvider = {
-                iosStorage().root().toString() + "/" + TrailFilterState.FILE_NAME
-            }
-        }
         installIosStateImportSeams()   // IOSCTRLSEAMS-2026-11-30: before anything can start an import (Android: MainActivity.onCreate)
         com.geeksville.mesh.grouptrack.GtRouteLaunch.toast = { m -> say("toast", m) }   // IOSTOAST-2026-12-01: every shared toast, from the start
         // IOSTRAILLOAD-2026-11-21: Android is `remember { TrailFilterState.load(); true }`
