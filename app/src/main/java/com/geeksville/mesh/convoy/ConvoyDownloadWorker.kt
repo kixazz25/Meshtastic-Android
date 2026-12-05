@@ -167,7 +167,7 @@ class ConvoyDownloadWorker(
         // VECSOURCE-2026-10-30: a VEC job runs z0-z14 (Fred: z0-14, exact boxes); maxZoomForSlot caps the top at 14.
         // DROIDDLWORKER-2026-11-25: the job body is the SHARED GtTileJobs.download (commonMain) -- the one the iPad runs.
         // This worker keeps the host's part: the queue entry, progress to the queue and the notification, completion.
-        val job = with(DownloadQueueManager) { DownloadQueueManager.queue.value.filter { it.id == entryId }.toGt() }.firstOrNull()
+        val job = DownloadQueueManager.queue.value.filter { it.id == entryId }   /* DLQSHARE-2026-12-05: the shared record */.firstOrNull()
             ?: return Result.failure()   // gone from the queue since the orphan check above
         var doneCount = 0
         val outcome = ConvoyTileDownloader.tileJobs(appContext).download(

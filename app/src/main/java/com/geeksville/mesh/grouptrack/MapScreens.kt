@@ -93,7 +93,7 @@ fun GtQueueSummary(onOpen: () -> Unit, modifier: Modifier) {
     // DROIDQSUM-2026-11-25: the summary is the SHARED GtDownloadQueueSummary (commonMain); Android supplies its
     // queue and its collapsed DownloadQueuePanel (the host adapter over the shared panel).
     val q = DownloadQueueManager.queue.collectAsState().value
-    val entries = remember(q) { with(DownloadQueueManager) { q.toGt() } }
+    val entries = remember(q) { q   /* DLQSHARE-2026-12-05: the shared record */ }
     com.geeksville.mesh.convoy.GtDownloadQueueSummary(entries = entries, onOpen = onOpen, modifier = modifier) {
         com.geeksville.mesh.convoy.DownloadQueuePanel(expanded = false, onToggle = onOpen, modifier = modifier)
     }
@@ -141,7 +141,7 @@ object GtOffGridAndroid : GtOffGridHost {
     override fun isVector(): Boolean = GtMapEngine.isVectorCached()
     override fun xyAtZoom(slot: String, z: Int): List<Pair<Long, Long>> = com.geeksville.mesh.convoy.MBTilesStore.xyAtZoom(slot, z)
     override fun pending(): List<com.grouptrack.shared.queue.GtQueueEntry> =
-        with(DownloadQueueManager) { queue.value.toGt() }
+        DownloadQueueManager.queue.value   /* DLQSHARE-2026-12-05 */
     override fun background(work: () -> Unit) { Thread { work() }.start() }
     override fun onMain(work: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post { work() } }
 }

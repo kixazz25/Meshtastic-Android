@@ -22,214 +22,127 @@ import com.geeksville.mesh.grouptrack.GtPathsAndroid
 // ===========================================================
 // QueueEntry -- one download request (region x all layers)
 // ===========================================================
-enum class QueueStatus {
-    QUEUED, DOWNLOADING, PAUSED, COMPLETE, FAILED, CANCELLED
-}
-
-// QUEUE-SCHEMA-2026-07-24: job kind. IDENTITY - this is what the panel filter
-// matches and what a scoped cancel catches. Kept SEPARATE from `priority`
-// (which is only about turn order) so a promoted CORRIDOR job is still
-// CORRIDOR for filtering. DELETE_AREA_TILES is declared now even though it is
-// unwired - the control already exists in the panel, and declaring it once
-// avoids a second schema migration later. NOTE it REMOVES tiles rather than
-// fetching them, so launchWorker must DISPATCH ON TYPE when it is wired.
-enum class DownloadType { AREA, CORRIDOR, MAP_SOURCE_REFRESH, DELETE_AREA_TILES }
-
-// QUEUE-SCHEMA-2026-07-24: default turn order per kind. Explicit numbers, not the
-// enum ordinal - an ordinal silently changes meaning if anyone reorders the
-// enum. 1 is reserved for manual promotion and is never submitted at.
-object DownloadPriority {
-    const val DELETE = 0
-    const val PROMOTED = 1
-    const val CORRIDOR = 2
-    const val AREA = 3
-    const val REFRESH = 4
-    fun forType(t: DownloadType): Int = when (t) {
-        DownloadType.DELETE_AREA_TILES -> DELETE
-        DownloadType.CORRIDOR -> CORRIDOR
-        DownloadType.AREA -> AREA
-        DownloadType.MAP_SOURCE_REFRESH -> REFRESH
-    }
-}
-
-data class QueueEntry(
-    val id: String = UUID.randomUUID().toString(),
-    val north: Double = 0.0,
-    val south: Double = 0.0,
-    val east: Double = 0.0,
-    val west: Double = 0.0,
-    val status: QueueStatus = QueueStatus.QUEUED,
-    val totalTiles: Int = 0,
-    val downloadedTiles: Int = 0,
-    val failedTiles: Int = 0,
-    val retryCount: Int = 0,
-    val createdAt: Long = System.currentTimeMillis(),
-    val label: String = "",
-    val workRequestId: String? = null,
-    val refreshMode: Boolean = false,
-    val refreshSlot: String = "",
-    // QUEUE-SCHEMA-2026-07-24: see DownloadType / DownloadPriority above.
-    val downloadType: DownloadType = DownloadType.AREA,
-    val priority: Int = DownloadPriority.AREA,
-    // 0L until the job finishes. With createdAt this gives an OBSERVED rate
-    // (downloadedTiles / elapsed) that the panel averages over the last 2
-    // completed entries for its ETA - persisted, so it survives a restart.
-    val completedAt: Long = 0L,
-    // THROUGHPUT-2026-08-08C: when the job ACTUALLY STARTED, not when it was
-    // enqueued. createdAt above is queue time -- a job that sat behind 87
-    // others carries hours of waiting in (completedAt - createdAt), which made
-    // every observed rate a fraction of the real one. 0L until dispatched.
-    val startedAt: Long = 0L,
-    // THROUGHPUT-2026-08-08C: tiles per second, COMPUTED AT COMPLETION and
-    // stored. The job is the only thing that knows both its duration and its
-    // tile count at the moment both are true, so the calculation belongs there
-    // rather than being re-derived from timestamps at render time. 0.0 until
-    // complete. Persisted, so history is readable later.
-    val tilesPerSec: Double = 0.0,
-    // CORRIDOR-QUEUE-2026-07-24: the track this entry belongs to. Written ONLY by the
-    // corridor path, read ONLY by the corridor worker - inert to everything
-    // else. The corridor stores a GEOMETRY REFERENCE rather than a tile list:
-    // a 60K-tile list would be megabytes per entry in download_queue.json.
-    // The worker re-derives from this hash at run time.
-    val geomHash: String = ""
-) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        // THROUGHPUT-2026-08-08C
-        put("startedAt", startedAt)
-        put("tilesPerSec", tilesPerSec)
-        put("id", id)
-        put("north", north)
-        put("south", south)
-        put("east", east)
-        put("west", west)
-        put("status", status.name)
-        put("totalTiles", totalTiles)
-        put("downloadedTiles", downloadedTiles)
-        put("failedTiles", failedTiles)
-        put("retryCount", retryCount)
-        put("createdAt", createdAt)
-        put("label", label)
-        put("workRequestId", workRequestId ?: "")
-        put("refreshMode", refreshMode)
-        put("refreshSlot", refreshSlot)
-        // QUEUE-SCHEMA-2026-07-24
-        put("downloadType", downloadType.name)
-        put("priority", priority)
-        put("completedAt", completedAt)
-        put("geomHash", geomHash)   // CORRIDOR-QUEUE-2026-07-24
-    }
-
-    companion object {
-        fun fromJson(j: JSONObject): QueueEntry = QueueEntry(
-            id = j.optString("id", UUID.randomUUID().toString()),
-            north = j.optDouble("north", 0.0),
-            south = j.optDouble("south", 0.0),
-            east = j.optDouble("east", 0.0),
-            west = j.optDouble("west", 0.0),
-            status = try { QueueStatus.valueOf(j.optString("status", "QUEUED")) } catch (_: Exception) { QueueStatus.QUEUED },
-            totalTiles = j.optInt("totalTiles", 0),
-            downloadedTiles = j.optInt("downloadedTiles", 0),
-            failedTiles = j.optInt("failedTiles", 0),
-            retryCount = j.optInt("retryCount", 0),
-            createdAt = j.optLong("createdAt", System.currentTimeMillis()),
-            label = j.optString("label", ""),
-            workRequestId = j.optString("workRequestId", "").ifEmpty { null },
-            refreshMode = j.optBoolean("refreshMode", false),
-            refreshSlot = j.optString("refreshSlot", ""),
-            // QUEUE-SCHEMA-2026-07-24: EVERY entry already on a tester's device
-            // lacks these keys. optString/optInt/optLong + the try-catch keep
-            // this total - a throw here is the boot-loop mechanism.
-            downloadType = try {
-                DownloadType.valueOf(j.optString("downloadType", "AREA"))
-            } catch (_: Exception) { DownloadType.AREA },
-            priority = j.optInt("priority", DownloadPriority.AREA),
-            completedAt = j.optLong("completedAt", 0L),
-            // THROUGHPUT-2026-08-08C: optLong/optDouble defaults mean an OLD
-            // download_queue.json loads clean -- absent fields read as 0.
-            startedAt = j.optLong("startedAt", 0L),
-            tilesPerSec = j.optDouble("tilesPerSec", 0.0),
-            // CORRIDOR-QUEUE-2026-07-24: defaulted - legacy entries lack this key.
-            geomHash = j.optString("geomHash", "")
-        )
-    }
-}
+// DLQSHARE-2026-12-05: the record is the SHARED one -- commonMain queue/GtQueueEntry.kt, which STEP16B-2026-11-10 ported
+// from here AS IS (same fields, order, JSON keys in put order, defaults; QUEUE-SCHEMA-2026-07-24 / THROUGHPUT-2026-08-08C /
+// CORRIDOR-QUEUE-2026-07-24 rules unchanged). These names keep every Android caller as it was. QueueEntry's two platform
+// defaults -- UUID.randomUUID() (id) and System.currentTimeMillis() (createdAt) -- are passed at each construction site.
+typealias QueueStatus = com.grouptrack.shared.queue.GtQueueStatus
+typealias DownloadType = com.grouptrack.shared.queue.GtDownloadType
+typealias DownloadPriority = com.grouptrack.shared.queue.GtDownloadPriority
+typealias QueueEntry = com.grouptrack.shared.queue.GtQueueEntry
 
 // ===========================================================
-// DownloadQueueManager -- singleton queue, max 2 concurrent
+// DownloadQueueManager -- 2.7e's Android front doors + the Android host of the SHARED queue engine (DLQSHARE-2026-12-05)
 // ===========================================================
 object DownloadQueueManager {
 
-    // QEVAL-2026-08-08I: was a compile-time constant of 2.
-    // [V2.6b] 2 queues (2 beat 3 on balanced segments 07-11) -- but that was
-    // measured against ESRI at ~11 tiles/sec. Google Hybrid runs ~25, a
-    // different server characteristic, so the conclusion does not carry over.
-    // Runtime-settable 1..4 so it can be re-measured without a rebuild.
-    // ⚠ RAISING takes effect as jobs finish (startNextIfAvailable fills the new
-    // slots on the next completion). LOWERING does not pull running jobs back;
-    // it drifts down as they finish. Correct, not a bug.
-    // QTRUTH-2026-08-08L: default 2 -> 3. Measured 08-08, per slot: 2 slots
-    // 13.1 t/s, 3 slots 10.0, 4 slots 8.3 -- aggregate 26.2 / 30.0 / 33.2,
-    // zero failures at any setting. Rising with shrinking increments, so 3 is
-    // most of the available gain with one fewer connection per source.
-    // ⚠ CONFOUNDED: those three jobs hit three DIFFERENT sources, so part of
-    // the gain is parallelism across hosts rather than concurrency against
-    // one. A clean test is several SAT-only jobs at 2, 3 and 4.
-    private var maxConcurrent: Int = 4
-    val MAX_CONCURRENT: Int get() = maxConcurrent
+    // DLQSHARE-2026-12-05 (2.8b RESTART step 4): the queue ENGINE -- state, file, scheduler, worker callbacks -- is the SHARED
+    // com.grouptrack.shared.queue.GtDownloadQueue (commonMain), moved there verbatim with its comments (QEVAL, QTRUTH, QUEUELOCK,
+    // VECONE, THROUGHPUT, SHOWALLCOMPLETE ...). This object keeps 2.7e's Android front doors below and is the engine's host.
+    val core = com.grouptrack.shared.queue.GtDownloadQueue()
+    val MAX_CONCURRENT: Int get() = core.MAX_CONCURRENT
 
-    /** QEVAL-2026-08-08I: clamped 1..4 and persisted. */
-    fun setMaxConcurrent(context: Context, value: Int) {
-        val v = GtQueueRules.clampConcurrent(value)   // DROIDQRULES-2026-11-25: the shared rule
-        maxConcurrent = v
-        try {
-            context.getSharedPreferences("convoy_queue", Context.MODE_PRIVATE)
-                .edit().putInt("max_concurrent", v).apply()
-        } catch (e: Exception) {
-            log.w { "setMaxConcurrent persist failed: ${e.message}" }
-        }
-        log.i { "QEVAL-2026-08-08I maxConcurrent=$v" }
-        startNextIfAvailable()
-    }
+    /** QEVAL-2026-08-08I: clamped 1..4 and persisted -- SharedPreferences "convoy_queue" / "max_concurrent" through GtSettingsAndroid. */
+    fun setMaxConcurrent(context: Context, value: Int) = core.setMaxConcurrent(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context), value)
 
     /** QEVAL-2026-08-08I: restore the saved value. Safe to call repeatedly. */
-    fun loadMaxConcurrent(context: Context) {
-        maxConcurrent = try {
-            context.getSharedPreferences("convoy_queue", Context.MODE_PRIVATE)
-                .getInt("max_concurrent", GtQueueRules.MAX_CONCURRENT_DEFAULT).let { GtQueueRules.clampConcurrent(it) }   // DROIDQRULES-2026-11-25
-        } catch (e: Exception) { GtQueueRules.MAX_CONCURRENT_DEFAULT }
-    }
-    private const val QUEUE_FILE = "download_queue.json"
+    fun loadMaxConcurrent(context: Context) = core.loadMaxConcurrent(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context))
     private const val TAG = "DownloadQueue"
     private val log = gtLogger(TAG)   // GTLOGKERMIT-2026-11-16: android.util.Log(TAG, ..) -- same tag, so the logs read as 2.7e's
 
-    private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
-    private var queuePaused = false
-    val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
+    /** 2.7e _queue -- the engine's list. The front doors below write it only inside core.locked (their old synchronized(this)). */
+    private val _queue: MutableStateFlow<List<QueueEntry>> get() = core.state
+    val queue: StateFlow<List<QueueEntry>> get() = core.queue
 
     private lateinit var appCtx: Context
-    private var initialized = false
 
-    // -- Init: create channel, load persisted queue --------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
+    // -- Init: create channel, load persisted queue (the engine's init; the host brings the context) --------
     fun init(context: Context) {
-        if (initialized) return
-        appCtx = context.applicationContext
-        initialized = true
-        ConvoyDownloadNotification.createChannel(appCtx)
-        loadQueue()
-        // Resume any entries that were DOWNLOADING when app was killed
-        val current = _queue.value.toMutableList()
-        var changed = false
-        for (i in current.indices) {
-            if (current[i].status == QueueStatus.DOWNLOADING) {
-                current[i] = current[i].copy(status = QueueStatus.QUEUED)
-                changed = true
-            }
+        core.locked { if (!::appCtx.isInitialized) appCtx = context.applicationContext }
+        core.init(host)
+    }
+
+    /** DLQSHARE-2026-12-05: the engine's Android host -- 2.7e's own platform calls, verbatim. */
+    private val host = object : com.grouptrack.shared.queue.GtDownloadQueueHost {
+        override val ids: com.grouptrack.shared.imports.GtIds = object : com.grouptrack.shared.imports.GtIds {
+            override fun newId(): String = UUID.randomUUID().toString()
         }
-        if (changed) {
-            _queue.value = current
-            saveQueue()
-            startNextIfAvailable()
+        override val clock: com.grouptrack.shared.imports.GtClock = object : com.grouptrack.shared.imports.GtClock {
+            override fun nowInstant(): String = java.time.Instant.now().toString()
+            override fun localNow(): com.grouptrack.shared.text.GtLocalTime = throw UnsupportedOperationException("not used by the queue")
+            override fun epochMs(): Long = System.currentTimeMillis()
+        }
+        override val fs: okio.FileSystem = okio.FileSystem.SYSTEM
+        override fun filesDir(): okio.Path = GtPathsAndroid.files(appCtx).toOkioPath()
+        override fun onInit() { ConvoyDownloadNotification.createChannel(appCtx) }
+        override fun certSkip(job: String): Boolean = com.geeksville.mesh.grouptrack.GtCertGuard.skip(job)   // STEP15A-2026-11-08 (TEST-ONLY)
+        override fun cancelWork(workRequestId: String) {
+            WorkManager.getInstance(appCtx)
+                .cancelWorkById(UUID.fromString(workRequestId))
+        }
+        /** 2.7e launchWorker's worker part, verbatim: input data, constraints, the worker chosen by downloadType, enqueue. */
+        override fun launch(entry: QueueEntry): String {
+            val inputData = Data.Builder()
+                .putString("entry_id", entry.id)
+                .putDouble("north", entry.north)
+                .putDouble("south", entry.south)
+                .putDouble("east", entry.east)
+                .putDouble("west", entry.west)
+                .putString("label", entry.label)
+                .putBoolean("refresh_mode", entry.refreshMode)
+                .putString("refresh_slot", entry.refreshSlot)
+                .putString("download_type", entry.downloadType.name)   // REPLACEFIX-2026-11-03: the worker tells a refresh from a replace
+                // CORRIDOR-QUEUE-2026-07-24: the corridor worker re-derives its tiles from
+                // this. Empty for every non-corridor entry, which ignores it.
+                .putString("geom_hash", entry.geomHash)
+                // DELETE-BANDING-2026-07-25: the delete worker reports progress against
+                // the REAL on-disk count computed at enqueue time, not a geometry
+                // estimate it would never reach.
+                .putInt("total_expected", entry.totalTiles)
+                .build()
+
+            // DELETE-AREA-2026-07-25: a delete needs NO network. Requiring CONNECTED
+            // for every job would make freeing storage impossible offline -
+            // which is exactly when a user needs to free storage.
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(
+                    if (entry.downloadType == DownloadType.DELETE_AREA_TILES)
+                        NetworkType.NOT_REQUIRED
+                    else
+                        NetworkType.CONNECTED
+                )
+                .build()
+
+            // CORRIDOR-WORKER-2026-07-24: the QUEUE TYPE selects the worker. Corridor and
+            // delete are their OWN code paths, not branches inside the area
+            // worker - delete in particular REMOVES tiles rather than fetching.
+            // This `when` is EXHAUSTIVE on purpose: a 5th DownloadType later
+            // becomes a COMPILE ERROR here rather than a silent fallthrough.
+            val builder = when (entry.downloadType) {
+                // Unchanged. Refresh already rides this worker via refreshMode;
+                // how source-refresh replaces map data end to end is a SEPARATE
+                // question, out of scope (2.6 task).
+                DownloadType.AREA,
+                DownloadType.MAP_SOURCE_REFRESH ->
+                    OneTimeWorkRequestBuilder<ConvoyDownloadWorker>()
+
+                DownloadType.CORRIDOR ->
+                    OneTimeWorkRequestBuilder<ConvoyCorridorWorker>()
+
+                // DELETE-AREA-2026-07-25: wired. Its own worker, not a branch inside
+                // the area worker - it REMOVES tiles rather than fetching them.
+                DownloadType.DELETE_AREA_TILES ->
+                    OneTimeWorkRequestBuilder<ConvoyDeleteWorker>()
+            }
+            val workRequest = builder
+                .setInputData(inputData)
+                .setConstraints(constraints)
+                .addTag("grouptrack_tile_download")
+                .addTag(entry.id)
+                .build()
+
+            WorkManager.getInstance(appCtx).enqueue(workRequest)
+            return workRequest.id.toString()
         }
     }
 
@@ -259,6 +172,7 @@ object DownloadQueueManager {
         val totalTiles = tiles.size * Math.max(1, layerCount)
 
         val entry = QueueEntry(
+            id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
             north = north, south = south, east = east, west = west,
             totalTiles = totalTiles, label = label,
             // QUEUE-SCHEMA-2026-07-24
@@ -266,7 +180,7 @@ object DownloadQueueManager {
             priority = DownloadPriority.AREA
         )
 
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
             val current = _queue.value.toMutableList()
             current.add(entry)
             _queue.value = current
@@ -298,9 +212,9 @@ object DownloadQueueManager {
     @Volatile private var vecCtx: Context? = null   // CODE RULE 1: null = no queuing front door has run yet (nothing can be appended before one does)
     private val vecPlatform = object : com.grouptrack.shared.queue.GtQueuePlatform {
         override fun append(entries: List<com.grouptrack.shared.queue.GtQueueEntry>) {
-            synchronized(this@DownloadQueueManager) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+            core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
                 val current = _queue.value.toMutableList()
-                for (e in entries) current.add(e.toAppEntry())
+                for (e in entries) current.add(e)   // DLQSHARE-2026-12-05: the record is the shared one
                 _queue.value = current
                 saveQueue()
             }
@@ -333,23 +247,6 @@ object DownloadQueueManager {
     fun vecQueueFor(context: Context): com.grouptrack.shared.queue.GtVectorQueue { vecCtx = context; return vecShared }
     /** STEP16D-2026-11-11: the same, for the parts that never queue (recipe boxes, the z12 squares). */
     fun vecQueue(): com.grouptrack.shared.queue.GtVectorQueue = vecShared
-    /** STEP16D-2026-11-11: the shared entry as the app's QueueEntry -- every field, enums by name (the same names). */
-    private fun com.grouptrack.shared.queue.GtQueueEntry.toAppEntry() = QueueEntry(
-        id = id, north = north, south = south, east = east, west = west, status = QueueStatus.valueOf(status.name),
-        totalTiles = totalTiles, downloadedTiles = downloadedTiles, failedTiles = failedTiles, retryCount = retryCount, createdAt = createdAt,
-        label = label, workRequestId = workRequestId, refreshMode = refreshMode, refreshSlot = refreshSlot,
-        downloadType = DownloadType.valueOf(downloadType.name), priority = priority, completedAt = completedAt, startedAt = startedAt,
-        tilesPerSec = tilesPerSec, geomHash = geomHash)
-    /** DROIDQRULES-2026-11-25: the reverse of toAppEntry -- every field, enums by name -- so the queue's
-     *  decisions can be the shared GtQueueRules, the same rule the iPad calls. */
-    private fun QueueEntry.toGtEntry() = com.grouptrack.shared.queue.GtQueueEntry(
-        id = id, north = north, south = south, east = east, west = west, status = com.grouptrack.shared.queue.GtQueueStatus.valueOf(status.name),
-        totalTiles = totalTiles, downloadedTiles = downloadedTiles, failedTiles = failedTiles, retryCount = retryCount, createdAt = createdAt,
-        label = label, workRequestId = workRequestId, refreshMode = refreshMode, refreshSlot = refreshSlot,
-        downloadType = com.grouptrack.shared.queue.GtDownloadType.valueOf(downloadType.name), priority = priority, completedAt = completedAt, startedAt = startedAt,
-        tilesPerSec = tilesPerSec, geomHash = geomHash)
-    internal fun List<QueueEntry>.toGt(): List<com.grouptrack.shared.queue.GtQueueEntry> = map { it.toGtEntry() }
-    private fun List<com.grouptrack.shared.queue.GtQueueEntry>.toApp(): List<QueueEntry> = map { it.toAppEntry() }
 
     /** Unified area download: one slot, broken into grid cells */
     fun enqueueArea(
@@ -407,6 +304,7 @@ object DownloadQueueManager {
         if (cells.isEmpty()) {
             // Small area — single job
             val entry = QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = north, south = south, east = east, west = west,
                 totalTiles = (if (isVec) oneLayerTiles else ConvoyTileCalculator.calculateTiles(north, south, east, west).size) * slotLayers,
                 label = "DL $slotName" + sfx,   // VECTRACKNAMES-2026-10-31
@@ -419,7 +317,7 @@ object DownloadQueueManager {
                 downloadType = if (isVec) DownloadType.MAP_SOURCE_REFRESH else DownloadType.AREA,   // VECRFSH-2026-10-30: a recipe rebuild
                 priority = if (isVec) DownloadPriority.REFRESH else DownloadPriority.AREA
             )
-            synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+            core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
                 val current = _queue.value.toMutableList()
                 current.add(entry)
                 _queue.value = current
@@ -428,10 +326,11 @@ object DownloadQueueManager {
             startNextIfAvailable()
             return 1
         }
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
         val current = _queue.value.toMutableList()
         cells.forEachIndexed { i, cell ->
             val entry = QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = cell[0], south = cell[1], east = cell[2], west = cell[3],
                 totalTiles = (if (isVec) ConvoyTileCalculator.quickEstimate(cell[0], cell[1], cell[2], cell[3], zMin = 0, zMax = vecZ).tileCount   // VECENQUEUE-2026-10-30
                     else ConvoyTileCalculator.calculateTiles(cell[0], cell[1], cell[2], cell[3]).size) * slotLayers,
@@ -526,6 +425,7 @@ object DownloadQueueManager {
         val boxTiles = zr.sumOf { (it[2] - it[1] + 1).toLong() * (it[4] - it[3] + 1) }
 
         val entry = QueueEntry(
+            id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
             north = north, south = south, east = east, west = west,
             totalTiles = totalTiles,
             label = "DEL $slotName",
@@ -534,7 +434,7 @@ object DownloadQueueManager {
             downloadType = DownloadType.DELETE_AREA_TILES,
             priority = DownloadPriority.DELETE
         )
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
             val current = _queue.value.toMutableList()
             current.add(entry)
             _queue.value = current
@@ -597,10 +497,11 @@ object DownloadQueueManager {
         )
         if (cells.isEmpty()) return 0
 
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
         val current = _queue.value.toMutableList()
         cells.forEachIndexed { i, cell ->
             val entry = QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = cell[0], south = cell[1], east = cell[2], west = cell[3],
                 totalTiles = ConvoyTileCalculator
                     .calculateTiles(cell[0], cell[1], cell[2], cell[3]).size * Math.max(1, slotLayers),
@@ -701,6 +602,7 @@ object DownloadQueueManager {
         init(context)
         val now = System.currentTimeMillis()
         val entry = QueueEntry(
+            id = java.util.UUID.randomUUID().toString(),   // DLQSHARE-2026-12-05: QueueEntry's 2.7e id default
             status = QueueStatus.COMPLETE,
             totalTiles = tilesRemoved,
             downloadedTiles = tilesRemoved,
@@ -711,7 +613,7 @@ object DownloadQueueManager {
             completedAt = now,
             geomHash = geomHash
         )
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
             val current = _queue.value.toMutableList()
             current.add(entry)
             _queue.value = current
@@ -815,6 +717,7 @@ object DownloadQueueManager {
             }
         }
         val entry = QueueEntry(
+            id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
             north = n, south = s, east = e, west = w,
             totalTiles = totalTiles,
             // QTRUTH-2026-08-08L: was the bare type-plus-slot string for EVERY
@@ -834,7 +737,7 @@ object DownloadQueueManager {
             priority = DownloadPriority.CORRIDOR,
             geomHash = geomHash
         )
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write
             val current = _queue.value.toMutableList()
             current.add(entry)
             _queue.value = current
@@ -1019,12 +922,13 @@ object DownloadQueueManager {
         val slotLayers = MapSourceManager.getDownloadSources()
             .filter { it.first == slotName }.sumOf { it.second.size }
         var totalTiles = 0L
-        synchronized(this) {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
+        core.locked {   // QUEUELOCK-2026-11-12: one locked read-change-write (inner lines keep their old indent)
         val current = _queue.value.toMutableList()
         boxes.forEachIndexed { i, b ->
             val tiles = b[4].toInt() * Math.max(1, slotLayers)
             totalTiles += tiles
             current.add(QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = latOf(b[2]), south = latOf(b[3] + 1),
                 west = lonOf(b[0]), east = lonOf(b[1] + 1),
                 totalTiles = tiles,
@@ -1044,313 +948,18 @@ object DownloadQueueManager {
         return boxes.size
     }
 
-    /** QUEUE-SCHEMA-2026-07-24: move ONE entry to priority 1 (runs next).
-     *  Per ENTRY, not per submission - a 3-source track is 3 rows and 3 taps.
-     *  Promotion is ADDITIVE: a second promoted job simply becomes another 1
-     *  rather than displacing the first, so nothing is demoted behind the
-     *  user's back. Only affects QUEUED entries; a running job is already
-     *  past the decision. */
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun promote(entryId: String) {
-        val next = GtQueueRules.promote(_queue.value.toGt(), entryId)?.toApp() ?: return   // DROIDQRULES-2026-11-25
-        _queue.value = next
-        saveQueue()
-        log.i { "Promoted to priority 1: ${next.first { it.id == entryId }.label}" }
-        startNextIfAvailable()
-    }
-
-    // -- Cancel a queued or active download -----------------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun cancel(entryId: String) {
-        val entry = _queue.value.find { it.id == entryId } ?: return
-        if (entry.workRequestId != null) {
-            try {
-                WorkManager.getInstance(appCtx)
-                    .cancelWorkById(UUID.fromString(entry.workRequestId))
-            } catch (e: Exception) {
-                log.e { "Cancel WorkManager failed: ${e.message}" }
-            }
-        }
-        // Remove from queue entirely — cancelled jobs don't come back
-        _queue.value = GtQueueRules.remove(_queue.value.toGt(), entryId)?.toApp() ?: return   // DROIDQRULES-2026-11-25
-        saveQueue()
-        log.i { "Cancelled and removed: ${entry.label} id=$entryId" }
-        startNextIfAvailable()
-    }
-
-    // -- Queue control ------------------------------------
-    fun holdQueue() {
-        queuePaused = true
-        log.i { "Queue PAUSED" }
-    }
-    fun resumeQueue() {
-        queuePaused = false
-        log.i { "Queue RESUMED" }
-        startNextIfAvailable()
-    }
-    fun isQueuePaused(): Boolean = queuePaused
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun cancelAll() {
-        val current = _queue.value.toMutableList()
-        for (entry in current) {
-            if (entry.workRequestId != null && entry.status == QueueStatus.DOWNLOADING) {
-                try {
-                    WorkManager.getInstance(appCtx)
-                        .cancelWorkById(java.util.UUID.fromString(entry.workRequestId))
-                } catch (e: Exception) {
-                    log.e { "CancelAll worker failed: ${e.message}" }
-                }
-            }
-        }
-        val completed = GtQueueRules.cancelAll(current.toGt()).toApp()   // DROIDQRULES-2026-11-25
-        _queue.value = completed  // keep completed for history, remove rest
-        saveQueue()
-        log.i { "Cancelled all: ${current.size - completed.size} removed, ${completed.size} complete kept" }
-    }
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun removeEntry(entryId: String) {
-        val entry = _queue.value.find { it.id == entryId } ?: return
-        if (entry.workRequestId != null && entry.status == QueueStatus.DOWNLOADING) {
-            try {
-                WorkManager.getInstance(appCtx)
-                    .cancelWorkById(java.util.UUID.fromString(entry.workRequestId))
-            } catch (e: Exception) {
-                log.e { "Remove worker cancel failed: ${e.message}" }
-            }
-        }
-        _queue.value = GtQueueRules.remove(_queue.value.toGt(), entryId)?.toApp() ?: return   // DROIDQRULES-2026-11-25
-        saveQueue()
-        log.i { "Removed: ${entry.label} id=$entryId" }
-        startNextIfAvailable()
-    }
-    // -- Clear completed/cancelled/failed entries ----------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun clearCompleted() {
-        _queue.value = GtQueueRules.clearCompleted(_queue.value.toGt()).toApp()   // DROIDQRULES-2026-11-25
-        saveQueue()
-    }
-
-    // -- Progress update from Worker -----------------------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    fun updateProgress(entryId: String, downloaded: Int, failed: Int) {
-        val current = _queue.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == entryId }
-        if (idx >= 0) {
-            current[idx] = current[idx].copy(downloadedTiles = downloaded, failedTiles = failed)
-            _queue.value = current
-        }
-    }
-
-
-
-
-
-
-
-    // -- Mark complete from Worker -------------------------
-    fun markComplete(entryId: String, downloaded: Int, failed: Int) {
-        // SHOWALLCOMPLETE-2026-08-05: the refreshMode branch used to SILENTLY REMOVE the entry --
-        // no COMPLETE status, no completedAt stamp, no row on the panel. But
-        // refreshMode is ALSO the replace-tiles flag, so every REPLACE download
-        // deleted its own completion (two Google corridor runs, 561 and 681 tiles,
-        // both flawless and both invisible, 08-05). Only FAILED entries survived,
-        // which is the opposite of useful. ALL completions are now visible.
-        updateEntry(entryId) {
-            it.copy(
-                // COMPLETEDAT-STAMP-2026-07-24: without this stamp completedAt stays
-                // 0L forever, estimateRemaining() finds no usable samples,
-                // and the summary's duration / completion-time line never
-                // renders. With createdAt this is the elapsed time behind
-                // the observed rate (downloadedTiles / elapsed).
-                completedAt = System.currentTimeMillis(),
-                status = QueueStatus.COMPLETE,
-                downloadedTiles = downloaded,
-                failedTiles = failed,
-                // THROUGHPUT-2026-08-08C: computed here, where duration and
-                // tile count are both known and both final. Falls back to
-                // createdAt only for an entry that predates the startedAt
-                // field -- a stale-but-present number beats none, and the
-                // panel can tell the difference because startedAt is 0.
-                tilesPerSec = run {
-                    val began = if (it.startedAt > 0L) it.startedAt else it.createdAt
-                    val sec = (System.currentTimeMillis() - began) / 1000.0
-                    if (sec > 0.0) downloaded / sec else 0.0
-                }
-            )
-        }
-        log.i { "Complete: id=$entryId downloaded=$downloaded failed=$failed" }
-        startNextIfAvailable()
-    }
-
-    // -- Mark failed from Worker ---------------------------
-    fun markFailed(entryId: String, message: String) {
-        updateEntry(entryId) {
-            it.copy(status = QueueStatus.FAILED, retryCount = it.retryCount + 1)
-        }
-        log.e { "Failed: id=$entryId reason=$message" }
-        startNextIfAvailable()
-    }
-
-    // -- Launch next queued entry if under concurrency cap --
-    @Synchronized   // VECONE-2026-11-01: one picker at a time -- 10-31 18:14 14 jobs got 22 worker launches
-    private         // ⭐ RULEMOD-2026-11-17: SELECTION (order, the 1..4 clamp, the drain) is a RULE and belongs in
-        // the deferred shared rule module -- see the full note on GtJobSurface. The RUNTIME around it
-        // does not: it writes files. Today the rule lives HERE and in the other platform's copy, so a
-        // change to how the next entry is chosen must be made in both. There is no list but that note.
-    fun startNextIfAvailable() {
-        if (!initialized) return
-        if (com.geeksville.mesh.grouptrack.GtCertGuard.skip("DownloadQueueManager start")) return   // STEP15A-2026-11-08 cert mode (TEST-ONLY): no tile job starts (they read geometry through the handles)
-        if (queuePaused) return
-        val current = _queue.value
-        val running = current.count { it.status == QueueStatus.DOWNLOADING }
-        if (running >= MAX_CONCURRENT) return
-
-        val slotsAvailable = MAX_CONCURRENT - running
-        // QUEUE-SCHEMA-2026-07-24: there was NO ordering here before - it took
-        // whatever came first in list order, which is why refreshes appeared
-        // to "run ahead" (they were simply enqueued first). sortedBy is
-        // STABLE, so equal priorities keep their relative list order and a
-        // promoted job runs ahead of its peers without reshuffling them.
-        val queued = current.filter { it.status == QueueStatus.QUEUED }
-            .sortedBy { it.priority }
-        for (next in queued.take(slotsAvailable)) {
-            launchWorker(next)
-        }
-    }
-
-    private fun launchWorker(entry: QueueEntry) {
-        // THROUGHPUT-2026-08-08C: the job starts HERE. Without this stamp the
-        // observed rate is measured from enqueue time and is wrong by however
-        // long the job waited. Written before the worker is built so it is set
-        // even if WorkManager defers the actual start by a moment.
-        updateEntry(entry.id) { it.copy(startedAt = System.currentTimeMillis()) }
-        val inputData = Data.Builder()
-            .putString("entry_id", entry.id)
-            .putDouble("north", entry.north)
-            .putDouble("south", entry.south)
-            .putDouble("east", entry.east)
-            .putDouble("west", entry.west)
-            .putString("label", entry.label)
-            .putBoolean("refresh_mode", entry.refreshMode)
-            .putString("refresh_slot", entry.refreshSlot)
-            .putString("download_type", entry.downloadType.name)   // REPLACEFIX-2026-11-03: the worker tells a refresh from a replace
-            // CORRIDOR-QUEUE-2026-07-24: the corridor worker re-derives its tiles from
-            // this. Empty for every non-corridor entry, which ignores it.
-            .putString("geom_hash", entry.geomHash)
-            // DELETE-BANDING-2026-07-25: the delete worker reports progress against
-            // the REAL on-disk count computed at enqueue time, not a geometry
-            // estimate it would never reach.
-            .putInt("total_expected", entry.totalTiles)
-            .build()
-
-        // DELETE-AREA-2026-07-25: a delete needs NO network. Requiring CONNECTED
-        // for every job would make freeing storage impossible offline -
-        // which is exactly when a user needs to free storage.
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (entry.downloadType == DownloadType.DELETE_AREA_TILES)
-                    NetworkType.NOT_REQUIRED
-                else
-                    NetworkType.CONNECTED
-            )
-            .build()
-
-        // CORRIDOR-WORKER-2026-07-24: the QUEUE TYPE selects the worker. Corridor and
-        // delete are their OWN code paths, not branches inside the area
-        // worker - delete in particular REMOVES tiles rather than fetching.
-        // This `when` is EXHAUSTIVE on purpose: a 5th DownloadType later
-        // becomes a COMPILE ERROR here rather than a silent fallthrough.
-        val builder = when (entry.downloadType) {
-            // Unchanged. Refresh already rides this worker via refreshMode;
-            // how source-refresh replaces map data end to end is a SEPARATE
-            // question, out of scope (2.6 task).
-            DownloadType.AREA,
-            DownloadType.MAP_SOURCE_REFRESH ->
-                OneTimeWorkRequestBuilder<ConvoyDownloadWorker>()
-
-            DownloadType.CORRIDOR ->
-                OneTimeWorkRequestBuilder<ConvoyCorridorWorker>()
-
-            // DELETE-AREA-2026-07-25: wired. Its own worker, not a branch inside
-            // the area worker - it REMOVES tiles rather than fetching them.
-            DownloadType.DELETE_AREA_TILES ->
-                OneTimeWorkRequestBuilder<ConvoyDeleteWorker>()
-        }
-        val workRequest = builder
-            .setInputData(inputData)
-            .setConstraints(constraints)
-            .addTag("grouptrack_tile_download")
-            .addTag(entry.id)
-            .build()
-
-        WorkManager.getInstance(appCtx).enqueue(workRequest)
-
-        updateEntry(entry.id) {
-            it.copy(
-                status = QueueStatus.DOWNLOADING,
-                workRequestId = workRequest.id.toString()
-            )
-        }
-        log.i { "Launched worker for: ${entry.label} id=${entry.id}" }
-    }
-
-    // -- Internal: update a single entry -------------------
-    @Synchronized   // VECONE-2026-11-01: read-modify-write of the queue list
-    private fun updateEntry(entryId: String, transform: (QueueEntry) -> QueueEntry) {
-        val current = _queue.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == entryId }
-        if (idx >= 0) {
-            current[idx] = transform(current[idx])
-            _queue.value = current
-            saveQueue()
-        }
-    }
-
-    // -- Persistence: save queue to JSON -------------------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    private fun saveQueue() {
-        try {
-            val dir = File(GtPathsAndroid.files(appCtx), "download_queue")
-            dir.mkdirs()
-            val file = File(dir, QUEUE_FILE)
-            val arr = JSONArray()
-            for (entry in _queue.value) arr.put(entry.toJson())
-            val tmp = File(dir, QUEUE_FILE + ".tmp")
-            tmp.writeText(arr.toString(2))
-            if (file.exists()) file.delete()
-            if (!tmp.renameTo(file)) { tmp.delete() }
-        } catch (e: Exception) {
-            log.e { "Save queue failed: ${e.message}" }
-        }
-    }
-
-    // -- Persistence: load queue from JSON -----------------
-    @Synchronized   // QUEUELOCK-2026-11-12: the queue list is read-changed-written under ONE lock
-    private fun loadQueue() {
-        try {
-            val file = File(GtPathsAndroid.files(appCtx), "download_queue/$QUEUE_FILE")
-            if (!file.exists()) return
-            val arr = JSONArray(file.readText())
-            val entries = mutableListOf<QueueEntry>()
-            for (i in 0 until arr.length()) {
-                entries.add(QueueEntry.fromJson(arr.getJSONObject(i)))
-            }
-            _queue.value = entries
-            log.i { "Loaded ${entries.size} queue entries from disk" }
-        } catch (e: Exception) {
-            log.e { "Load queue failed: ${e.message} - quarantining" }
-            try {
-                val bad = File(GtPathsAndroid.files(appCtx), "download_queue/" + QUEUE_FILE)
-                if (bad.exists()) {
-                    val quarantine = File(bad.parentFile, QUEUE_FILE + ".corrupt")
-                    if (quarantine.exists()) quarantine.delete()
-                    if (!bad.renameTo(quarantine)) bad.delete()
-                    log.w { "Quarantined corrupt queue file" }
-                }
-            } catch (q: Exception) {
-                log.e { "Quarantine failed: " + q.message }
-            }
-            _queue.value = emptyList()
-        }
-    }
+    // DLQSHARE-2026-12-05: the engine's operations -- the shared GtDownloadQueue (moved verbatim from here, comments with them).
+    fun promote(entryId: String) = core.promote(entryId)
+    fun cancel(entryId: String) = core.cancel(entryId)
+    fun holdQueue() = core.holdQueue()
+    fun resumeQueue() = core.resumeQueue()
+    fun isQueuePaused(): Boolean = core.isQueuePaused()
+    fun cancelAll() = core.cancelAll()
+    fun removeEntry(entryId: String) = core.removeEntry(entryId)
+    fun clearCompleted() = core.clearCompleted()
+    fun updateProgress(entryId: String, downloaded: Int, failed: Int) = core.updateProgress(entryId, downloaded, failed)
+    fun markComplete(entryId: String, downloaded: Int, failed: Int) = core.markComplete(entryId, downloaded, failed)
+    fun markFailed(entryId: String, message: String) = core.markFailed(entryId, message)
+    private fun startNextIfAvailable() = core.startNextIfAvailable()
+    private fun saveQueue() = core.saveQueue()
 }

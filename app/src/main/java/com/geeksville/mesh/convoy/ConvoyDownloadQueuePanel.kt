@@ -27,7 +27,7 @@ fun DownloadQueuePanel(
     modifier: Modifier = Modifier
 ) {
     val q by DownloadQueueManager.queue.collectAsState()
-    val entries = remember(q) { with(DownloadQueueManager) { q.toGt() } }
+    val entries = remember(q) { q   /* DLQSHARE-2026-12-05: the shared record */ }
     val ctx = LocalContext.current
     GtDownloadQueuePanel(
         expanded = expanded,

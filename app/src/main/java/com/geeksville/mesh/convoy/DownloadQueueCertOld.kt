@@ -72,6 +72,7 @@ object DownloadQueueCertOld {
         if (cells.isEmpty()) {
             // Small area — single job
             val entry = QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = north, south = south, east = east, west = west,
                 totalTiles = (if (isVec) oneLayerTiles else ConvoyTileCalculator.calculateTiles(north, south, east, west).size) * slotLayers,
                 label = "DL $slotName" + sfx,   // VECTRACKNAMES-2026-10-31
@@ -91,6 +92,7 @@ object DownloadQueueCertOld {
         val current = collected
         cells.forEachIndexed { i, cell ->
             val entry = QueueEntry(
+                id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(),   // DLQSHARE-2026-12-05: QueueEntry's two 2.7e defaults
                 north = cell[0], south = cell[1], east = cell[2], west = cell[3],
                 totalTiles = (if (isVec) ConvoyTileCalculator.quickEstimate(cell[0], cell[1], cell[2], cell[3], zMin = 0, zMax = vecZ).tileCount   // VECENQUEUE-2026-10-30
                     else ConvoyTileCalculator.calculateTiles(cell[0], cell[1], cell[2], cell[3]).size) * slotLayers,

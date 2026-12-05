@@ -72,6 +72,32 @@ object GtCert16c {
         }
     }
 
+    /** DLQCERT-2026-12-05: 2.7e QueueEntry.toJson(), verbatim (THROUGHPUT-2026-08-08C put order) -- removed from the app with
+     *  the Android record by DLQSHARE-2026-12-05, kept here so this cert still compares org.json's text with GtQueueJson. */
+    private fun com.grouptrack.shared.queue.GtQueueEntry.toJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("startedAt", startedAt)
+        put("tilesPerSec", tilesPerSec)
+        put("id", id)
+        put("north", north)
+        put("south", south)
+        put("east", east)
+        put("west", west)
+        put("status", status.name)
+        put("totalTiles", totalTiles)
+        put("downloadedTiles", downloadedTiles)
+        put("failedTiles", failedTiles)
+        put("retryCount", retryCount)
+        put("createdAt", createdAt)
+        put("label", label)
+        put("workRequestId", workRequestId ?: "")
+        put("refreshMode", refreshMode)
+        put("refreshSlot", refreshSlot)
+        put("downloadType", downloadType.name)
+        put("priority", priority)
+        put("completedAt", completedAt)
+        put("geomHash", geomHash)
+    }
+
     private fun sha256(f: File): String {
         val md = java.security.MessageDigest.getInstance("SHA-256"); var done = 0L; val total = f.length()
         f.inputStream().use { inp -> val buf = ByteArray(1 shl 20); while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n); done += n
