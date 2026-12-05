@@ -93,6 +93,8 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
     companion object {
         private const val TAG = "TrailImporter"
         private const val PAGE_SIZE = 2000
+        /** CHUNKPROC-2026-12-04: trail records per write transaction, by size (Fred 18:02: 10 MB chunks) */
+        private const val CHUNK_BYTES = 10_000_000L
         /** NETWAIT-2026-12-01: the waits before a page is tried again after a network failure (a Wi-Fi blip is seconds) */
         private val NET_WAITS = longArrayOf(5_000, 15_000, 30_000, 60_000)
         private val EXTRA_KEYS = listOf(
@@ -209,23 +211,17 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
         log.i { "FETCHFIX $sourceId: server count in area = $expected" }
         try {
             var gaveUp = false
-            var netTries = 0   // NETWAIT-2026-12-01
             val w = fs.sink(part).buffer()   // part.bufferedWriter().use { } -- closed in the finally, as use closes it
             try {
                 while (true) {
                     val url = buildUrl(source, south, west, north, east, offset, size)
                     val json = env.http.get(url, if (overpass) 180_000 else 60_000)
-                    // NETWAIT-2026-12-01: NOTHING came back = the network, not the server -- the same page again after a wait
-                    if (json == null && netTries < NET_WAITS.size) {
-                        val ms = NET_WAITS[netTries++]
-                        log.w { "NETWAIT-2026-12-01 $sourceId: no answer for the page at $offset -- waiting ${ms / 1000} s and trying it again" }
-                        onPage(-1, feats, expected)   // -1 = waiting on the network (the row says so)
-                        wait(ms)
-                        continue
-                    }
-                    if (json != null) netTries = 0
-                    val root = if (json == null) null else try { parseObject(json) } catch (e: Exception) { null }
-                    if (root == null || root.containsKey("error")) {
+                    // NETWAITREVERT-2026-12-04: the 12-01 same-page retry removed -- a failed page halves again (FETCHFIX-2026-11-02), as on 11-30
+                    // PAGESIZEREVERT-2026-12-04 LIGHTCOUNT: the download receives and stores -- an ArcGIS page is checked and counted from its
+                    //  TEXT, never parsed into a tree; only an Overpass answer (one response) is parsed
+                    val root = if (json == null || !overpass) null else try { parseObject(json) } catch (e: Exception) { null }
+                    val bad = if (overpass) (root == null || root.containsKey("error")) else !pageLooksGood(json)
+                    if (bad) {
                         if (!overpass && size > 100) {
                             size /= 2
                             log.w { "FETCHFIX $sourceId: page at $offset failed -- retrying at $size per page" }
@@ -234,15 +230,11 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
                         log.e { "FETCHFIRST $sourceId: page at $offset failed at $size per page -- giving up ($feats of $expected)" }
                         gaveUp = true; break   // 2.7e: return false from inside the writer's use -- the .part stays (see the header)
                     }
-                    val n = (if (overpass) optArr(root, "elements") else optArr(root, "features"))?.size ?: 0
+                    val n = if (overpass) (root?.let { optArr(it, "elements") }?.size ?: 0) else featuresIn(json!!)   // LIGHTCOUNT
                     if (n == 0) break
                     w.writeUtf8(json!!.replace('\n', ' ').replace('\r', ' ')); w.writeUtf8("\n")
                     pages++; feats += n; onPage(pages, feats, expected)
-                    // PAGESIZE-2026-12-01: keep saved pages near 1 MB -- a dense page parses many times its size (OOM 14:04, AZSP 5 MB pages)
-                    if (!overpass && json.length > 1_000_000 && size > 100) {
-                        size = maxOf(100, size / 2)
-                        log.i { "PAGESIZE-2026-12-01 $sourceId: page of ${json.length / 1_000_000} MB -- next pages $size per page" }
-                    }
+                    // PAGESIZEREVERT-2026-12-04: the 12-01 page-size rule removed (its out-of-memory was the startup land job, retired 12-02)
                     if (overpass) break
                     if (expected >= 0) { if (feats >= expected) break } else if (n < size) break
                     offset += n
@@ -261,6 +253,86 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
         val ok = try { fs.atomicMove(part, dest); true } catch (e: Exception) { false }   // File.renameTo: false, never throws
         log.i { "FETCHFIRST $sourceId: $pages page(s), $feats feature(s) saved -> $dest ok=$ok" }
         return ok
+    }
+
+    /** CHUNKPROC-2026-12-04: the client-side area check, the same test as the page loop's: a trail whose FIRST point lies outside the box. */
+    private fun outsideArea(feat: JsonObject, south: Double?, west: Double?, north: Double?, east: Double?): Boolean {
+        if (south == null || west == null || north == null || east == null) return false
+        val geom = optObj(feat, "geometry") ?: return false
+        val coords = optArr(geom, "paths") ?: optArr(geom, "coordinates") ?: return false
+        if (coords.size == 0) return false
+        val firstRing = optArr(coords, 0) ?: return false
+        if (firstRing.size == 0) return false
+        val firstPt = optArr(firstRing, 0) ?: return false
+        val lon = GtOrgJson.optDouble(firstPt, 0, 0.0)
+        val lat = GtOrgJson.optDouble(firstPt, 1, 0.0)
+        return lat < south || lat > north || lon < west || lon > east
+    }
+
+    /**
+     * CHUNKPROC-2026-12-04: every trail record in the saved page files, in order, one at a time -- each { } directly inside a page's
+     * "features" array, handed over as its own text. Reads 64 KB blocks; tracks strings and escapes so a brace inside a name never cuts a
+     * record; a page is one JSON object per line, so the scan resets at each page's end. Memory: one block + one record.
+     */
+    private fun streamFeatures(files: List<Path>, onFeature: (String) -> Unit) {
+        val block = ByteArray(65_536)
+        val cur = okio.Buffer()
+        val key = StringBuilder()
+        for (f in files) fs.read(f) {
+            var depth = 0; var inStr = false; var esc = false
+            var capKey = false; var lastKey = ""; var inFeatures = false
+            var featDepth = -1
+            while (true) {
+                val n = read(block, 0, block.size)
+                if (n <= 0) break
+                var capStart = if (featDepth >= 0) 0 else -1
+                var i = 0
+                while (i < n) {
+                    val c = block[i].toInt()
+                    if (inStr) {
+                        if (esc) esc = false
+                        else if (c == 92) esc = true                       // \
+                        else if (c == 34) { inStr = false; if (capKey) { lastKey = key.toString(); capKey = false } }   // "
+                        else if (capKey && key.length < 32) key.append(c.toChar())
+                    } else when (c) {
+                        34 -> { inStr = true; if (depth == 1 && featDepth < 0) { capKey = true; key.clear() } }        // "
+                        123, 91 -> {                                                                                    // { [
+                            depth++
+                            if (c == 91 && depth == 2 && lastKey == "features") inFeatures = true
+                            else if (c == 123 && inFeatures && depth == 3 && featDepth < 0) { featDepth = 3; capStart = i }
+                        }
+                        125, 93 -> {                                                                                    // } ]
+                            if (c == 125 && featDepth >= 0 && depth == featDepth) {
+                                cur.write(block, capStart, i + 1 - capStart)
+                                onFeature(cur.readUtf8())
+                                featDepth = -1; capStart = -1
+                            }
+                            if (c == 93 && depth == 2 && inFeatures) inFeatures = false
+                            depth--
+                            if (depth == 0) { lastKey = ""; inFeatures = false }
+                        }
+                    }
+                    i++
+                }
+                if (featDepth >= 0 && capStart >= 0) cur.write(block, capStart, n - capStart)
+            }
+        }
+    }
+
+    /** PAGESIZEREVERT-2026-12-04 LIGHTCOUNT: an ArcGIS GeoJSON page is good when it is JSON ("{") and not an ArcGIS error ({"error"). */
+    private fun pageLooksGood(json: String?): Boolean {
+        if (json == null) return false
+        val h = json.trimStart()
+        return h.startsWith("{") && !h.startsWith("{\"error\"")
+    }
+
+    /** PAGESIZEREVERT-2026-12-04 LIGHTCOUNT: the trails in an ArcGIS GeoJSON page -- each feature carries "type":"Feature" (the collection's
+     *  "type":"FeatureCollection" does not match, the closing quote differs). Counted on the text; nothing is built. */
+    private fun featuresIn(json: String): Int {
+        val key = "\"type\":\"Feature\""
+        var n = 0; var i = json.indexOf(key)
+        while (i >= 0) { n++; i = json.indexOf(key, i + key.length) }
+        return n
     }
 
     /** FETCHFIX-2026-11-02: the server's count of features in the area (ArcGIS returnCountOnly); -1 when it will not say. */
@@ -293,6 +365,49 @@ class GtTrailImport(private val conn: SQLiteConnection, private val dataConn: SQ
         var named = 0   // IMPORTQUIET-2026-11-02
         var offset = 0; var hasMore = true
         val savedPages = sequence { for (f in saved) fs.read(f) { while (true) { val l = readUtf8Line() ?: break; yield(l) } } }.iterator()
+
+        // CHUNKPROC-2026-12-04: SAVED agency pages are processed one TRAIL at a time, written in ~10 MB transactions -- never a whole page in
+        //  memory. The page loop below still serves the web path (no saved files) and Overpass, unchanged.
+        if (saved.isNotEmpty() && source.sourceType != "overpass") {
+            hasMore = false
+            var open = false; var chunkBytes = 0L; var chunks = 0; var inChunk = 0
+            fun commit() {
+                if (!open) return
+                exec(sDb, "COMMIT", emptyList()); exec(eDb, "COMMIT", emptyList()); open = false; chunks++
+                log.i { "CHUNKPROC-2026-12-04 $sourceId: chunk $chunks committed -- $inChunk trail(s), $fetched so far" }
+                emitProgress(ImportProgress(sourceId = sourceId, sourceName = source.name, fetched = fetched, inserted = inserted,
+                    skipped = skipped, rejected = rejected, errors = errors, offset = fetched))
+                inChunk = 0; chunkBytes = 0L
+            }
+            try {
+                streamFeatures(saved) { text ->
+                    if (!open) { exec(sDb, "BEGIN", emptyList()); exec(eDb, "BEGIN", emptyList()); open = true }
+                    fetched++; inChunk++
+                    val feat = try { parseObject(text) } catch (_: Exception) { null }
+                    if (feat == null) errors++
+                    else if (outsideArea(feat, south, west, north, east)) rejected++
+                    else when (insertFeature(sDb, eDb, feat, source)) {
+                        "inserted" -> inserted++
+                        "dropped" -> dropped++
+                        "named_drop" -> { dropped++; named++ }
+                        "named_alias" -> { aliased++; named++ }
+                        "aliased" -> aliased++
+                        "skipped" -> skipped++
+                        "unchanged" -> skipped++
+                        "updated" -> { skipped++; named++ }
+                        else -> errors++
+                    }
+                    chunkBytes += text.length
+                    if (chunkBytes >= CHUNK_BYTES) commit()
+                }
+                commit()
+            } catch (e: Exception) {
+                log.e { "CHUNKPROC-2026-12-04 $sourceId: ${e::class.simpleName} ${e.message} -- this chunk rolled back" }
+                if (open) { try { exec(sDb, "ROLLBACK", emptyList()) } catch (_: Exception) {}; try { exec(eDb, "ROLLBACK", emptyList()) } catch (_: Exception) {} }
+                errors++
+            }
+            offset = fetched
+        }
 
         while (hasMore) {
             val url = buildUrl(source, south, west, north, east, offset, PAGE_SIZE)
