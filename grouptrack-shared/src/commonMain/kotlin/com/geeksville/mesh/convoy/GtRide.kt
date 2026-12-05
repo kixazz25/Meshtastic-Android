@@ -68,7 +68,6 @@ sealed class GtTrackEntry {
     data class Real(val cartId: String, val p: TrackPoint, val rxMs: Long, val msgMs: Long, val isLead: Boolean, val isMine: Boolean) : GtTrackEntry()
     object Reset : GtTrackEntry()
     data class Poly(val cartId: String, val poly: List<Pair<TrackPoint, Long>>, val key: String) : GtTrackEntry()   // POLYLINE-2026-10-20
-    data class Mine(val p: TrackPoint, val tMs: Long) : GtTrackEntry()   // MYCARTREC2B-2026-12-05: one of MY RECORDED points -> my cart's trim
 }
 
 object GtRide {
@@ -86,7 +85,6 @@ object GtRide {
     private var polyRepeat: GapPolyline? = null   // CODE RULE 1: null = no repeat owed
     private var polyRepeatAfterMs = 0L
     private var trimLogMs = 0L   // TRIM-2026-10-20: the trim's log line at most every 30 s
-    private val myTrim = com.grouptrack.shared.track.GtMyCartTrim()   // MYCARTREC2B-2026-12-05: my cart removes the lead trail it has passed
     private val polyApplied = HashSet<String>()   // receiver: polylines already applied (the repeat) -- under [lock]
     val leadDots = MutableStateFlow<List<TrackPoint>>(emptyList())   // receiver: gap-polyline points that fit no line
     private val trackQueue = Channel<GtTrackEntry>(Channel.UNLIMITED)
@@ -184,16 +182,7 @@ object GtRide {
      *  My track is the recorder's (MyCartProcess); my cart's reports move my cart icon only. */
     private fun trackConsume(e: GtTrackEntry) {
         when (e) {
-            is GtTrackEntry.Reset -> { leadCart.reset(); myTrim.reset(); offTrackIds.value = emptySet(); trackPublish(); leadEst.reset(); leadEstimate.value = null }   // LEADEST-2026-10-20; MYCARTREC2B: + my trim
-            is GtTrackEntry.Mine -> {
-                // TRIM-2026-10-20 / MYCARTREC2B-2026-12-05: my cart replaces the lead track behind me -- MY RECORDED point (device GPS) against the lead's line
-                val cut = myTrim.trimTo(e.p, leadCart.screenLine(), leadCart.trimmedAtMs())
-                if (cut != null) {
-                    leadCart.showFrom(cut)
-                    trackPublish()
-                    if (e.tMs - trimLogMs >= 30_000L) { trimLogMs = e.tMs; gtLogger("LEADTRACK").i { "TRIM-2026-10-20 lead track shown from " + leadCart.trimmedAtMs() + " (UTC ms), " + leadCart.segments().size + " segs (MYCARTREC2B: from my recorded point)" } }
-                }
-            }
+            is GtTrackEntry.Reset -> { leadCart.reset(); offTrackIds.value = emptySet(); trackPublish(); leadEst.reset(); leadEstimate.value = null }   // LEADEST-2026-10-20
             is GtTrackEntry.Poly -> {   // POLYLINE-2026-10-20: the lead's gap polyline -> the lead track is pinned to it
                 val ok = leadCart.onGapPolyline(e.cartId, e.poly)
                 gtLogger("POLYLINE").i { ("POLYLINE-2026-10-20 lead " + e.cartId + " polyline " + e.key + " (" + e.poly.size + " points): " +
@@ -211,7 +200,11 @@ object GtRide {
                     }
                     leadEstimate.value = null
                 } else if (e.isMine) {
-                    // MYCARTREC2B-2026-12-05: my cart's own RADIO reports no longer drive the trim -- my recorded points do (GtTrackEntry.Mine)
+                    // TRIM-2026-10-20 (Fred 10-20 14:49-14:56): my cart replaces the lead track behind me -- the shown lead track is cut by time
+                    if (leadCart.trimTo(e.p)) {
+                        trackPublish()
+                        if (e.rxMs - trimLogMs >= 30_000L) { trimLogMs = e.rxMs; gtLogger("LEADTRACK").i { "TRIM-2026-10-20 lead track shown from " + leadCart.trimmedAtMs() + " (UTC ms), " + leadCart.segments().size + " segs" } }
+                    }
                 } else {
                     // off-track: THAT cart against the lead track, when its own report arrives (Settings -> OFF_TRACK_MILES)
                     val d = leadCart.metresFromTrack(e.p)
@@ -316,8 +309,6 @@ object GtRide {
             lastGpsLat = w.lat; lastGpsLon = w.lon
         }
         if (add.isNotEmpty()) myTrail.value = myTrail.value + add
-        // MYCARTREC2B-2026-12-05: each REAL recorded point (a fix, not a trail-shape or fill point) -> my cart's trim, while REC is on
-        if (h.trackActive()) for (w in written) if (w.real) trackQueue.trySend(GtTrackEntry.Mine(TrackPoint(w.lat, w.lon), w.tMs))
     }
     /** The recorder stopped: the next track starts fresh (ConvoyViewModel stop: lastGpsLat = null; lastGpsLon = null). */
     fun endMyTrack() { lastGpsLat = null; lastGpsLon = null }

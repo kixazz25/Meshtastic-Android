@@ -100,7 +100,6 @@ fun GtAlertSettingsPanel(
     val lost = remember { mutableFloatStateOf(rs.signalLostMinutes()) }
     val off = remember { mutableFloatStateOf(rs.offTrackMiles()) }
     val adm = remember { mutableIntStateOf(rs.admissionWindowHours()) }
-    val trailShape = remember { androidx.compose.runtime.mutableStateOf(rs.myCartTrailShape()) }   // MYCARTREC2C-2026-12-05
 
     Surface(color = Gt.panel, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -186,19 +185,6 @@ fun GtAlertSettingsPanel(
                 else "Off \u2014 this device only. Turn on only when your mesh radio is with you.",
                 group, onGroup,
             )
-            HorizontalDivider(color = Gt.line)
-            // MYCARTREC2C-2026-12-05 (Fred 18:01): my cart's joining switch -- ALWAYS shown: recording my own track does not depend on group
-            // mode. Both settings snap every fix to the trail within 30 m (Fred 18:03); they differ only in the rate and the join.
-            GtSwitchRow(
-                "My track follows the trail's shape",
-                if (trailShape.value) "On \u2014 a fix every 3 s, snapped to the trail; two fixes on the same trail are joined along its shape"
-                else "Off \u2014 a fix every 2 s, snapped to the trail and joined directly (about 50% more points)",
-                trailShape.value,
-            ) { v ->
-                trailShape.value = v; rs.setMyCartTrailShape(v)
-                com.grouptrack.shared.track.GtMyCartJoin.mode =
-                    if (v) com.grouptrack.shared.track.GtMyCartJoining.TRAIL_SHAPE_3S else com.grouptrack.shared.track.GtMyCartJoining.STRAIGHT_2S
-            }
             HorizontalDivider(color = Gt.line)
             Spacer(Modifier.height(8.dp))
 

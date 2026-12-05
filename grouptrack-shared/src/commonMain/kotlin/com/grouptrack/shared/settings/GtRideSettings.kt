@@ -18,7 +18,6 @@ class GtRideSettings(private val settings: GtSettings, private val storeName: St
         const val K_OFF = "off_track_miles"
         const val K_ADM = "admission_window_hours"
         const val K_REMOVED = "removed_carts"
-        const val K_MYCART_TRAILSHAPE = "mycart_trail_shape"   // MYCARTREC2C-2026-12-05: my cart's joining switch (true = TRAIL_SHAPE_3S)
     }
     private fun p() = settings.store(storeName)
 
@@ -40,10 +39,6 @@ class GtRideSettings(private val settings: GtSettings, private val storeName: St
     fun setSignalLostMinutes(value: Float) = p().edit { putFloat(K_LOST, value) }
     fun setOffTrackMiles(value: Float) = p().edit { putFloat(K_OFF, value) }
     fun setAdmissionWindowHours(value: Int) = p().edit { putInt(K_ADM, value) }
-    /** MYCARTREC2C-2026-12-05 (Fred 18:01): my cart's joining -- true = a fix every 3 s joined along the trail's shape (the default,
-     *  Fred 17:59 option 3); false = a fix every 2 s joined directly. Both snap every fix to the trail. */
-    fun myCartTrailShape(): Boolean = p().getBoolean(K_MYCART_TRAILSHAPE, true)
-    fun setMyCartTrailShape(value: Boolean) = p().edit { putBoolean(K_MYCART_TRAILSHAPE, value) }
     fun removeCart(nodeId: String, callsign: String) {
         val entry = "$nodeId|$callsign|${epochDay()}"
         val next = removed() + entry

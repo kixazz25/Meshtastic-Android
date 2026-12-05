@@ -45,12 +45,12 @@ internal object GtIosLocation {
         set(v) { del?.onHeading = v }
 
     /**
-     * IOSPOSFEED-2026-11-21: called whenever a fresh POSITION arrives: (lat, lon, altitude metres, horizontal accuracy metres,
-     * fix time epoch ms). MYCARTREC4-2026-12-05: + accuracy (negative = CoreLocation's invalid) and the fix's own time -- the
-     * recorder's feed: the shared GtMyCartRecorder.onFix gates on them, as Android's TabletPosition hands its Location over. Distinct from [onHeading] on purpose: a compass update is
+     * IOSPOSFEED-2026-11-21: called whenever a fresh POSITION arrives: (lat, lon, altitude metres).
+     * The recorder's feed -- B2.REC hands each one to MyCartProcess.onPosition, as Android's
+     * ConvoyGpsService.kt:352 does. Distinct from [onHeading] on purpose: a compass update is
      * not a new position, and feeding the recorder from one would duplicate points at a standstill.
      */
-    var onPosition: ((Double, Double, Double, Double, Long) -> Unit)?
+    var onPosition: ((Double, Double, Double) -> Unit)?
         get() = del?.onPosition
         set(v) { del?.onPosition = v }
 
@@ -132,7 +132,7 @@ internal object GtIosLocation {
         var altitudeValid = false   // BOARDB1-2026-12-03: verticalAccuracy >= 0 (Location.hasAltitude())
         var speedMps = -1.0         // BOARDB1-2026-12-03: CLLocation.speed, m/s; negative = invalid (Location.hasSpeed())
         var fixMs = 0L              // BOARDB1-2026-12-03: CLLocation.timestamp, epoch ms (Location.time)
-        var onPosition: ((Double, Double, Double, Double, Long) -> Unit)? = null   // MYCARTREC4: + accuracy, fix ms
+        var onPosition: ((Double, Double, Double) -> Unit)? = null
 
         private fun push() {
             val h = if (courseDeg >= 0.0) courseDeg else headingDeg
@@ -153,7 +153,7 @@ internal object GtIosLocation {
             fixMs = (loc.timestamp.timeIntervalSince1970 * 1000.0).toLong()                    // BOARDB1-2026-12-03
             // IOSPOSFEED-2026-11-21: a POSITION arrived. Deliberately here and NOT in push(), which also
             // runs for heading updates -- that would re-feed the same position on every compass tick.
-            onPosition?.invoke(lat, lon, altitude, accuracy, fixMs)   // MYCARTREC4-2026-12-05: + accuracy, the fix's own time
+            onPosition?.invoke(lat, lon, altitude)
             push()
         }
 

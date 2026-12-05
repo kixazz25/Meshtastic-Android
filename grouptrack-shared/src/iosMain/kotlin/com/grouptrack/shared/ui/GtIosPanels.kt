@@ -1231,10 +1231,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         comm.health.collect { h -> radioTalking.value = h.talking }
     }
     // RECSHARE-2026-12-05: the lead identity (CHECKINBRANCH seam 7's leadId / leadLocked) is the shared GtRec -- as Android's setLeadCart.
-    // ENDOFRIDE-2026-11-22 (B3) / MYCARTREC4-2026-12-05: the ride waiting to be NAMED -- the shared recorder's completed GPX file, as
-    // Android's temp file (written point by point while recording; the old in-memory geometry is gone).
+    // ENDOFRIDE-2026-11-22 (B3): the ride waiting to be NAMED. Android holds a temp GPX file and
+    // finalizes it; the iPad holds the geometry in memory and writes nothing until the rider names
+    // it -- so DELETE has no file to remove, which is a real and simpler difference, not a shortcut.
     // CODE RULE 1: null = nothing waiting to be saved.
-    val endFile = remember { mutableStateOf<okio.Path?>(null) }
+    val endGeom = remember { mutableStateOf<String?>(null) }
+    val endCount = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val pendingTrackName = remember { mutableStateOf("") }
     // Android: viewModel.endingCheckIn -- the form reads it for the ride name, the survey and
     // isPublic. The iPad used to DISCARD the check-in result, so the form had nothing to read.
@@ -1933,26 +1935,25 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         }
     }
 
-    // MYCARTREC4-2026-12-05 (Fred 17:17-17:43; patch 4 of 4): MY CART'S RECORD ROUTINE is the SHARED GtMyCartRecorder (device GPS ->
-    // accuracy 30 m -> one fix per interval -> snap to a trail within 30 m -> bounce 5 m -> the GPX point by point). The iPad's own recorder
-    // (IOSREC-2026-11-21: MyCartProcess with the lead's fill, every fix kept, the track in memory) is DELETED. What stays here is the iPad's
-    // only: Core Location's fixes (GtIosLocation), my_tracks, the clock. Declared HERE, above the record button (declaration order is
-    // enforced in a composable body).
-    val gtRecorder = androidx.compose.runtime.remember {
-        com.grouptrack.shared.track.GtMyCartRecorder(object : com.grouptrack.shared.track.GtMyCartHost {
-            override val clock: com.grouptrack.shared.imports.GtClock = com.grouptrack.shared.platform.IosClock
-            override fun tracksDir(): okio.Path = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
-            override fun hasGps(): Boolean = true   // as the board host's tabletHasGps (iPad 1 has GPS, Fred 18:34) -- RECAUDIT 16 open
-            // Core Location already runs for the map (GtIosLocation.start): nothing to start or stop. Background recording: RECAUDIT 6 (open).
-            override fun onState(state: com.grouptrack.shared.track.GtMyCartRecorder.State) {}
-            override fun onRecorded(points: List<com.grouptrack.shared.track.WPoint>) { com.geeksville.mesh.convoy.GtRide.onTrackWritten(points) }   // RIDESHARE: my track (+ my trim, 2b)
-            override fun onSleep() { endScope.launch { recState.value = RecordingState.SLEEPING } }   // Android: svc.onSleepTriggered
-        })
-    }
-    // every fix -> the shared recorder (it records only while RECORDING) and the shared board
+    // IOSREC-2026-11-21: B2.REC's recorder, assembled from pieces that already exist. MyCartProcess is
+    // the SHARED track-rules engine (track/TrackRules.kt:578) that Android drives from ConvoyGpsService;
+    // it holds TrackWriter + ScreenWriter inside itself, so the host only has to feed it positions and
+    // keep what it writes. Declared HERE, above the record button, because declaration order is
+    // enforced in a composable body.
+    val gtMyCart = androidx.compose.runtime.remember { com.grouptrack.shared.track.MyCartProcess(updateFrequency = 1) }
+    val gtRecPoints = androidx.compose.runtime.remember { mutableListOf<com.grouptrack.shared.track.WPoint>() }
+
+    // IOSREC-2026-11-21: every fix goes through the rules while RECORDING. The engine returns only the
+    // points it actually WROTE -- it writes nothing while it holds a point at an intersection -- so
+    // what is kept here is exactly the track, not the raw fixes.
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        GtIosLocation.onPosition = { lat, lon, alt, acc, fixMs ->
-            gtRecorder.onFix(lat, lon, alt, if (acc >= 0.0) acc.toFloat() else null, fixMs)   // CODE RULE 1: CoreLocation's negative accuracy = none
+        GtIosLocation.onPosition = { lat, lon, alt ->
+            if (recState.value == RecordingState.RECORDING) {
+                gtMyCart.onPosition(com.grouptrack.shared.track.TrackPoint(lat, lon), com.grouptrack.shared.platform.IosClock.epochMs(), alt).also { w ->
+                    gtRecPoints.addAll(w)
+                    com.geeksville.mesh.convoy.GtRide.onTrackWritten(w)   // RIDESHARE-2026-12-05: my track = the points the recorder WROTE (Android: svc.onTrackWritten)
+                }
+            }
             // BOARDB1-2026-12-03: the same fix to the shared board (Android: onBoardMyFix from its location feed)
             com.geeksville.mesh.convoy.GtBoard.myFix(lat, lon, GtIosLocation.boardFix())
         }
@@ -1998,36 +1999,35 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             say("record", "Recording needs location set to Always: Settings > GroupTrack > Location > Always")
         }
         override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
-        // ConvoyGpsService.startTrack -> MYCARTREC4-2026-12-05: the shared recorder starts a new GPX; the Settings switch's saved value first (2c)
+        // ConvoyGpsService.startTrack: a new recording is a new track (TRACKRULES-2026-10-19)
         override fun startRecording() {
-            com.grouptrack.shared.track.GtMyCartJoin.mode = if (rideSettings.myCartTrailShape()) com.grouptrack.shared.track.GtMyCartJoining.TRAIL_SHAPE_3S
-                else com.grouptrack.shared.track.GtMyCartJoining.STRAIGHT_2S
-            gtRecorder.start()
+            gtMyCart.reset()
+            gtRecPoints.clear()
             com.geeksville.mesh.convoy.CartPickerLauncher.close()   // CARTLIST2-2026-09-28: the ride has started (Android: GroupTrackScreen :478)
             onMessage("record", "recording")
         }
-        override fun pauseRecording() { gtRecorder.pause(); onMessage("record", "paused") }
-        override fun resumeRecording() { gtRecorder.resume(); onMessage("record", "resumed") }
-        // ConvoyViewModel.stopRecording: CARTRESET-2026-09-30 (every cart back to Active) + the recorder's stop (queued fixes written, the GPX closed)
+        // the recorder writes only while RECORDING (its onPosition gate), so pause / resume are the state itself
+        override fun pauseRecording() { onMessage("record", "paused") }
+        override fun resumeRecording() { onMessage("record", "resumed") }
+        // ConvoyViewModel.stopRecording: CARTRESET-2026-09-30 (every cart back to Active) + the recorder's stop (any held point written)
         override fun stopRecording() {
             rideSettings.clearRemovedCarts()   // CARTRESET-2026-09-30 (Fred): END resets every cart to Active, ride or no ride
-            gtRecorder.stop { f ->
-                endScope.launch {
-                    // the completed GPX waits for its name (Android: pendingTempFile). No point written = nothing to name (the file goes).
-                    val pts = f?.let { q -> runCatching { okio.FileSystem.SYSTEM.read(q) { readUtf8() }.split("<trkpt").size - 1 }.getOrDefault(0) } ?: 0
-                    if (f == null || pts == 0) {
-                        f?.let { q -> runCatching { okio.FileSystem.SYSTEM.delete(q) } }
-                        say("record", "ended with no points written")
-                    } else {
-                        endFile.value = f
-                        say("record", "ended -- " + pts + " points; name it to save")
-                    }
-                }
-            }
+            gtRecPoints.addAll(gtMyCart.stop(com.grouptrack.shared.platform.IosClock.epochMs()))
             com.geeksville.mesh.convoy.GtRide.endMyTrack()   // RIDESHARE-2026-12-05: Android's stop (lastGpsLat / lastGpsLon = null)
         }
-        // Android: pendingTrackName = ""; showNameDialog = true. The form opens when the recorder hands over the file (endFile).
-        override fun askTrackName() { pendingTrackName.value = "" }
+        // Android: pendingTrackName = ""; showNameDialog = true. ENDOFRIDE-2026-11-22: the iPad holds the geometry until the rider names it.
+        override fun askTrackName() {
+            if (gtRecPoints.isEmpty()) {
+                say("record", "ended with no points written")
+            } else {
+                // WKT is "lon lat", in that order -- the stored LINESTRING's own order.
+                endGeom.value = gtRecPoints.joinToString(", ", "LINESTRING(", ")") { p -> p.lon.toString() + " " + p.lat.toString() }
+                endCount.intValue = gtRecPoints.size
+                pendingTrackName.value = ""   // the form fills it from the ride, when there is one
+                gtRecPoints.clear()
+                say("record", "ended -- " + endCount.intValue + " points; name it to save")
+            }
+        }
         override fun toast(msg: String) { say("toast", msg) }
     }
     // RIDESHARE-2026-12-05: as GroupTrackScreen.kt:465 -- the board redraws when the silent lead's estimate changes (show() draws on a visible change)
@@ -2547,28 +2547,29 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // GtIosArtifactSink's MAP_FEATURES_DIR note already says for the folder name.
                 // TRAILCLEAR-2026-11-20: ConvoySettingsScreen.kt:145-196, transcribed.
                 // ENDOFRIDE-2026-11-22 (B3): the END-OF-RIDE form. Android renders it at
-                // GroupTrackScreen.kt:785-797 from showNameDialog; here the recorded file IS the flag (MYCARTREC4).
-                endFile.value?.let { gtEndFile ->
+                // GroupTrackScreen.kt:785-797 from showNameDialog; here the held geometry IS the flag.
+                endGeom.value?.let { gtEndGeom ->
                     com.geeksville.mesh.grouptrack.GtEndOfRideForm(
                         name = pendingTrackName.value,
                         onNameChange = { pendingTrackName.value = it },
                         checkIn = endingCheckIn.value,
                         onSave = { gtSurvey ->
                             val gtNm = pendingTrackName.value.trim()
+                            val gtPts = endCount.intValue
                             // ⭐ CLOSE FIRST, SAVE AFTER (Fred 11-22 09:43). The form goes now; the file
                             // and the database happen off the main thread; the strip confirms. Android
                             // closes its dialog first too but then blocks on finalizeTrack.
-                            endFile.value = null
+                            endGeom.value = null
                             say("record", "saving \u201c" + gtNm + "\u201d\u2026")
                             endScope.launch {
                                 // ⚠ Dispatchers.Default, not IO: IO is internal on native (:749).
                                 val gtSaid = withContext(Dispatchers.Default) {
                                     try {
-                                        // MYCARTREC4-2026-12-05: Android's finalizeTrack -- the recorded GPX renamed to the name, the name
-                                        // written into it (the shared finalizeFile); then the same database add as before
-                                        val gtFile = gtRecorder.finalizeFile(gtEndFile, gtNm)
-                                        val gtText = okio.FileSystem.SYSTEM.read(gtFile) { readUtf8() }
-                                        val gtPts = gtText.split("<trkpt").size - 1
+                                        val gtText = com.grouptrack.shared.gpx.GtGpx.trail(gtNm, gtEndGeom)
+                                        val gtDir = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
+                                        val gtFile = gtDir.resolve(gtNm + ".gpx")
+                                        com.grouptrack.shared.platform.IosRideFiles()
+                                            .writeText(gtFile.toString(), gtText)
                                         // THE UNIFIED ADD -- the row, the <hash>.gpx rename, the source
                                         // delete, the metrics and the alias resolution, all its own.
                                         val gtAdd = IosWriteDb.tracks()?.resolveTrackAdd(gtNm, gtFile)
@@ -2601,12 +2602,12 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             }
                         },
                         onDelete = {
-                            // Android deletes its temp GPX (deleteTempTrack) -- MYCARTREC4: so does the iPad, it has one now
-                            endFile.value = null
-                            runCatching { okio.FileSystem.SYSTEM.delete(gtEndFile) }
+                            // Android deletes its temp GPX; the iPad never wrote one, so discarding the
+                            // held geometry IS the delete. Nothing to undo and nothing left behind.
+                            endGeom.value = null
                             // RECSHARE-2026-12-05: Android's END (reports stop, the ride's roles end, no ride) runs at END now -- GtRec.stopGroupTrack
                             endingCheckIn.value = null
-                            say("record", "track discarded")
+                            say("record", "track discarded -- nothing was written")
                         },
                     )
                 }
