@@ -14,15 +14,4 @@ class ConvoyMarkerRenderer(
     val onNodeTapped: (GtConvoyNode) -> Unit = {}
 )
 
-/**
- * Lightweight lat/lon point — keeps ConvoyEngine free of map library dependency.
- */
-data class LatLngPoint(val latitude: Double, val longitude: Double)
-
-/**
- * A colored polyline segment for track rendering via Leaflet.
- */
-data class TrackSegment(
-    val points: List<LatLngPoint>,
-    val color: String = "#000000"
-)
+// RIDESHARE-2026-12-05: LatLngPoint and TrackSegment moved verbatim to shared code (GtRideLayer.kt, same package) -- the riding layer draws with them.

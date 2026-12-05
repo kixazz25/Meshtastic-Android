@@ -1,5 +1,11 @@
 package com.geeksville.mesh.convoy
 
+import com.grouptrack.shared.concurrent.GtLock
+import com.grouptrack.shared.track.Line
+import com.grouptrack.shared.track.TrackGeo
+import com.grouptrack.shared.track.TrackPoint
+import kotlin.concurrent.Volatile
+
 /**
  * LEADEST-2026-10-20 (Fred 10-20 11:44-12:11): THE LEAD'S ESTIMATED POSITION WHILE IT IS SILENT -- no track, an estimate of where the
  * lead cart is NOW, corrected when it is heard again.
@@ -17,6 +23,8 @@ package com.geeksville.mesh.convoy
  *              10 minutes of silence (it holds there, still blinking).
  *   HEARD    = the estimate ends; its ERROR (estimate vs the real report, metres) goes to the ride statistics (Fred 11:45).
  * Pure Kotlin (tested with the 10-20 Long Fast replay). Thread-safe: the receiving queue and the 1-second tick both call it.
+ * RIDESHARE-2026-12-05: MOVED VERBATIM from app/.../convoy/LeadEstimate.kt to shared code (the iPad runs the riding layer). The only
+ * change a move forces: @Synchronized (kotlin.jvm) -> [lock] (GtLock: reentrant and blocking, as @Synchronized is).
  */
 class LeadEstimate {
     /** CODE RULE 1 (none nullable): an Est exists only while the lead is silent. */
@@ -38,24 +46,27 @@ class LeadEstimate {
     private var current: Est? = null   // CODE RULE 1: null = the lead is not silent (no estimate showing)
     /** ESTGUIDE-2026-10-21: the known tracks and trails near a point (set by the ViewModel from TrackGrounds.source; a test passes its own). */
     @Volatile var linesNear: (TrackPoint) -> List<Line> = { emptyList() }
+    private val lock = GtLock()   // RIDESHARE-2026-12-05: was @Synchronized on each public member
     private class Guide(val line: Line, val s0: Double, val dir: Double, val stopS: Double)
     private var guide: Guide? = null        // CODE RULE 1: null = no track / trail steady under the lead for this silence (in place)
     private var guideTried = false          // looked up once per silence (a database lookup, not every second)
     /** ESTGUIDE-2026-10-21: what the estimate follows now, for the log. CODE RULE 1: null = no track / trail (route or in place). */
-    @Synchronized fun guideInfo(): String? = guide?.let { it.line.id + " from " + it.s0.toInt() + " m to the junction at " + it.stopS.toInt() + " m" }
+    fun guideInfo(): String? = lock.withLock { guide?.let { it.line.id + " from " + it.s0.toInt() + " m to the junction at " + it.stopS.toInt() + " m" } }
 
-    @Synchronized fun reset() { recent.clear(); rideLog.clear(); current = null; leadId = ""; guide = null; guideTried = false }   // ESTGUIDE-2026-10-21: + guide
+    fun reset() = lock.withLock { recent.clear(); rideLog.clear(); current = null; leadId = ""; guide = null; guideTried = false }   // ESTGUIDE-2026-10-21: + guide
 
     /** Fred 12:13: SILENT after 2 missed broadcasts -- 2.5 x its usual report gap (median of its last 5; the half is slack), at least
      *  MIN_SILENT_MS. Before two reports: 2 x MIN_SILENT_MS. */
-    @Synchronized fun silentAfterMs(): Long {
+    fun silentAfterMs(): Long = lock.withLock { silentAfterMs_locked() }
+    private fun silentAfterMs_locked(): Long {
         if (recent.size < 2) return 2 * MIN_SILENT_MS
         val gaps = recent.zipWithNext { a, b -> b.t - a.t }.takeLast(5).sorted()
         return maxOf(MIN_SILENT_MS, (2.5 * gaps[gaps.size / 2]).toLong())
     }
 
     /** A real report from the lead. Returns the outcome of the estimate it ends (CODE RULE 1: null = no estimate was showing). */
-    @Synchronized fun onReport(id: String, p: TrackPoint, tMs: Long, route: Line?): Outcome? {
+    fun onReport(id: String, p: TrackPoint, tMs: Long, route: Line?): Outcome? = lock.withLock { onReport_locked(id, p, tMs, route) }
+    private fun onReport_locked(id: String, p: TrackPoint, tMs: Long, route: Line?): Outcome? {
         if (id != leadId) { recent.clear(); current = null; leadId = id }   // a new lead: the ride's speed log is kept (same ride)
         val ended = current?.let { est ->
             val at = estimateAt(tMs, route)   // where the estimate had the lead at the moment it was heard
@@ -195,7 +206,8 @@ class LeadEstimate {
     }
 
     /** Every second: the estimate to show, or none. CODE RULE 1: null = the lead is not silent (or there is no lead). */
-    @Synchronized fun tick(nowMs: Long, route: Line?): Est? {
+    fun tick(nowMs: Long, route: Line?): Est? = lock.withLock { tick_locked(nowMs, route) }
+    private fun tick_locked(nowMs: Long, route: Line?): Est? {
         val last = recent.lastOrNull() ?: return null.also { current = null }
         if (nowMs - last.t < silentAfterMs()) { current = null; return null }
         if (!guideTried) { guideTried = true; if (route == null || routeFix(route) == null) guide = guideFor() }   // ESTGUIDE-2026-10-21: once per silence

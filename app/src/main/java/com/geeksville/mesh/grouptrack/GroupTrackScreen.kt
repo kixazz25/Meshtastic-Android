@@ -548,71 +548,16 @@ fun GroupTrackScreen(
     }
 
     // ── Push convoy data to renderer on each state change ─────────────────
-    // Task 5.2: wire renderer to live data
+    // RIDESHARE-2026-12-05: the lead track, the gap-polyline dots and my track are the SHARED GtRideLayer (moved verbatim from here)
     val rawSegments by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
     val gpsTrail by viewModel.gpsTrailSegments.collectAsStateWithLifecycle()
-    val routeTrail by viewModel.routeTrailSegments.collectAsStateWithLifecycle()
-    val trackSegments = remember(rawSegments, gpsTrail, routeTrail, showLeadTrack) {
-        // GRPMODE2-2026-10-13 (Fred 10-13): the lead track only -- the all-carts overlay and Multicolor are gone. "Show lead track"
-        // (Settings, group awareness) hides it.
-        val activeSegments = if (showLeadTrack) rawSegments else emptyList()
-        activeSegments.map { seg ->
-            TrackSegment(
-                points = listOf(LatLngPoint(seg.startLat, seg.startLon), LatLngPoint(seg.endLat, seg.endLon)),
-                color = seg.color
-            )
-        }
-    }
-    LaunchedEffect(trackSegments, mapReady) {
-        val wv = webViewRef.value ?: return@LaunchedEffect
-        val parts = trackSegments.map { seg ->
-            val s = seg.points.first()
-            val e = seg.points.last()
-            buildString {
-                append("{startLat:")
-                append(s.latitude)
-                append(",startLon:")
-                append(s.longitude)
-                append(",endLat:")
-                append(e.latitude)
-                append(",endLon:")
-                append(e.longitude)
-                append(",color:'" + seg.color + "'}") 
-            }
-        }
-        val json = "[" + parts.joinToString(",") + "]"
-        gtLogger("LEADDRAW").i { "LEADVIS-2026-10-20 lead track sent: " + parts.size + " segs to page " + System.identityHashCode(wv) }   // diagnostic (T6 removes)
-        wv.evaluateJavascript("drawTrack(" + json + ")", null)
-    }
-    // POLYLINE-2026-10-20: gap-polyline points that fit no line -- orange dots with a black edge, never joined (hidden with the lead track)
     val leadDots by viewModel.leadDots.collectAsStateWithLifecycle()
-    LaunchedEffect(leadDots, mapReady, showLeadTrack) {
-        val wv = webViewRef.value ?: return@LaunchedEffect
-        val js = if (showLeadTrack) leadDots.joinToString(",", "[", "]") { "[" + it.lat + "," + it.lon + "]" } else "[]"
-        wv.evaluateJavascript("if (typeof setLeadDots === 'function') setLeadDots(" + js + ")", null)
-    }
-    // MYTRACK-2026-10-18 (LEADTRACKBOARD-2026-10-18): my track drawn live behind my cart while REC is on -- the recorder's own points (gpsTrailSegments:
-    // 3 s / 5 m; on a tablet without GPS, my radio's fixes). Sent incrementally to ONE polyline in the page; a page reload starts again.
-    // MYTRACKMSG-2026-10-18: my track = my cart's own reports (viewModel.myTrackSegments), not the recorder's points -- same for every tablet.
-    // MYTRACKGPS-2026-10-18 (Fred 10-18 12:34): my track = the recorder's points (the saved GPX: Android GPS 2-3 s, radio when no Android GPS).
-    val myTrackSegs = gpsTrail
-    // MYTRACKDRAW-2026-10-18: no mapReady wait (a reused map page never raises it) -- the page is asked; the count advances only when it drew.
-    val myTrackSent = remember(mapReady) { intArrayOf(0) }
-    LaunchedEffect(myTrackSegs, trackActive, mapReady) {
-        val wv = webViewRef.value ?: return@LaunchedEffect
-        if (!trackActive || myTrackSegs.isEmpty()) {
-            wv.evaluateJavascript("if (typeof myTrackClear === 'function') myTrackClear()", null); myTrackSent[0] = 0; return@LaunchedEffect
-        }
-        val total = myTrackSegs.size
-        val from = if (myTrackSent[0] > total) 0 else myTrackSent[0]
-        if (from == total) return@LaunchedEffect
-        val pts = ArrayList<String>()
-        if (from == 0) pts.add("[" + myTrackSegs[0].startLat + "," + myTrackSegs[0].startLon + "]")
-        for (i in from until total) pts.add("[" + myTrackSegs[i].endLat + "," + myTrackSegs[i].endLon + "]")
-        val js = "(function(){ if (typeof myTrackAdd !== 'function') return false; " + (if (from == 0) "myTrackClear(); " else "") +
-            "myTrackAdd([" + pts.joinToString(",") + "]); return true; })()"
-        wv.evaluateJavascript(js) { r -> if (r == "true") myTrackSent[0] = total }
-    }
+    com.geeksville.mesh.convoy.GtRideLayer(
+        page = webViewRef.value,
+        js = { c, done -> webViewRef.value?.evaluateJavascript(c) { r -> done?.invoke(r) } },
+        mapReady = mapReady, showLeadTrack = showLeadTrack, trackActive = trackActive,
+        rawSegments = rawSegments, leadDots = leadDots, gpsTrail = gpsTrail,
+    )
 
     // ── All-files storage permission dialog ─────────────────────────────
     if (showStoragePermissionDialog) {

@@ -65,7 +65,7 @@ import com.grouptrack.shared.net.GtProfileStore
 import com.grouptrack.shared.net.GtRiderProfile
 import com.grouptrack.shared.platform.IosClock
 import com.grouptrack.shared.platform.IosIds
-import com.grouptrack.shared.platform.IosDownloadQueue   // R1QUEUE-2026-11-22
+import com.grouptrack.shared.queue.GtDownloadQueue   // DLQIOS-2026-12-05: the shared engine (was the iPad's own IosDownloadQueue, R1QUEUE-2026-11-22)
 import com.grouptrack.shared.queue.GtQueueStatus         // R1QUEUE-2026-11-22
 import com.grouptrack.shared.text.GtTime
 import kotlinx.cinterop.ExperimentalForeignApi   // IOSHELP-2026-11-19: CGRectMake
@@ -147,7 +147,7 @@ object GtPanelChromeIos : GtPanelChrome {
     /** IOSQLAUNCH-2026-11-25: the iPad's download queue, for QueueSummary. CODE RULE 1 -- why nullable: the
      *  same reason as [opener] -- this chrome is an OBJECT, and before GtGroupTrackScreen composes there is
      *  no queue. Set by the screen right where it builds dlQueue. */
-    var queue: IosDownloadQueue? = null
+    var queue: GtDownloadQueue? = null
 
     /**
      * IOSHELPCHROME-2026-11-20: the iPad's half of standard 5 -- "every panel has HELP, opening the
@@ -275,7 +275,7 @@ object GtPanelChromeIos : GtPanelChrome {
             Text("Map downloads  -  loading", color = Gt.dim, fontSize = 13.sp, modifier = modifier)
             return
         }
-        val entries = q.queueState.collectAsState().value
+        val entries = q.queue.collectAsState().value
         com.geeksville.mesh.convoy.GtDownloadQueueSummary(entries = entries, onOpen = onOpen, modifier = modifier) {
             IosQueuePanel(q, expanded = false, onToggle = onOpen, modifier = modifier)
         }
@@ -300,15 +300,15 @@ object GtPanelChromeIos : GtPanelChrome {
  * (each decision is GtQueueRules, the same as Android's), the iPad's clock, and Apple's date formatter.
  */
 @Composable
-internal fun IosQueuePanel(q: IosDownloadQueue, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
-    val entries = q.queueState.collectAsState().value
+internal fun IosQueuePanel(q: GtDownloadQueue, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    val entries = q.queue.collectAsState().value
     com.geeksville.mesh.convoy.GtDownloadQueuePanel(
         expanded = expanded,
         onToggle = onToggle,
         modifier = modifier,
         entries = entries,
         paused = q.isQueuePaused(),
-        maxConcurrent = q.maxConcurrent,
+        maxConcurrent = q.MAX_CONCURRENT,
         onLoadMaxConcurrent = { q.loadMaxConcurrent(IosSettings()) },
         onSetMaxConcurrent = { v -> q.setMaxConcurrent(IosSettings(), v) },
         onHold = { q.holdQueue() },
@@ -1141,16 +1141,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         "signal drop " + rideSettings.signalDropMinutes().roundToInt() + " min \u00b7 " +
             "signal lost " + rideSettings.signalLostMinutes().roundToInt() + " min"
     }
-    // IOSQRUN-2026-11-25: the download queue, RUNNING -- its worker is IosQueueRunner (the shared GtTileJobs), and it
-    // starts as Android's init() does: load, flip interrupted jobs back to QUEUED, schedule if anything changed.
-    val dlQueue = remember {
-        val runner = com.grouptrack.shared.platform.IosQueueRunner()
-        IosDownloadQueue(IosIds, IosClock, fetch = runner::fetch).also { q ->
-            runner.queue = q
-            q.cancelWork = runner::stop
-            q.initAndResume()
-        }
-    }
+    // DLQIOS-2026-12-05: the download queue -- the SHARED engine (GtDownloadQueue), the one Android runs. Its iPad host is
+    // IosDownloads (worker: IosQueueRunner over the shared GtTileJobs); init = Android's DownloadQueueManager.init(context):
+    // load, flip interrupted jobs back to QUEUED, schedule if anything changed.
+    val dlQueue = remember { com.grouptrack.shared.platform.IosDownloads.init() }
     GtPanelChromeIos.queue = dlQueue   // IOSQLAUNCH-2026-11-25: the chrome's QueueSummary reads it
     // AREADL-2026-11-25: the save-by-area front door -- the SHARED GtVectorQueue (Cert16c F: submitDownload's vector path) over
     // IosQueuePlatform handed the RUNNING queue, so append adds, saves download_queue.json and starts what can start.
@@ -1164,7 +1158,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // "Downloading follows the queue while it is ticked" (AreaDraw.kt:30-32).
     remember { com.geeksville.mesh.grouptrack.GtOffGrid.js = { s -> js(s) }
         com.geeksville.mesh.grouptrack.GtOffGrid.host = com.grouptrack.shared.platform.IosOffGridHost(dlQueue); true }
-    val offGridQueueNow = dlQueue.queueState.collectAsState().value
+    val offGridQueueNow = dlQueue.queue.collectAsState().value
     androidx.compose.runtime.LaunchedEffect(offGridQueueNow) {
         if (com.geeksville.mesh.grouptrack.GtOffGrid.downloading.value) com.geeksville.mesh.grouptrack.GtOffGrid.setDownloading(true)
     }
@@ -1286,6 +1280,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     val cartNodes = remember { mutableStateOf<List<com.geeksville.mesh.convoy.GtConvoyNode>>(emptyList()) }
     // HUDSHARE-2026-12-04: the board's whole convoy state, for the shared HUD (GtHudLayer) -- as Android's convoyState
     val convoyState = remember { mutableStateOf(com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState.empty()) }
+    // RIDESHARE-2026-12-05: the silent lead's mark for the board draw -- GroupTrackScreen.kt:468's expression (CODE RULE 1: null = the lead is not silent)
+    val rideLeadMark = { com.geeksville.mesh.convoy.GtRide.leadEstimate.value?.let { com.geeksville.mesh.convoy.GtLeadMark(it.leadId, it.lat, it.lon, it.lastLat, it.lastLon, it.silentMs) } }
     val boardInstalled = remember {
         com.geeksville.mesh.convoy.GtConvoyEngine.dropMinutes = rideSettings.signalDropMinutes()   // as BOARDA1 on Android
         com.geeksville.mesh.convoy.GtConvoyEngine.lostMinutes = rideSettings.signalLostMinutes()
@@ -1324,7 +1320,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 cartNodes.value = state.nodes                         // CARTVIEW-2026-12-04
                 convoyState.value = state                             // HUDSHARE-2026-12-04
                 val w = web.value ?: return                            // no page yet: the redraw below draws it when it arrives
-                com.geeksville.mesh.convoy.GtBoardDraw.draw(state.nodes, emptySet(), null, { c -> w.evaluateJavaScript(c, null) },
+                com.geeksville.mesh.convoy.GtBoardDraw.draw(state.nodes, com.geeksville.mesh.convoy.GtRide.offTrackIds.value, rideLeadMark(), { c -> w.evaluateJavaScript(c, null) },   // RIDESHARE-2026-12-05: as Android (offTrackIds, est)
                     { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
             }
             override fun refreshed(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) { cartNodes.value = state.nodes; convoyState.value = state }   // HUDSHARE-2026-12-04   // CARTVIEW-2026-12-04: Android's cart panel refresh
@@ -1338,11 +1334,38 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     if (head != boardDiagHead || t - boardDiagMs > 30_000L) { boardDiagHead = head; boardDiagMs = t; onMessage("board", msg) }
                 }
             }
-            // the ride-recording side of a message stays the platform's: the iPad recorder takes its own fix (IOSREC-2026-11-21)
-            override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
-            override fun onReal(cart: com.geeksville.mesh.convoy.GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) {}
-            override fun onTabletCart(cart: com.geeksville.mesh.convoy.GtConvoyNode, lat: Double, lon: Double, nowMs: Long) {}
+            // RIDESHARE-2026-12-05: the ride-recording side of a message -> the shared GtRide, as ConvoyViewModel's boardHost
+            override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) = com.geeksville.mesh.convoy.GtRide.onPolyline(num, myNum, msg, nowMs)
+            override fun onReal(cart: com.geeksville.mesh.convoy.GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) =
+                com.geeksville.mesh.convoy.GtRide.onReal(cart, id, num, myNum, msg, nowMs)
+            override fun onTabletCart(cart: com.geeksville.mesh.convoy.GtConvoyNode, lat: Double, lon: Double, nowMs: Long) =
+                com.geeksville.mesh.convoy.GtRide.onTabletCart(cart, lat, lon, nowMs)
         }, HashMap(), HashMap(), HashMap())
+    }
+    // RIDESHARE-2026-12-05: THE RIDING LAYER ON THE iPAD -- the shared GtRide with the iPad's own values (GtRideHost), as ConvoyViewModel.rideHost.
+    val rideScope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main) }
+    val rideInstalled = remember {
+        com.geeksville.mesh.convoy.GtRide.install(object : com.geeksville.mesh.convoy.GtRideHost {
+            override fun nowMs(): Long = IosClock.epochMs()
+            // Android: _trackActive -- true from startGroupTrack to the stop, through pause and sleep
+            override fun trackActive(): Boolean = recState.value == RecordingState.RECORDING ||
+                recState.value == RecordingState.PAUSED || recState.value == RecordingState.SLEEPING
+            override fun lockedLeadId(): String? = leadId.value.takeIf { it.isNotEmpty() }   // CHECKINBRANCH seam 7: "" = no lead
+            override fun myCartId(): String = com.geeksville.mesh.convoy.GtBoard.h.myCartId()   // the board host's answer (resolveMyCartId)
+            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
+            override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
+            override fun polyCallsign(): String = endingCheckIn.value?.callsign?.trim()?.ifEmpty { null }
+                ?: (runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim().orEmpty()).ifEmpty { "GroupTrack" }
+            // Android: ConvoyConfig.OFF_TRACK_MILES = 0.028 until the saved setting is applied (ConvoyViewModel: offTrackMilesSaved)
+            override fun offTrackMiles(): Double = (rideSettings.offTrackMilesSaved() ?: 0.028f).toDouble()
+            // Android feeds its radio's fixes to the recorder only on a tablet without GPS (useRadioGps); the iPad has GPS (IOSREC-2026-11-21)
+            override fun radioFixToRecorder(): Boolean = false
+            override fun onRadioPosition(lat: Double, lon: Double, altM: Double) {}
+            override suspend fun deliverPolyline(p: com.grouptrack.comm.GapPolyline): com.grouptrack.comm.CommResult = messaging.deliverPolyline(p)
+            override fun toast(msg: String) { say("toast", msg) }
+        })
+        com.geeksville.mesh.convoy.GtRide.start(rideScope)
+        true
     }
     // ROLESEND-2026-12-04: the iPad's values for the shared role reports (Android: ConvoyViewModel.roleHost).
     val roleHost = remember {
@@ -1929,9 +1952,10 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         GtIosLocation.onPosition = { lat, lon, alt ->
             if (recState.value == RecordingState.RECORDING) {
-                gtRecPoints.addAll(
-                    gtMyCart.onPosition(com.grouptrack.shared.track.TrackPoint(lat, lon), com.grouptrack.shared.platform.IosClock.epochMs(), alt),
-                )
+                gtMyCart.onPosition(com.grouptrack.shared.track.TrackPoint(lat, lon), com.grouptrack.shared.platform.IosClock.epochMs(), alt).also { w ->
+                    gtRecPoints.addAll(w)
+                    com.geeksville.mesh.convoy.GtRide.onTrackWritten(w)   // RIDESHARE-2026-12-05: my track = the points the recorder WROTE (Android: svc.onTrackWritten)
+                }
             }
             // BOARDB1-2026-12-03: the same fix to the shared board (Android: onBoardMyFix from its location feed)
             com.geeksville.mesh.convoy.GtBoard.myFix(lat, lon, GtIosLocation.boardFix())
@@ -1939,15 +1963,38 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     }
     // BOARDB2-2026-12-03: every received report -> the board (ConvoyViewModel: commMessaging.events.collect -> onBoardMessage)
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        messaging.events.collect { e -> if (e is com.grouptrack.comm.CommEvent.Received) com.geeksville.mesh.convoy.GtBoard.message(e.message) }
+        messaging.events.collect { e ->
+            if (e is com.grouptrack.comm.CommEvent.PolylineReceived) { com.geeksville.mesh.convoy.GtRide.onGapPolylineReceived(e.polyline); return@collect }   // RIDESHARE-2026-12-05: as ConvoyViewModel
+            if (e is com.grouptrack.comm.CommEvent.Received) com.geeksville.mesh.convoy.GtBoard.message(e.message)
+            else if (e is com.grouptrack.comm.CommEvent.MemberHeard) com.geeksville.mesh.convoy.GtRide.onMemberHeard(e.member)   // STATSPANEL-2026-10-20 / RIDESHARE: the ride statistics feed
+        }
     }
     // BOARDB1-2026-12-03: the page arrived (or came back) -> draw the board as it stands; the board only draws on a visible change
     androidx.compose.runtime.LaunchedEffect(web.value) {
         val w = web.value ?: return@LaunchedEffect
-        com.geeksville.mesh.convoy.GtBoardDraw.draw(com.geeksville.mesh.convoy.GtBoard.state.nodes, emptySet(), null,
+        com.geeksville.mesh.convoy.GtBoardDraw.draw(com.geeksville.mesh.convoy.GtBoard.state.nodes, com.geeksville.mesh.convoy.GtRide.offTrackIds.value, rideLeadMark(),   // RIDESHARE-2026-12-05
             { c -> w.evaluateJavaScript(c, null) }, { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
     }
 
+    // RIDESHARE-2026-12-05: as GroupTrackScreen.kt:465 -- the board redraws when the silent lead's estimate changes (show() draws on a visible change)
+    val rideEstNow = com.geeksville.mesh.convoy.GtRide.leadEstimate.collectAsState().value
+    androidx.compose.runtime.LaunchedEffect(rideEstNow) {
+        val w = web.value ?: return@LaunchedEffect
+        com.geeksville.mesh.convoy.GtBoardDraw.draw(com.geeksville.mesh.convoy.GtBoard.state.nodes, com.geeksville.mesh.convoy.GtRide.offTrackIds.value, rideLeadMark(),
+            { c -> w.evaluateJavaScript(c, null) }, { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
+    }
+    // RIDESHARE-2026-12-05: the lead track, the gap-polyline dots and my track -- the SHARED GtRideLayer, as GroupTrackScreen.
+    // The page's answer: WKWebView returns a JS true as an NSNumber; the layer reads "true", as Android's WebView gives it.
+    com.geeksville.mesh.convoy.GtRideLayer(
+        page = web.value,
+        js = { c, done -> web.value?.evaluateJavaScript(c) { r, _ -> done?.invoke(if ((r as? platform.Foundation.NSNumber)?.boolValue == true) "true" else r?.toString()) } },
+        mapReady = web.value != null,
+        showLeadTrack = showLeadTrack.value,
+        trackActive = recState.value == RecordingState.RECORDING || recState.value == RecordingState.PAUSED || recState.value == RecordingState.SLEEPING,
+        rawSegments = com.geeksville.mesh.convoy.GtRide.leadTrack.collectAsState().value,
+        leadDots = com.geeksville.mesh.convoy.GtRide.leadDots.collectAsState().value,
+        gpsTrail = com.geeksville.mesh.convoy.GtRide.myTrail.collectAsState().value,
+    )
     Box(Modifier.fillMaxSize()) {
         GtVecMap(Modifier.fillMaxSize(), relay, onWeb = { web.value = it },
             offline = offline.value,
@@ -2071,6 +2118,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                         rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                         gtMyCart.reset()
                                         gtRecPoints.clear()
+                                        com.geeksville.mesh.convoy.GtRide.newRide()   // RIDESHARE-2026-12-05: startGroupTrack's lead-track / my-track reset
                                         // ⚠ AUTO-PAN IS NOT THIS ROW'S STATE. Android also sets
                                         // _autoPan.value = true here (ConvoyViewModel:299, TRACK
                                         // START), but [stated] Fred 11-22 09:20: "auto pan is set
@@ -2092,6 +2140,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                 // ConvoyGpsService.kt:178 does it (TRACKRULES-2026-10-19).
                                 gtMyCart.reset()
                                 gtRecPoints.clear()
+                                com.geeksville.mesh.convoy.GtRide.newRide()   // RIDESHARE-2026-12-05: startGroupTrack's lead-track / my-track reset
                                 recState.value = RecordingState.RECORDING
                                 rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                 onMessage("record", "recording")
@@ -2116,6 +2165,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                         // goes to my_tracks as GPX through the certified writer.
                         val gtEndMs = com.grouptrack.shared.platform.IosClock.epochMs()
                         gtRecPoints.addAll(gtMyCart.stop(gtEndMs))
+                        com.geeksville.mesh.convoy.GtRide.endMyTrack()   // RIDESHARE-2026-12-05: Android's stop (lastGpsLat / lastGpsLon = null)
                         recState.value = RecordingState.CHECK_IN
                         recMenu.value = false
                         if (gtRecPoints.isEmpty()) {
@@ -2248,7 +2298,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     group = group.value,   // GRPIOS-2026-11-19: was the literal false
                     // R1QUEUE-2026-11-22: was `false`. Android asks the queue (GroupTrackScreen.kt:3064);
                     // so does this. The producers not existing yet is not a reason not to ask.
-                    mapsDownloading = dlQueue.queue().any {
+                    mapsDownloading = dlQueue.queue.value.any {
                         it.status == GtQueueStatus.QUEUED || it.status == GtQueueStatus.DOWNLOADING
                     },
                 )
@@ -2400,7 +2450,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                 if (com.geeksville.mesh.convoy.QueuesLauncher.showing) {
                                     // IOSQLAUNCH-2026-11-25: map.queues -- the SHARED frame (GtPanel chrome) around the SHARED panel, as Android.
                                     com.geeksville.mesh.convoy.GtDownloadQueueMonitor(
-                                        empty = dlQueue.queueState.collectAsState().value.isEmpty(),
+                                        empty = dlQueue.queue.collectAsState().value.isEmpty(),
                                         onClose = { com.geeksville.mesh.convoy.QueuesLauncher.close() },
                                         modifier = Modifier,   // QMONSAME-2026-11-25: the placement is the shared monitor's own
                                     ) {

@@ -39,7 +39,7 @@ import kotlin.concurrent.Volatile
  *   android.util.Log.i("ADMITWINDOW", ..)              -> h.logcat(..)  (gtLogger does not reach logcat, proven 11-20)
  *   android.location.Location                          -> [GtBoardFix], the same fields
  *   java.time.Instant.ofEpochMilli(ms).toString()      -> GtTime.instantTextMs(ms)  (its stated twin)
- *   the ride-recording side effects of a message (lead-track queue, recorder, gap polyline) stay on the platform:
+ *   the ride-recording side effects of a message (lead-track queue, recorder, gap polyline) -- RIDESHARE-2026-12-05: each platform hands them to the shared GtRide:
  *     h.onPolyline(..), h.onReal(..), h.onTabletCart(..) carry the original lines unchanged.
  * The maps are HANDED IN by the platform ([install]): Android passes ConcurrentHashMap, as before (messages on the main thread,
  * fixes possibly from the recording service); the iPad runs on one thread.
@@ -187,7 +187,7 @@ object GtBoard {
         val skipMine = !fromTablet && num == myNum && h.tabletHasGps()
         val cart = if (skipMine) null else cartFromMessage(msg, num, now, myNum, h.tabletFix(), { carts[it] }, speedStart, speedLast)
         if (!skipMine) { if (cart == null) carts.remove(id) else carts[id] = cart }
-        // LEADTRACKBOARD-2026-10-18 / RADIOTRACK-2026-10-15: the lead-track queue and the recorder -- the platform's (h.onReal)
+        // LEADTRACKBOARD-2026-10-18 / RADIOTRACK-2026-10-15: the lead-track queue and the recorder -- h.onReal -> the shared GtRide (RIDESHARE-2026-12-05)
         h.onReal(cart, id, num, myNum, msg, now)
         recompute(now)
     }
