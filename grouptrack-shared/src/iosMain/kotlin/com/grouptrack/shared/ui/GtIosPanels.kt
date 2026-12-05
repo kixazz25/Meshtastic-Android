@@ -1235,12 +1235,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         comm.health.collect { h -> radioTalking.value = h.talking }
     }
-    // CHECKINBRANCH-2026-11-22 (seam 7): the LEAD IDENTITY. ConvoyViewModel.setLeadCart (:434) is
-    // lockedLeadNodeId + _leadLockedFlag + _leadLocked + a log line -- host state, no service. The
-    // iPad had none at all (showLeadTrack is the DISPLAY toggle, a different thing).
-    // CODE RULE 1: "" = no lead assigned, which is Android's own null-cleared state.
-    val leadId = remember { mutableStateOf("") }
-    val leadLocked = remember { mutableStateOf(false) }
+    // RECSHARE-2026-12-05: the lead identity (CHECKINBRANCH seam 7's leadId / leadLocked) is the shared GtRec -- as Android's setLeadCart.
     // ENDOFRIDE-2026-11-22 (B3): the ride waiting to be NAMED. Android holds a temp GPX file and
     // finalizes it; the iPad holds the geometry in memory and writes nothing until the rider names
     // it -- so DELETE has no file to remove, which is a real and simpler difference, not a shortcut.
@@ -1251,8 +1246,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // Android: viewModel.endingCheckIn -- the form reads it for the ride name, the survey and
     // isPublic. The iPad used to DISCARD the check-in result, so the form had nothing to read.
     val endingCheckIn = remember { mutableStateOf<com.grouptrack.shared.ride.GtRideStore.CheckIn?>(null) }
-    // ROLESEND-2026-12-04: the ride start time, as Android's rideStartTimeMs (set at REC, 0 at END). CODE RULE 1 n/a: 0 = no ride started.
-    val rideStartMs = remember { mutableStateOf(0L) }
+    // RECSHARE-2026-12-05: the ride start time is the shared GtRec's (set at TRACK START, 0 at END) -- as Android's rideStartTimeMs.
     // BOARDB1-2026-12-03 (Fred 18:37): THE SHARED BOARD ON THE iPAD -- GtBoard with the iPad's own values (GtBoardHost), as
     // ConvoyViewModel installs it on Android (BOARDA2). One host value per line; each is a value the iPad already has.
     // ⚠ B2 GAPS (no iPad CommMessaging yet): no radio number, no members, no ride roles, no ride start -- each says so below.
@@ -1299,13 +1293,13 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     ?: identity.current()?.name?.trim()?.takeIf { it.isNotEmpty() }
                     ?: runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: platform.UIKit.UIDevice.currentDevice.model
-            override fun rideStartMs(): Long = rideStartMs.value       // ROLESEND-2026-12-04: the REC time (was 0, a B2 gap)
+            override fun rideStartMs(): Long = com.geeksville.mesh.convoy.GtRec.rideStartMs   // RECSHARE-2026-12-05
             override fun admissionWindowHours(): Int = rideSettings.admissionWindowHours()
             override fun removedCarts(): Map<String, String> = rideSettings.removedCartsForToday()
             override fun tabletFix(): com.geeksville.mesh.convoy.GtBoardFix? = GtIosLocation.boardFix()
-            override fun lockedLeadId(): String? = leadId.value.takeIf { it.isNotEmpty() }   // CHECKINBRANCH seam 7: "" = no lead
-            override fun leadLocked(): Boolean = leadLocked.value
-            override fun setLead(id: String?) { leadId.value = id ?: "" }
+            override fun lockedLeadId(): String? = com.geeksville.mesh.convoy.GtRec.lockedLeadId   // RECSHARE-2026-12-05: as Android's lockedLeadNodeId
+            override fun leadLocked(): Boolean = com.geeksville.mesh.convoy.GtRec.leadLockedFlag
+            override fun setLead(id: String?) = com.geeksville.mesh.convoy.GtRec.setLeadCart(id)   // as Android's setLeadCart
             override fun show(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {
                 cartNodes.value = state.nodes                         // CARTVIEW-2026-12-04
                 convoyState.value = state                             // HUDSHARE-2026-12-04
@@ -1338,9 +1332,8 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         com.geeksville.mesh.convoy.GtRide.install(object : com.geeksville.mesh.convoy.GtRideHost {
             override fun nowMs(): Long = IosClock.epochMs()
             // Android: _trackActive -- true from startGroupTrack to the stop, through pause and sleep
-            override fun trackActive(): Boolean = recState.value == RecordingState.RECORDING ||
-                recState.value == RecordingState.PAUSED || recState.value == RecordingState.SLEEPING
-            override fun lockedLeadId(): String? = leadId.value.takeIf { it.isNotEmpty() }   // CHECKINBRANCH seam 7: "" = no lead
+            override fun trackActive(): Boolean = com.geeksville.mesh.convoy.GtRec.trackActive.value   // RECSHARE-2026-12-05: as Android's _trackActive
+            override fun lockedLeadId(): String? = com.geeksville.mesh.convoy.GtRec.lockedLeadId   // RECSHARE-2026-12-05: as Android's lockedLeadNodeId
             override fun myCartId(): String = com.geeksville.mesh.convoy.GtBoard.h.myCartId()   // the board host's answer (resolveMyCartId)
             override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
             override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
@@ -1357,6 +1350,23 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         com.geeksville.mesh.convoy.GtRide.start(rideScope)
         true
     }
+    // RECSHARE-2026-12-05: THE REC PROCESS ON THE iPAD -- the shared GtRec (startGroupTrack / stopGroupTrack / setLeadCart) with the
+    // iPad's own values, as ConvoyViewModel.recHost. The iPad's own lead / lead-locked / ride-start state is gone: GtRec holds it.
+    val recInstalled = remember {
+        com.geeksville.mesh.convoy.GtRec.install(object : com.geeksville.mesh.convoy.GtRecHost {
+            override fun nowMs(): Long = IosClock.epochMs()
+            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
+            // Android locks _myCartId at REC; the iPad's cart id is the board host's, from its radio (GtBoardHost.myCartId) -- nothing to lock
+            override fun lockMyCartId(id: String) {}
+            override fun myCartId(): String = com.geeksville.mesh.convoy.GtBoard.h.myCartId()
+            // Android: _autoPan. The iPad has no auto-pan state yet -- I - CENTRE ON ME owns it (Fred 11-22 09:20)
+            override fun setAutoPan(on: Boolean) {}
+            override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
+            override fun clearRoles() = messaging.clearRoles()
+            override fun log(msg: String) { com.grouptrack.shared.log.gtLogger("ConvoyVM").i { msg } }   // Android: convoyLog (its debug file)
+            override fun followLog(msg: String) { com.grouptrack.shared.log.gtLogger("ConvoyVM").i { msg } }
+        })
+    }
     // ROLESEND-2026-12-04: the iPad's values for the shared role reports (Android: ConvoyViewModel.roleHost).
     val roleHost = remember {
         val m = messaging
@@ -1366,7 +1376,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             override fun callsign(): String = endingCheckIn.value?.callsign?.trim()?.ifEmpty { null }
                 ?: (runCatching { com.grouptrack.shared.ride.GtRideStore.env.profile()?.callsign }.getOrNull()?.trim()?.ifEmpty { null } ?: "GroupTrack")
             override fun rideId(): String = endingCheckIn.value?.rideId ?: ""
-            override fun rideStartMs(): Long = rideStartMs.value
+            override fun rideStartMs(): Long = com.geeksville.mesh.convoy.GtRec.rideStartMs   // RECSHARE-2026-12-05
             override fun nowMs(): Long = IosClock.epochMs()
             override val scope: kotlinx.coroutines.CoroutineScope get() = commScope
         }
@@ -1980,7 +1990,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         js = { c, done -> web.value?.evaluateJavaScript(c) { r, _ -> done?.invoke(if ((r as? platform.Foundation.NSNumber)?.boolValue == true) "true" else r?.toString()) } },
         mapReady = web.value != null,
         showLeadTrack = showLeadTrack.value,
-        trackActive = recState.value == RecordingState.RECORDING || recState.value == RecordingState.PAUSED || recState.value == RecordingState.SLEEPING,
+        trackActive = com.geeksville.mesh.convoy.GtRec.trackActive.collectAsState().value,   // RECSHARE-2026-12-05: as Android's trackActive
         rawSegments = com.geeksville.mesh.convoy.GtRide.leadTrack.collectAsState().value,
         leadDots = com.geeksville.mesh.convoy.GtRide.leadDots.collectAsState().value,
         gpsTrail = com.geeksville.mesh.convoy.GtRide.myTrail.collectAsState().value,
@@ -2099,16 +2109,16 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                         // LEADCLEAN-2026-09-29: one cart -> it; none -> my cart. The iPad has
                                         // no other carts (no radio), so it is my cart, and Android's own
                                         // fallback string for a phone with no radio node is "!phone".
-                                        leadId.value = "!phone"
-                                        leadLocked.value = true
+                                        // RECSHARE-2026-12-05: Android's solo pick, through the shared setLeadCart (GroupTrackScreen: nodes.firstOrNull() ?: "!phone")
+                                        com.geeksville.mesh.convoy.GtRec.setLeadCart(convoyState.value.nodes.firstOrNull()?.nodeId ?: "!phone")
                                         // seam 8: startGroupTrack's own work, ConvoyViewModel.kt:299.
                                         // Its LEADCLEAN block is DELIBERATELY SKIPPED because the lead is
                                         // already locked above -- that is Android's ordering, not a shortcut.
                                         recState.value = RecordingState.RECORDING
-                                        rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
+                                        com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                         gtMyCart.reset()
                                         gtRecPoints.clear()
-                                        com.geeksville.mesh.convoy.GtRide.newRide()   // RIDESHARE-2026-12-05: startGroupTrack's lead-track / my-track reset
+                                        com.geeksville.mesh.convoy.GtRec.startGroupTrack()   // RECSHARE-2026-12-05: Android's TRACK START (identity, LEADCLEAN, REC active, GtRide.newRide)
                                         // ⚠ AUTO-PAN IS NOT THIS ROW'S STATE. Android also sets
                                         // _autoPan.value = true here (ConvoyViewModel:299, TRACK
                                         // START), but [stated] Fred 11-22 09:20: "auto pan is set
@@ -2130,9 +2140,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                                 // ConvoyGpsService.kt:178 does it (TRACKRULES-2026-10-19).
                                 gtMyCart.reset()
                                 gtRecPoints.clear()
-                                com.geeksville.mesh.convoy.GtRide.newRide()   // RIDESHARE-2026-12-05: startGroupTrack's lead-track / my-track reset
+                                com.geeksville.mesh.convoy.GtRec.startGroupTrack()   // RECSHARE-2026-12-05: Android's TRACK START (identity, LEADCLEAN, REC active, GtRide.newRide)
                                 recState.value = RecordingState.RECORDING
-                                rideStartMs.value = IosClock.epochMs(); com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
+                                com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
                                 onMessage("record", "recording")
                             }
                             RecordingState.RECORDING -> recMenu.value = true
@@ -2156,6 +2166,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                         val gtEndMs = com.grouptrack.shared.platform.IosClock.epochMs()
                         gtRecPoints.addAll(gtMyCart.stop(gtEndMs))
                         com.geeksville.mesh.convoy.GtRide.endMyTrack()   // RIDESHARE-2026-12-05: Android's stop (lastGpsLat / lastGpsLon = null)
+                        com.geeksville.mesh.convoy.GtRec.stopGroupTrack()   // RECSHARE-2026-12-05: Android's END (viewModel.stopGroupTrack, before the name dialog)
                         recState.value = RecordingState.CHECK_IN
                         recMenu.value = false
                         if (gtRecPoints.isEmpty()) {
@@ -2655,7 +2666,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                                         "SAVE FAILED: " + (e.message ?: "unknown")
                                     }
                                 }
-                                com.geeksville.mesh.convoy.GtRoleReport.stop(); if (com.grouptrack.shared.settings.GtGroupMode.on.value) messaging.clearRoles(); rideStartMs.value = 0L   // ROLESEND-2026-12-04: Android's END -- reports stop, the ride's roles end, no ride
+                                // RECSHARE-2026-12-05: Android's END (reports stop, the ride's roles end, no ride) runs at END now -- GtRec.stopGroupTrack
                                 endingCheckIn.value = null
                                 say("record", gtSaid)
                             }
@@ -2664,7 +2675,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                             // Android deletes its temp GPX; the iPad never wrote one, so discarding the
                             // held geometry IS the delete. Nothing to undo and nothing left behind.
                             endGeom.value = null
-                            com.geeksville.mesh.convoy.GtRoleReport.stop(); if (com.grouptrack.shared.settings.GtGroupMode.on.value) messaging.clearRoles(); rideStartMs.value = 0L   // ROLESEND-2026-12-04: Android's END -- reports stop, the ride's roles end, no ride
+                            // RECSHARE-2026-12-05: Android's END (reports stop, the ride's roles end, no ride) runs at END now -- GtRec.stopGroupTrack
                             endingCheckIn.value = null
                             say("record", "track discarded -- nothing was written")
                         },

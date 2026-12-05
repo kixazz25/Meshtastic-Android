@@ -113,15 +113,17 @@ class ConvoyViewModel @Inject constructor(
     private val _selectedNode = MutableStateFlow<GtConvoyNode?>(null)
     val selectedNode: StateFlow<GtConvoyNode?> = _selectedNode.asStateFlow()
     val offTrackIds: StateFlow<Set<String>> get() = GtRide.offTrackIds   // RIDESHARE-2026-12-05: the shared riding layer
-    private val _trackActive = MutableStateFlow(false)
-    val trackActive: StateFlow<Boolean> = _trackActive.asStateFlow()
+    private val _trackActive get() = GtRec.trackActive   // RECSHARE-2026-12-05: the REC process's state is the shared GtRec
+    val trackActive: StateFlow<Boolean> get() = GtRec.trackActive
     /** REPORTNOW-2026-10-13 (P5.2): the radio's reporting interval now, from the comm side. CODE RULE 1: null = not read yet. */
     val reportingNowSecs: StateFlow<Int?> by lazy { commMessaging.currentReportingSecs.stateIn(viewModelScope, SharingStarted.Eagerly, null) }
     /** PRESETPANEL-2026-10-20: the radio's preset now, by name. CODE RULE 1: null = not read yet (or custom settings). */
     val reportingPreset: StateFlow<String?> by lazy { commMessaging.currentPreset.stateIn(viewModelScope, SharingStarted.Eagerly, null) }
 
     // ── Lead lock state ──────────────────────────────────────────────────
-    private var _leadLockedFlag: Boolean = false
+    private var _leadLockedFlag: Boolean   // RECSHARE-2026-12-05: GtRec's
+        get() = GtRec.leadLockedFlag
+        set(x) { GtRec.leadLockedFlag = x }
     // TICKREMOVE-2026-10-20 (T5.5): the tick's per-node maps (distance, 60-s speed window) went with the tick -- the board keeps boardSpeedStart/Last.
     // HEARDBOARD-2026-10-14: THE CART BOARD's fields -- HERE, before init, because init starts the board's listener and on the main thread
     // it runs at once (10-14: a board used before its fields existed crashed the app at start-up).
@@ -143,11 +145,14 @@ class ConvoyViewModel @Inject constructor(
     private val boardInstalled = GtBoard.install(boardHost(), java.util.concurrent.ConcurrentHashMap(),
         java.util.concurrent.ConcurrentHashMap(), java.util.concurrent.ConcurrentHashMap())
     private val rideInstalled = GtRide.install(rideHost())   // RIDESHARE-2026-12-05: the riding layer's values -- before init, as the board's
+    private val recInstalled = GtRec.install(recHost())   // RECSHARE-2026-12-05: the REC process's values -- before init, as the board's
 
     // The locked lead node ID — set by user via lead selection dialog before ride start
-    private var lockedLeadNodeId: String? = null
-    private val _leadLocked = MutableStateFlow(false)
-    val leadLocked: StateFlow<Boolean> = _leadLocked.asStateFlow()
+    private var lockedLeadNodeId: String?   // RECSHARE-2026-12-05: GtRec's
+        get() = GtRec.lockedLeadId
+        set(x) { GtRec.lockedLeadId = x }
+    private val _leadLocked get() = GtRec.leadLocked
+    val leadLocked: StateFlow<Boolean> get() = GtRec.leadLocked
 
 
     private val _isOfflineMode = MutableStateFlow(false)
@@ -258,34 +263,8 @@ class ConvoyViewModel @Inject constructor(
         phoneLocationListener = null
     }
 
-    fun startGroupTrack() {
-        // COMMNAMES-2026-10-11: the name table is kept (and written on every real change) by the comm side -- no save at RECORD.
-        GtRide.newRide()   // RIDESHARE-2026-12-05: lead track, my track, report order, Reset -- moved to the shared GtRide verbatim
-        rideStartTimeMs = System.currentTimeMillis()
-
-        // IDENTITY: Set _myCartId ONCE — my radio node from Meshtastic, or !phone if no radio
-        val myNum = myRadioNum()   // COMMIDENT-2026-10-09
-        _myCartId.value = if (myNum != null) "!%08x".format(myNum) else "!phone"
-        val nodes = GtBoard.carts.values.toList()   // TICKREMOVE-2026-10-20: the board's carts (the carts the screen shows) -- was the tick's readLiveNodes()
-
-        // LEADCLEAN-2026-09-29 (Fred): the lead comes from a Leader report (the tick) or the rider's pick at REC -- nothing
-        // else. Only a solo ride leads itself: one cart -> it, none -> my cart. Several carts and no lead -> it stays
-        // EMPTY (REC asks -- RECLEAD). The old automatic "several carts -> my cart" pick is removed.
-        if (lockedLeadNodeId == null) {
-            when {
-                nodes.size == 1 -> setLeadCart(nodes[0].nodeId)
-                nodes.isEmpty() -> setLeadCart(_myCartId.value)
-                else -> convoyLog("TRACK START: several carts and no lead -- left empty (REC asks)")
-            }
-        }
-
-        // TRACK: Activate AFTER identity and lead are locked
-        _trackActive.value = true
-        _autoPan.value = true   // autoPan ON during recording
-        gtLogger("ConvoyVM").i { ("FOLLOWLOG following ON by TRACK START (REC) -- REC started by " +   // FOLLOWLOG-2026-11-03
-            Throwable().stackTrace.drop(1).take(6).joinToString(" < ") { it.fileName + ":" + it.lineNumber }) }
-        convoyLog("TRACK START: myCart=${_myCartId.value} lead=$lockedLeadNodeId nodes=${nodes.size}")
-    }
+    /** RECSHARE-2026-12-05: TRACK START is the shared GtRec (moved verbatim -- identity, LEADCLEAN, REC active, following). */
+    fun startGroupTrack() = GtRec.startGroupTrack()
 
     /** COMMMENUS-2026-10-08: open one of the comm side's menus by id (e.g. "mesh-menu"). GroupTrack never names a
      *  Meshtastic screen; the comm side answers NotSupported for an id it does not offer. */
@@ -303,16 +282,8 @@ class ConvoyViewModel @Inject constructor(
     }
     val commMenuIds: Set<String> = commMenus.items().map { it.id }.toSet()
 
-    fun stopGroupTrack() {
-        _trackActive.value = false
-        _autoPan.value = false   // autoPan OFF when recording stops
-        _leadLockedFlag = false
-        lockedLeadNodeId = null
-        if (GroupMode.on.value) commMessaging.clearRoles()   // GRPMODE-2026-10-13 · COMMRECV-2026-10-08 (via the Comm API) · LEADCLEAN-2026-09-29 (Fred): END -- the ride's roles end with the ride (the lead is cleared above)
-        _leadLocked.value = false
-        rideStartTimeMs = 0L
-        GtRoleReport.stop()   // ROLECHANGE-2026-09-29 (Fred): END -- the role reports stop with the ride (ROLESEND-2026-12-04: shared)
-    }
+    /** RECSHARE-2026-12-05: END is the shared GtRec (moved verbatim). */
+    fun stopGroupTrack() = GtRec.stopGroupTrack()
 
     /**
      * ROLEREPORT-2026-09-29 (Fred) -- TEST: the role travels in a standard TAK POSITION REPORT that the TABLET fills in
@@ -332,20 +303,8 @@ class ConvoyViewModel @Inject constructor(
     }
     fun startRoleReports(rideRole: String) = GtRoleReport.start(roleHost, rideRole)   // ROLESEND-2026-12-04
 
-    fun setLeadCart(nodeId: String?) {
-        if (nodeId != null) {
-            lockedLeadNodeId = nodeId
-            _leadLockedFlag = true
-            _leadLocked.value = true
-            val name = _convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }?.callsign ?: nodeId
-            convoyLog("LEAD SET: $name manually assigned as lead cart")
-        } else {
-            lockedLeadNodeId = null
-            _leadLockedFlag = false
-            _leadLocked.value = false
-            convoyLog("LEAD CLEARED: no lead assigned")
-        }
-    }
+    /** RECSHARE-2026-12-05: the lead identity is the shared GtRec (moved verbatim). */
+    fun setLeadCart(nodeId: String?) = GtRec.setLeadCart(nodeId)
 
     private val _radioInactive = MutableStateFlow(false)
     val radioInactive: StateFlow<Boolean> = _radioInactive.asStateFlow()
@@ -425,7 +384,9 @@ class ConvoyViewModel @Inject constructor(
     val gpsTrailSegments: StateFlow<List<GtConvoyEngine.LeadTrackSegment>> get() = GtRide.myTrail      // RIDESHARE-2026-12-05
     private val _routeTrailSegments get() = GtRide.routeTrail   // RIDESHARE-2026-12-05
     val routeTrailSegments: StateFlow<List<GtConvoyEngine.LeadTrackSegment>> get() = GtRide.routeTrail
-    private var rideStartTimeMs: Long = 0L  // Unix ms when startGroupTrack() was called
+    private var rideStartTimeMs: Long   // Unix ms when startGroupTrack() was called -- RECSHARE-2026-12-05: GtRec's
+        get() = GtRec.rideStartMs
+        set(x) { GtRec.rideStartMs = x }
 
     private val _routeRecording = MutableStateFlow(false)
     val routeRecording: StateFlow<Boolean> = _routeRecording.asStateFlow()
@@ -969,6 +930,21 @@ class ConvoyViewModel @Inject constructor(
         override fun onRadioPosition(lat: Double, lon: Double, altM: Double) { gpsService?.onRadioPosition(lat, lon, altM) }
         override suspend fun deliverPolyline(p: com.grouptrack.comm.GapPolyline): com.grouptrack.comm.CommResult = commMessaging.deliverPolyline(p)
         override fun toast(msg: String) { android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    /** RECSHARE-2026-12-05: the REC process's platform values -- each one the ViewModel member GtRec's code read before it moved. */
+    private fun recHost(): GtRecHost = object : GtRecHost {
+        override fun nowMs(): Long = System.currentTimeMillis()
+        override fun myRadioNum(): Int? = this@ConvoyViewModel.myRadioNum()
+        override fun lockMyCartId(id: String) { _myCartId.value = id }
+        override fun myCartId(): String = _myCartId.value
+        override fun setAutoPan(on: Boolean) { _autoPan.value = on }
+        override fun shownNodes(): List<GtConvoyNode> = _convoyState.value.nodes
+        override fun clearRoles() = commMessaging.clearRoles()
+        override fun log(msg: String) = convoyLog(msg)
+        // FOLLOWLOG-2026-11-03: the line names who turned following on (frames past this host and GtRec)
+        override fun followLog(msg: String) { gtLogger("ConvoyVM").i { (msg + " " +
+            Throwable().stackTrace.drop(2).take(6).joinToString(" < ") { it.fileName + ":" + it.lineNumber }) } }
     }
 
     // BOARDA2-2026-12-03: cartFromMember / cartFromMessage / myTabletCart moved to GtBoard (shared), verbatim.
