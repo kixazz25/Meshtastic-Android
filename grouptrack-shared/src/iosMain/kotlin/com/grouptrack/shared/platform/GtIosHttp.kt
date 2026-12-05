@@ -197,6 +197,29 @@ object IosHttp : GtHttp {
  * retry, backoff and Retry-After are the shared downloader's (2.7e fetchTileBytes), not this.
  * A 2xx with no body is an empty array, as OkHttp's body?.bytes() is.
  */
+/**
+ * TILESERVE-2026-12-05 (Fred 12-05 07:33, choice 1): the map's QUICK GET for the shared GtVecServe -- Android's VecOnline
+ * OkHttp call (connect 5 s, read 8 s, call 6 s total). NSURLSession has no separate connect timeout: the request
+ * (stall) timeout carries the 8 s read limit and the resource timeout the 6 s total. No retry -- the shared code backs
+ * off 30 s on a failure, as 2.7e. Synchronous: called from the vector server's background requests, never main.
+ */
+object IosHttpQuick {
+    fun get(url: String): com.grouptrack.shared.mapsource.GtVecFetch {
+        val r = fetch(
+            url = url,
+            userAgent = null,
+            requestTimeoutMs = 8_000,
+            resourceTimeoutMs = 6_000,
+            waitMs = 6_000L,
+        )
+        if (r.timedOut || r.failure != null) {
+            return com.grouptrack.shared.mapsource.GtVecFetch(0, null, if (r.timedOut) "timed out" else r.failure)
+        }
+        val code = r.code.toInt()
+        return com.grouptrack.shared.mapsource.GtVecFetch(code, if (code in 200..299) (r.data?.toByteArray() ?: ByteArray(0)) else null, null)
+    }
+}
+
 object IosHttpBytes : GtHttpBytes {
     override fun getBytes(url: String, userAgent: String): GtBytesResponse {
         val r = fetch(

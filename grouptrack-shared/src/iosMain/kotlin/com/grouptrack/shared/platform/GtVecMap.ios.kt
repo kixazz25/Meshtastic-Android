@@ -52,6 +52,8 @@ import platform.WebKit.WKWebViewConfiguration
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_get_global_queue   // TILESERVE-2026-12-05
+import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT   // TILESERVE-2026-12-05
 
 /*
  * VECMAPIOS-2026-11-18 -- transcribed from GroupTrackSpike/_orig/GtVecMap.ios.kt.step2d
@@ -118,34 +120,6 @@ private fun gtRoot(): String =
     (NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull()?.toString() ?: "") + "/GroupTrack"
 
 private fun gtFile(rel: String): String = gtRoot() + "/" + rel
-
-/**
- * VECSTORE-2026-11-18: Droid 1's VEC.mbtiles, read in place -- the same table and raw z/x/y key
- * as MBTilesStore.readTile (tiles(zoom_level, tile_column, tile_row, tile_data), scheme xyz).
- * Read-only, main thread only. Through androidx.sqlite, as the spike concluded; the hand-made
- * cinterop hookup it started with was retired.
- * CODE RULE 1: stmt null = NO STORE (file missing or unreadable), and every read then says
- * "not held" so the server falls through to the internet. That is a real state, not a shortcut.
- */
-@OptIn(ExperimentalForeignApi::class)
-private class VecStore(val path: String) {
-    private val stmt: SQLiteStatement? = if (!NSFileManager.defaultManager.fileExistsAtPath(path)) null else try {
-        BundledSQLiteDriver().open(path, SQLITE_OPEN_READONLY)
-            .prepare("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=? LIMIT 1")
-    } catch (e: Throwable) { null }
-
-    val ok: Boolean get() = stmt != null
-
-    fun read(z: Int, x: Int, y: Int): NSData? {
-        val s = stmt ?: return null
-        s.reset()
-        s.bindLong(1, z.toLong()); s.bindLong(2, x.toLong()); s.bindLong(3, y.toLong())
-        if (!s.step()) return null
-        val b = s.getBlob(0)
-        if (b.isEmpty()) return NSData()
-        return b.usePinned { NSData.dataWithBytes(it.addressOf(0), b.size.toULong()) }
-    }
-}
 
 /**
  * MAPFRAME-2026-11-18: the frame the last session left, from the panel json.
@@ -267,23 +241,42 @@ private class SpatialRunner(private val log: (String) -> Unit) {
     }
 }
 
+/** TILESERVE-2026-12-05: the iPad's PRIMITIVES for the shared GtVecServe -- nothing else. Tiles are read through the same
+ *  shared GtMBTiles store the downloads write (IosTileEnv: <GroupTrack>/maps/tiles/<slot>.mbtiles), so maps that arrive
+ *  during a session are seen at once (the private VecStore opened ONCE at map start and said NO STORE for ever). */
+private object IosVecServeHost : com.grouptrack.shared.mapsource.GtVecServeHost {
+    private val store = com.grouptrack.shared.mbtiles.GtMBTiles(IosTileEnv(IosImportPaths()))
+    private val storeLock = com.grouptrack.shared.concurrent.GtLock()   // one SQLite connection, requests on many threads
+    /** OFFLINE MODE (Android's VecOnline.localOnly). */
+    @kotlin.concurrent.Volatile var offline = false
+    override fun readTile(slot: String, z: Int, x: Int, y: Int): ByteArray? = storeLock.withLock { store.readTile(slot, z, x, y) }
+    override fun localOnly(): Boolean = offline
+    override fun hasInternet(): Boolean = IosReachability.online()
+    override fun quickGet(url: String): com.grouptrack.shared.mapsource.GtVecFetch = IosHttpQuick.get(url)
+    override fun mapSpec(): com.grouptrack.shared.mapsource.GtMapSpecEnv = IosMapSpecEnv
+    override fun nowMs(): Long = IosClock.epochMs()
+    override fun sleepMs(ms: Long) { platform.Foundation.NSThread.sleepForTimeInterval(ms / 1000.0) }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun ByteArray.toNSData(): NSData =
+    if (isEmpty()) NSData() else usePinned { NSData.dataWithBytes(it.addressOf(0), size.toULong()) }
+
+/** TILESERVE-2026-12-05: the iPad ADAPTER for the vector page -- the tile RULES are the shared GtVecServe (Android's
+ *  VecMapServer + VecOnline, moved verbatim). Requests are answered off the main thread and replied on it. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private class GtVecServer(private val log: (String) -> Unit) : NSObject(), WKURLSchemeHandlerProtocol {
     private val live = mutableSetOf<Any>()          // tasks not yet stopped by the web view (main thread only)
-    private var template: String? = null
-    private var templateAsked = false
-    private val waiting = mutableListOf<(String?) -> Unit>()
-    private var assets = 0; private var stored = 0; private var tiles = 0; private var empty = 0; private var missing = 0
-
-    // VECSTORE-2026-11-18: Droid 1's tile store, at ANDROID's path under the GroupTrack root.
-    private val store = VecStore(gtFile("maps/tiles/VEC.mbtiles"))
+    private var assets = 0; private var held = 0; private var empty = 0; private var missing = 0
+    private val serve = com.grouptrack.shared.mapsource.GtVecServe(IosVecServeHost)
 
     /** OFFLINE MODE (Android's STATUS toggle): stored tiles only, even with internet. */
-    var offline = false
+    var offline: Boolean
+        get() = IosVecServeHost.offline
+        set(v) { IosVecServeHost.offline = v }
 
     private fun status(last: String) =
-        log((if (store.ok) "store OPEN" else "NO STORE") + (if (offline) " · INTERNET OFF" else "") +
-            " · assets $assets · from store $stored · internet $tiles · empty $empty · missing $missing · $last")
+        log((if (offline) "INTERNET OFF · " else "") + "assets $assets · held $held · empty $empty · missing $missing · $last")
 
     @ObjCSignatureOverride
     override fun webView(webView: WKWebView, startURLSchemeTask: WKURLSchemeTaskProtocol) {
@@ -294,6 +287,7 @@ private class GtVecServer(private val log: (String) -> Unit) : NSObject(), WKURL
         when {
             path.startsWith("/a/") -> asset(task, url, path.removePrefix("/a/"))
             path.startsWith("/t/") -> tile(task, url, path)
+            path.startsWith("/d/") -> dem(task, url, path)   // TILESERVE-2026-12-05: VEC3D elevation, as Android
             else -> reply(task, url, 404, "text/plain", null)
         }
     }
@@ -334,51 +328,37 @@ private class GtVecServer(private val log: (String) -> Unit) : NSObject(), WKURL
         reply(task, url, 200, mimeOf(rel), data)
     }
 
+    /** VecMapServer /t/ -- parse, then the shared GtVecServe.tile off the main thread. Android answers an unparsable
+     *  tile path and a thrown exception with 404 (notFound); so does this. */
     private fun tile(task: WKURLSchemeTaskProtocol, url: NSURL, path: String) {
         val seg = path.removePrefix("/t/").removeSuffix(".pbf").split("/")
         val z = seg.getOrNull(0)?.toIntOrNull(); val x = seg.getOrNull(1)?.toIntOrNull(); val y = seg.getOrNull(2)?.toIntOrNull()
-        if (z == null || x == null || y == null || z > 14) {
-            empty++; return reply(task, url, 200, "application/x-protobuf", NSData(), "0")
-        }
-        // VECSTORE-2026-11-18: stored first, then the internet -- VecOnline's rule on Android.
-        store.read(z, x, y)?.let { d ->
-            stored++; status("store z$z/$x/$y ${d.length} B")
-            return reply(task, url, 200, "application/x-protobuf", d, "1")
-        }
-        if (offline) {
-            empty++; status("not held z$z/$x/$y (internet off)")
-            return reply(task, url, 200, "application/x-protobuf", NSData(), "0")
-        }
-        withTemplate { t ->
-            val src = t?.let { NSURL.URLWithString(it.replace("{z}", "$z").replace("{x}", "$x").replace("{y}", "$y")) }
-            if (src == null) {
-                empty++; status("no tile address (TileJSON failed)")
-                reply(task, url, 200, "application/x-protobuf", NSData(), "0")
-            } else NSURLSession.sharedSession.dataTaskWithURL(src) { d, r, _ ->
-                val code = (r as? NSHTTPURLResponse)?.statusCode ?: 0L
-                dispatch_async(dispatch_get_main_queue()) {
-                    if (d != null && code == 200L) { tiles++; status("tile z$z/$x/$y ${d.length} B"); reply(task, url, 200, "application/x-protobuf", d, "1") }
-                    else { empty++; status("tile z$z/$x/$y HTTP $code"); reply(task, url, 200, "application/x-protobuf", NSData(), "0") }
+        if (z == null || x == null || y == null) return reply(task, url, 404, "text/plain", null)
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) {
+            val t = try { serve.tile(z, x, y) } catch (e: Throwable) { null }
+            dispatch_async(dispatch_get_main_queue()) {
+                if (t == null) { status("tile z$z/$x/$y ERROR"); reply(task, url, 404, "text/plain", null) }
+                else {
+                    if (t.held) held++ else empty++
+                    status((if (t.held) "tile" else "empty") + " z$z/$x/$y ${t.bytes.size} B")
+                    reply(task, url, 200, "application/x-protobuf", t.bytes.toNSData(), if (t.held) "1" else "0")
                 }
-            }.resume()
+            }
         }
     }
 
-    /** The tile address comes from OpenFreeMap's TileJSON (it names the current planet build), fetched once -- as VectorTiles.tileTemplate. */
-    private fun withTemplate(then: (String?) -> Unit) {
-        template?.let { return then(it) }
-        waiting.add(then)
-        if (templateAsked) return
-        templateAsked = true
-        NSURLSession.sharedSession.dataTaskWithURL(NSURL.URLWithString(TILEJSON)!!) { d, _, _ ->
-            val s = d?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() } ?: ""
-            val t = Regex("\"tiles\"\\s*:\\s*\\[\\s*\"([^\"]+)\"").find(s)?.groupValues?.get(1)
+    /** VecMapServer /d/ (VEC3D-2026-10-30) -- elevation; not stored and not fetched = 404 (flat there). */
+    private fun dem(task: WKURLSchemeTaskProtocol, url: NSURL, path: String) {
+        val seg = path.removePrefix("/d/").removeSuffix(".png").split("/")
+        val z = seg.getOrNull(0)?.toIntOrNull(); val x = seg.getOrNull(1)?.toIntOrNull(); val y = seg.getOrNull(2)?.toIntOrNull()
+        if (z == null || x == null || y == null) return reply(task, url, 404, "text/plain", null)
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) {
+            val d = try { serve.dem(z, x, y) } catch (e: Throwable) { null }
             dispatch_async(dispatch_get_main_queue()) {
-                template = t; if (t == null) templateAsked = false
-                status(if (t != null) "TileJSON ok" else "TileJSON FAILED")
-                val w = waiting.toList(); waiting.clear(); w.forEach { it(t) }
+                if (d == null) reply(task, url, 404, "text/plain", null)
+                else reply(task, url, 200, "image/png", d.toNSData())
             }
-        }.resume()
+        }
     }
 
     private fun mimeOf(p: String) = when {
