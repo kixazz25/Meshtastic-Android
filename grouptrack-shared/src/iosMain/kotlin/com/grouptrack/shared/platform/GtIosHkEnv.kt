@@ -203,6 +203,9 @@ class IosHkEnv(
             val d = gtOpenDatabase(dt, false)
             val v = GtSchema.ensure(s, d) { name -> iosBundleAsset(name) }
             spatial = s; data = d; spatialFile = sp
+            // MYCARTREC1-2026-12-05: THE KNOWN LINES for the track rules, set at startup as Android's SpatialDbManager.init sets
+            // DbLineSource -- the shared GtDbLineSource over a read-only connection of its own to the same file. Once per app run.
+            IosLineDb.install(sp)
             // TRAILPATH-2026-11-22: the pathProvider assignment WAS HERE and was too late --
             // jobPalette (shared run():97) runs before initDb (:102) by design, so it ran without
             // the platform input and fell back to defaults. It is now set in this class's init{}
@@ -308,4 +311,26 @@ class IosHkEnv(
     // ---- observation sink ----------------------------------------------------
 
     override fun log(line: String) { log.i { line } }
+}
+
+/** MYCARTREC1-2026-12-05: the iPad's part of the known-lines lookup (the shared GtDbLineSource) -- open grouptrack_spatial.db
+ *  READ-ONLY, once, and hand it over. Its own connection: the track rules read off the main thread (the recorder's worker, the
+ *  riding layer's queue) and must not share IosHkEnv's write connection. CODE RULE 1: open() null = the file would not open ->
+ *  every lookup answers nothing (GtDbLineSource's own meaning). */
+internal object IosLineDb {
+    private val lock = com.grouptrack.shared.concurrent.GtLock()
+    private var conn: SQLiteConnection? = null
+    private var path: String? = null
+    fun install(spatialPath: String) = lock.withLock {
+        if (path != null) return@withLock
+        path = spatialPath
+        com.grouptrack.shared.track.TrackGrounds.source = com.grouptrack.shared.track.GtDbLineSource { open() }
+        gtLogger("TRACKRULES").i { "MYCARTREC1-2026-12-05 TrackGrounds.source = GtDbLineSource (iPad, set at startup)" }
+    }
+    private fun open(): SQLiteConnection? = lock.withLock {
+        conn ?: path?.let { p ->
+            try { gtOpenDatabase(p, true).also { conn = it } }
+            catch (e: Exception) { gtLogger("TRACKRULES").w { "MYCARTREC1-2026-12-05 known lines: " + p + " would not open read-only: " + e.message }; null }
+        }
+    }
 }
