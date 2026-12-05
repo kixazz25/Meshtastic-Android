@@ -275,8 +275,7 @@ object GtPanelChromeIos : GtPanelChrome {
             Text("Map downloads  -  loading", color = Gt.dim, fontSize = 13.sp, modifier = modifier)
             return
         }
-        val entries = q.queue.collectAsState().value
-        com.geeksville.mesh.convoy.GtDownloadQueueSummary(entries = entries, onOpen = onOpen, modifier = modifier) {
+        com.geeksville.mesh.convoy.GtQueueSummaryHost(q, onOpen, modifier) {   // QHOSTSHARE-2026-12-05: the ONE shared host
             IosQueuePanel(q, expanded = false, onToggle = onOpen, modifier = modifier)
         }
     }
@@ -295,32 +294,23 @@ object GtPanelChromeIos : GtPanelChrome {
 }
 
 /**
- * IOSQLAUNCH-2026-11-25: the iPad's HOST for the shared GtDownloadQueuePanel -- Android's is DownloadQueuePanel
+ * IOSQLAUNCH-2026-11-25: the iPad's call into the ONE shared host, GtQueuePanelHost (QHOSTSHARE-2026-12-05) -- as Android's DownloadQueuePanel
  * (app/.../convoy/ConvoyDownloadQueuePanel.kt). It hands the one shared panel dlQueue's state and operations
  * (each decision is GtQueueRules, the same as Android's), the iPad's clock, and Apple's date formatter.
  */
 @Composable
 internal fun IosQueuePanel(q: GtDownloadQueue, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
-    val entries = q.queue.collectAsState().value
-    com.geeksville.mesh.convoy.GtDownloadQueuePanel(
-        expanded = expanded,
-        onToggle = onToggle,
-        modifier = modifier,
-        entries = entries,
-        paused = q.held.collectAsState().value,   // QHELDVIEW-2026-12-05: watched, so HOLD shows at once
-        maxConcurrent = q.MAX_CONCURRENT,
-        onLoadMaxConcurrent = { q.loadMaxConcurrent(IosSettings()) },
-        onSetMaxConcurrent = { v -> q.setMaxConcurrent(IosSettings(), v) },
-        onHold = { q.holdQueue() },
-        onResume = { q.resumeQueue() },
-        onCancel = { id -> q.cancel(id) },
-        onCancelAll = { q.cancelAll() },
-        onPromote = { id -> q.promote(id) },
-        onRemove = { id -> q.removeEntry(id) },
+    // QHOSTSHARE-2026-12-05: the wiring is the ONE shared host (GtQueueHost.kt); the iPad passes its settings, clock and format
+    com.geeksville.mesh.convoy.GtQueuePanelHost(
+        q = q,
+        settings = IosSettings(),
         nowMs = { IosClock.epochMs() },
         fmtDate = { ms -> iosQueueDateFmt.stringFromDate(
             // Foundation's reference date is 2001-01-01T00:00:00Z = 978307200 s after the epoch.
             platform.Foundation.NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0)) },
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = modifier,
     )
 }
 

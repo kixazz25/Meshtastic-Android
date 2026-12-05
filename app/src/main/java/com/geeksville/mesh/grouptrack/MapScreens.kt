@@ -92,9 +92,7 @@ fun GtRemoveAreaScreen(bbox: DownloadBbox, onDone: () -> Unit) {
 fun GtQueueSummary(onOpen: () -> Unit, modifier: Modifier) {
     // DROIDQSUM-2026-11-25: the summary is the SHARED GtDownloadQueueSummary (commonMain); Android supplies its
     // queue and its collapsed DownloadQueuePanel (the host adapter over the shared panel).
-    val q = DownloadQueueManager.queue.collectAsState().value
-    val entries = remember(q) { q   /* DLQSHARE-2026-12-05: the shared record */ }
-    com.geeksville.mesh.convoy.GtDownloadQueueSummary(entries = entries, onOpen = onOpen, modifier = modifier) {
+    com.geeksville.mesh.convoy.GtQueueSummaryHost(DownloadQueueManager.core, onOpen, modifier) {   // QHOSTSHARE-2026-12-05: the ONE shared host
         com.geeksville.mesh.convoy.DownloadQueuePanel(expanded = false, onToggle = onOpen, modifier = modifier)
     }
 }

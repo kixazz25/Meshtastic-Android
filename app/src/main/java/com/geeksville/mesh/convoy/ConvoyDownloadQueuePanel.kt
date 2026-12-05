@@ -16,7 +16,7 @@ import java.util.Locale
  * The panel's body moved to commonMain as GtDownloadQueuePanel (QUEUEPANEL-2026-11-25), unchanged. This is
  * what Android hands it: DownloadQueueManager's queue and operations, Android's clock, and the date format
  * the panel always used. Same name and signature as before, so GroupTrackScreen and GtQueueSummary are
- * untouched. The iPad host hands the same panel its own queue (dlQueue) -- one screen, two hosts.
+ * untouched. QHOSTSHARE-2026-12-05: the wiring itself is the ONE shared host, GtQueuePanelHost -- one screen, one host.
  */
 private val dateFmt = SimpleDateFormat("MMM d h:mm a", Locale.US)
 
@@ -26,25 +26,14 @@ fun DownloadQueuePanel(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val q by DownloadQueueManager.queue.collectAsState()
-    val entries = remember(q) { q   /* DLQSHARE-2026-12-05: the shared record */ }
-    val ctx = LocalContext.current
-    GtDownloadQueuePanel(
+    // QHOSTSHARE-2026-12-05: the wiring is the ONE shared host (GtQueueHost.kt); Android passes its engine, settings, clock and format
+    GtQueuePanelHost(
+        q = DownloadQueueManager.core,
+        settings = com.geeksville.mesh.grouptrack.GtSettingsAndroid(LocalContext.current),
+        nowMs = { System.currentTimeMillis() },
+        fmtDate = { ms -> dateFmt.format(Date(ms)) },
         expanded = expanded,
         onToggle = onToggle,
         modifier = modifier,
-        entries = entries,
-        paused = DownloadQueueManager.core.held.collectAsState().value,   // QHELDVIEW-2026-12-05: watched, so HOLD shows at once
-        maxConcurrent = DownloadQueueManager.MAX_CONCURRENT,
-        onLoadMaxConcurrent = { DownloadQueueManager.loadMaxConcurrent(ctx) },
-        onSetMaxConcurrent = { v -> DownloadQueueManager.setMaxConcurrent(ctx, v) },
-        onHold = { DownloadQueueManager.holdQueue() },
-        onResume = { DownloadQueueManager.resumeQueue() },
-        onCancel = { id -> DownloadQueueManager.cancel(id) },
-        onCancelAll = { DownloadQueueManager.cancelAll() },
-        onPromote = { id -> DownloadQueueManager.promote(id) },
-        onRemove = { id -> DownloadQueueManager.removeEntry(id) },
-        nowMs = { System.currentTimeMillis() },
-        fmtDate = { ms -> dateFmt.format(Date(ms)) },
     )
 }
