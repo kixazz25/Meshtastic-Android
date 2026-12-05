@@ -1976,6 +1976,63 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             { c -> w.evaluateJavaScript(c, null) }, { m -> com.grouptrack.shared.log.gtLogger("LEADEST").i { m } })
     }
 
+    // RECFLOW-2026-12-05 (RECSHARE patch 4b-2): what the REC control does is the SHARED GtRecFlow, as on Android. The iPad hands it
+    // its values; the recorder hooks are the iPad's recorder (MyCartProcess, IOSREC-2026-11-21) -- Android's is ConvoyGpsService.
+    val recFlowHost = object : com.geeksville.mesh.grouptrack.GtRecFlowHost {
+        override var recordingState: RecordingState
+            get() = recState.value
+            set(v) { recState.value = v }
+        override var showRecMenu: Boolean
+            get() = recMenu.value
+            set(v) { recMenu.value = v }
+        override fun radioConnected(): Boolean = radioConnected.value
+        override fun openCheckIn() {
+            com.grouptrack.shared.platform.installIosRideEnv()
+            com.geeksville.mesh.grouptrack.GtCheckIn.showing.value = true
+        }
+        // Android: ConvoyRideStore.checkIn(null, "", "rider")?.let { viewModel.checkIn.value = it } -- THE BLANK CALLSIGN IS ANDROID'S OWN VALUE
+        override fun soloCheckIn() {
+            com.grouptrack.shared.platform.installIosRideEnv()
+            com.grouptrack.shared.ride.GtRideStore.checkIn(null, "", "rider")?.let { endingCheckIn.value = it }
+        }
+        override fun backgroundLocationGranted(): Boolean = com.grouptrack.shared.platform.GtIosLocation.backgroundGranted()
+        // Android opens its "Allow all the time" dialog; iOS asks for "Always" itself (the startup step's own call) and says why
+        override fun askLocationPermission() {
+            platform.CoreLocation.CLLocationManager().requestAlwaysAuthorization()
+            say("record", "Recording needs location set to Always: Settings > GroupTrack > Location > Always")
+        }
+        override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
+        // ConvoyGpsService.startTrack: a new recording is a new track (TRACKRULES-2026-10-19)
+        override fun startRecording() {
+            gtMyCart.reset()
+            gtRecPoints.clear()
+            com.geeksville.mesh.convoy.CartPickerLauncher.close()   // CARTLIST2-2026-09-28: the ride has started (Android: GroupTrackScreen :478)
+            onMessage("record", "recording")
+        }
+        // the recorder writes only while RECORDING (its onPosition gate), so pause / resume are the state itself
+        override fun pauseRecording() { onMessage("record", "paused") }
+        override fun resumeRecording() { onMessage("record", "resumed") }
+        // ConvoyViewModel.stopRecording: CARTRESET-2026-09-30 (every cart back to Active) + the recorder's stop (any held point written)
+        override fun stopRecording() {
+            rideSettings.clearRemovedCarts()   // CARTRESET-2026-09-30 (Fred): END resets every cart to Active, ride or no ride
+            gtRecPoints.addAll(gtMyCart.stop(com.grouptrack.shared.platform.IosClock.epochMs()))
+            com.geeksville.mesh.convoy.GtRide.endMyTrack()   // RIDESHARE-2026-12-05: Android's stop (lastGpsLat / lastGpsLon = null)
+        }
+        // Android: pendingTrackName = ""; showNameDialog = true. ENDOFRIDE-2026-11-22: the iPad holds the geometry until the rider names it.
+        override fun askTrackName() {
+            if (gtRecPoints.isEmpty()) {
+                say("record", "ended with no points written")
+            } else {
+                // WKT is "lon lat", in that order -- the stored LINESTRING's own order.
+                endGeom.value = gtRecPoints.joinToString(", ", "LINESTRING(", ")") { p -> p.lon.toString() + " " + p.lat.toString() }
+                endCount.intValue = gtRecPoints.size
+                pendingTrackName.value = ""   // the form fills it from the ride, when there is one
+                gtRecPoints.clear()
+                say("record", "ended -- " + endCount.intValue + " points; name it to save")
+            }
+        }
+        override fun toast(msg: String) { say("toast", msg) }
+    }
     // RIDESHARE-2026-12-05: as GroupTrackScreen.kt:465 -- the board redraws when the silent lead's estimate changes (show() draws on a visible change)
     val rideEstNow = com.geeksville.mesh.convoy.GtRide.leadEstimate.collectAsState().value
     androidx.compose.runtime.LaunchedEffect(rideEstNow) {
@@ -2053,141 +2110,17 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     }
                 }
 
-                // IOSREC-2026-11-19 (Fred 11-19 12:26): "build panel and w[i]th no radio functions built
-                // underneath. not wired yet. we are after look and feel and functionality will be
-                // backfilled if it is missing. per my list above." So: the CONTROL is real -- Android's
-                // five colours, five labels, collapsed button and expanded PAUSE/END menu, from the
-                // shared GtRecordButton -- and the STATE MACHINE cycles, so every state can be seen and
-                // judged. What is deliberately absent is the machinery under it.
-                //
-                // ⛔ WHAT IS NOT BUILT, and why each is a real absence rather than laziness:
-                //   the check-in   GtRideStore.checkIn needs env.profile(), and there is NO GtRideEnv in
-                //                  iosMain (measured). An uncaught Kotlin throw on Native ABORTS THE
-                //                  PROCESS, so calling it unconfigured is worse than not calling it.
-                //   the recorder   there is no shared track recorder. Android's is ConvoyGpsService, a
-                //                  foreground Service; the iPad needs background location and its own.
-                //   the radio      no iOS radio, so radioConnected stays false -- which is why the
-                //                  CHECK_IN label reads "REC" here and not "CHK IN" (SOLOREC-2026-09-28).
-                // Each transition reports through the status strip, so a tap is never silent.
-                //
-                // THE TRANSITIONS, Android's shape (GroupTrackScreen.kt:1762-1816) minus what it gates on:
-                //   CHECK_IN  -> IDLE      Android's SOLOREC path with no radio and no group: it checks in
-                //                          silently, then records if ACCESS_BACKGROUND_LOCATION is held.
-                //                          Here it stops at IDLE, because neither half exists.
-                //   IDLE      -> RECORDING Android also picks a lead (one cart = auto-assign); nothing to pick.
-                //   RECORDING -> the menu   PAUSED -> the menu   SLEEPING -> nothing (Android: the overlay wakes it)
+                // RECFLOW-2026-12-05: the control is the shared GtRecordButton and what it does is the shared GtRecFlow (Android's
+                // transitions, moved verbatim) -- IOSREC-2026-11-19's "what is not built" list is out of date: the check-in, the recorder
+                // and the radio exist, and the iPad's own transition copy is gone (RESTART 12-05).
                 GtRecordButton(
                     state = recState.value,
                     group = group.value,
                     radioConnected = radioConnected.value,
                     menuOpen = recMenu.value,
-                    onTap = {
-                        when (recState.value) {
-                            RecordingState.CHECK_IN -> {
-                                // CHECKINBRANCH-2026-11-22: Android's branch, GroupTrackScreen.kt:1764-1783,
-                                // transcribed -- the CONDITION included, which is what was missing.
-                                // SOLOREC-2026-09-28 (Fred): THE BUTTON FOLLOWS THE RADIO. A radio (or GROUP
-                                // mode) -> the check-in sheet. No radio -> a solo ride: a silent
-                                // "No scheduled ride" check-in, then REC's own solo path.
-                                // CHKIN1MAP-2026-10-22: ONE MAP follows GROUP mode, as its label does.
-                                // ⚠ GROUP MODE DEFAULTS ON, so the SHEET is the default path, not the rare one.
-                                com.grouptrack.shared.platform.installIosRideEnv()
-                                if (radioConnected.value ||
-                                    com.grouptrack.shared.settings.GtGroupMode.on.value) {
-                                    com.geeksville.mesh.grouptrack.GtCheckIn.showing.value = true
-                                } else {
-                                    // ⛔ THE BLANK CALLSIGN IS ANDROID'S OWN VALUE, not an oversight:
-                                    // ConvoyRideStore.checkIn(null, "", "rider"). The earlier iPad code
-                                    // REFUSED a blank callsign -- that refusal was INVENTED here and is
-                                    // removed. A solo check-in names no rider by design.
-                                    endingCheckIn.value =
-                                        com.grouptrack.shared.ride.GtRideStore.checkIn(null, "", "rider")
-                                    recState.value = RecordingState.IDLE
-                                    val soloBg = com.grouptrack.shared.platform.GtIosLocation.backgroundGranted()
-                                    if (soloBg) {
-                                        // as REC does for one cart or none: auto-assign the lead and record.
-                                        // LEADCLEAN-2026-09-29: one cart -> it; none -> my cart. The iPad has
-                                        // no other carts (no radio), so it is my cart, and Android's own
-                                        // fallback string for a phone with no radio node is "!phone".
-                                        // RECSHARE-2026-12-05: Android's solo pick, through the shared setLeadCart (GroupTrackScreen: nodes.firstOrNull() ?: "!phone")
-                                        com.geeksville.mesh.convoy.GtRec.setLeadCart(convoyState.value.nodes.firstOrNull()?.nodeId ?: "!phone")
-                                        // seam 8: startGroupTrack's own work, ConvoyViewModel.kt:299.
-                                        // Its LEADCLEAN block is DELIBERATELY SKIPPED because the lead is
-                                        // already locked above -- that is Android's ordering, not a shortcut.
-                                        recState.value = RecordingState.RECORDING
-                                        com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
-                                        gtMyCart.reset()
-                                        gtRecPoints.clear()
-                                        com.geeksville.mesh.convoy.GtRec.startGroupTrack()   // RECSHARE-2026-12-05: Android's TRACK START (identity, LEADCLEAN, REC active, GtRide.newRide)
-                                        // ⚠ AUTO-PAN IS NOT THIS ROW'S STATE. Android also sets
-                                        // _autoPan.value = true here (ConvoyViewModel:299, TRACK
-                                        // START), but [stated] Fred 11-22 09:20: "auto pan is set
-                                        // when center in my cart is selected. or group awareness is
-                                        // selected." ⇒ it belongs to I - CENTRE ON ME and
-                                        // D - GRP AWARENESS, which own it. The iPad has no autoPan
-                                        // state at all yet, and I has NEVER BEEN WALKED (seam 15a),
-                                        // so the card goes to I. Creating the state here would put
-                                        // it in the wrong row and make B own something it does not.
-                                    }   // else it stays at REC: that tap asks for the permission, as always
-                                    com.grouptrack.shared.log.gtLogger("GtIosPanels").i {
-                                        // Android's own line, ConvoyScreen tag (GroupTrackScreen.kt:1782).
-                                        "SOLOREC: no radio -> solo ride (no check-in), recording=" + soloBg
-                                    }
-                                }
-                            }
-                            RecordingState.IDLE -> {
-                                // IOSREC-2026-11-21: START. A new recording is a new track, as
-                                // ConvoyGpsService.kt:178 does it (TRACKRULES-2026-10-19).
-                                gtMyCart.reset()
-                                gtRecPoints.clear()
-                                com.geeksville.mesh.convoy.GtRec.startGroupTrack()   // RECSHARE-2026-12-05: Android's TRACK START (identity, LEADCLEAN, REC active, GtRide.newRide)
-                                recState.value = RecordingState.RECORDING
-                                com.geeksville.mesh.convoy.CartPickerLauncher.close()   // ROLESEND-2026-12-04: Android's rideStartTimeMs at REC; CARTVIEW: the ride has started (CARTLIST2, Android :478)
-                                onMessage("record", "recording")
-                            }
-                            RecordingState.RECORDING -> recMenu.value = true
-                            RecordingState.PAUSED -> recMenu.value = true
-                            RecordingState.SLEEPING -> { }
-                        }
-                    },
-                    onPause = {
-                        recState.value =
-                            if (recState.value == RecordingState.PAUSED) RecordingState.RECORDING
-                            else RecordingState.PAUSED
-                        recMenu.value = false
-                        onMessage("record", if (recState.value == RecordingState.PAUSED) "paused" else "resumed")
-                    },
-                    onEnd = {
-                        // CHECKIN-2026-09-27: each recording starts with its own check-in, so END returns
-                        // to CHECK_IN -- not IDLE. Android also opens the name dialog here; that is B work.
-                        // IOSREC-2026-11-21: END. stop() writes any point still held at an
-                        // intersection on its nearest place (ConvoyGpsService.kt:231), then the track
-                        // goes to my_tracks as GPX through the certified writer.
-                        val gtEndMs = com.grouptrack.shared.platform.IosClock.epochMs()
-                        gtRecPoints.addAll(gtMyCart.stop(gtEndMs))
-                        com.geeksville.mesh.convoy.GtRide.endMyTrack()   // RIDESHARE-2026-12-05: Android's stop (lastGpsLat / lastGpsLon = null)
-                        com.geeksville.mesh.convoy.GtRec.stopGroupTrack()   // RECSHARE-2026-12-05: Android's END (viewModel.stopGroupTrack, before the name dialog)
-                        recState.value = RecordingState.CHECK_IN
-                        recMenu.value = false
-                        if (gtRecPoints.isEmpty()) {
-                            say("record", "ended with no points written")
-                        } else {
-                            // ENDOFRIDE-2026-11-22: ⛔ NOTHING IS WRITTEN HERE ANY MORE. The iPad used to write
-                            // convoy_track_<ms>.gpx with the trk name "Convoy Track" and never add it to the
-                            // database -- an orphan file the app could not see: no row in `tracks`, no <hash>.gpx
-                            // rename, no alias resolution, no metrics. Android opens EndOfRideForm first
-                            // (GroupTrackScreen.kt:785) and writes only once the rider has named it, through
-                            // resolveTrackAdd. The deferral had been sitting in a COMMENT here as "that is B work".
-                            // WKT is "lon lat", in that order -- the stored LINESTRING's own order.
-                            endGeom.value = gtRecPoints.joinToString(", ", "LINESTRING(", ")") { p ->
-                                p.lon.toString() + " " + p.lat.toString()
-                            }
-                            endCount.intValue = gtRecPoints.size
-                            pendingTrackName.value = ""   // the form fills it from the ride, when there is one
-                            gtRecPoints.clear()
-                            say("record", "ended -- " + endCount.intValue + " points; name it to save")
-                        }
-                    },
+                    onTap = { com.geeksville.mesh.grouptrack.GtRecFlow.tap(recFlowHost) },     // RECFLOW-2026-12-05: Android's transitions, shared
+                    onPause = { com.geeksville.mesh.grouptrack.GtRecFlow.pause(recFlowHost) },
+                    onEnd = { com.geeksville.mesh.grouptrack.GtRecFlow.end(recFlowHost) },
                 )
             }
         }
@@ -3222,6 +3155,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
             }
         }
     }
+    com.geeksville.mesh.grouptrack.GtLeadDialog(recFlowHost)   // RECFLOW-2026-12-05: the shared Select Lead Cart dialog, as Android
     GtIosToastHost()   // IOSTOASTZ-2026-12-02: drawn LAST, so a panel opened with the message cannot cover it (Fred 14:33, GRP Awareness)
 }
 

@@ -25,9 +25,9 @@ import com.geeksville.mesh.convoy.RecordingState
  * labels, a collapsed button and an expanded PAUSE/END menu -- and a set of TRANSITIONS that are
  * thoroughly Android (ACCESS_BACKGROUND_LOCATION, ConvoyRideStore.checkIn, viewModel.setLeadCart,
  * convoyState.nodes, three dialogs). The presentation is identical on any platform and is here; the
- * transitions stay with the host behind [onTap] / [onPause] / [onEnd] (SEAMRULE-2026-11-19).
- * So this is NOT a reimplementation of the state machine -- the host still owns every decision. What it
- * guarantees is that the iPad's button says and shows exactly what Android's does for a given state.
+ * transitions were left with each host behind [onTap] / [onPause] / [onEnd] (SEAMRULE-2026-11-19) -- RETIRED 12-05:
+ * the transitions are the shared GtRecFlow (RECFLOW-2026-12-05, moved verbatim from Android), and BOTH platforms draw
+ * this control (Android drew its own inline copy until then).
  *
  * Transcribed colour for colour and label for label:
  *   CHECK_IN   0xFFD32F2F  "✔  CHK IN" in Group · "✔  CHK IN › REC" with a radio · "⏺  REC" alone

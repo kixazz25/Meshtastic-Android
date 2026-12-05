@@ -427,7 +427,7 @@ fun GroupTrackScreen(
     }
     var mapInitialized by remember { mutableStateOf(false) }
     var showRecMenu by viewModel.showRecMenu
-    var showLeadDialog by remember { mutableStateOf(false) }
+    // RECFLOW-2026-12-05: showLeadDialog is the shared GtRecFlow.showLeadDialog
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -1559,66 +1559,32 @@ fun GroupTrackScreen(
             )
         }
         GtConversionPanel(onManual = { docsView = "manual" }, onNotes = { docsView = "notes" }, onQuickStart = { docsView = "quickstart" }, onQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() })   // VECWELCOME-2026-10-31
-        // -- Lead Selection Dialog --
-        if (showLeadDialog) {
-            val dialogNodes = convoyState.nodes
-            AlertDialog(
-                onDismissRequest = { showLeadDialog = false },
-                title = {
-                    androidx.compose.material3.Text(
-                        "Select Lead Cart",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.Text(
-                            "Tap the lead cart to start the ride:",
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        dialogNodes.forEach { node ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.setLeadCart(node.nodeId)
-                                        showLeadDialog = false
-                                        recordingState = RecordingState.RECORDING
-                                        viewModel.startRecording(context)
-                                        viewModel.startGroupTrack()
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            node.callsign + " set as Lead Cart",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                color = Gt.button,   // LEADCART-2026-11-08 (Fred): was Gt.text -- white text on a white button
-                                shadowElevation = 2.dp
-                            ) {
-                                Text(
-                                    node.callsign,
-                                    color = Gt.buttonText,   // LEADCART-2026-11-08
-                                    fontSize = 15.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { showLeadDialog = false }) {
-                        Text("CANCEL")
-                    }
-                },
-                containerColor = Gt.text.copy(alpha = 0.10f)
-            )
+        // RECFLOW-2026-12-05 (RECSHARE patch 4b-2): what the REC control does is the SHARED GtRecFlow, and the lead dialog the shared
+        // GtLeadDialog -- both moved verbatim from here. Android hands them its values:
+        val recHost = object : GtRecFlowHost {
+            override var recordingState: RecordingState
+                get() = viewModel.recordingState.value
+                set(v) { viewModel.recordingState.value = v }
+            override var showRecMenu: Boolean
+                get() = viewModel.showRecMenu.value
+                set(v) { viewModel.showRecMenu.value = v }
+            override fun radioConnected(): Boolean = GrpAwarenessLauncher.connected.value
+            override fun openCheckIn() { showCheckIn = true }
+            override fun soloCheckIn() { ConvoyRideStore.checkIn(null, "", "rider")?.let { viewModel.checkIn.value = it } }
+            override fun backgroundLocationGranted(): Boolean = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            override fun askLocationPermission() { showLocationPermissionDialog = true }
+            override fun shownNodes(): List<GtConvoyNode> = viewModel.convoyState.value.nodes
+            override fun startRecording() = viewModel.startRecording(context)
+            override fun pauseRecording() = viewModel.pauseRecording()
+            override fun resumeRecording() = viewModel.resumeRecording(context)
+            override fun stopRecording() = viewModel.stopRecording()
+            override fun askTrackName() { pendingTrackName = ""; showNameDialog = true }
+            override fun toast(msg: String) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
         }
+        GtLeadDialog(recHost)
 
         // SHELL-2026-10-22 / SHELL2-2026-10-22 (2.7c ONE MAP): the layout switch, read once for this screen.
         // SHELL2-2026-10-22 (Fred 10:08): ONE MAP re-points RECORD -- this same REC control moves to the TOP CENTRE (one RECORD, no
@@ -1644,132 +1610,16 @@ fun GroupTrackScreen(
             }
             }   // SHELL2-2026-10-22: the Row (GPS light + N \u00b7 Z)
         Box {
-            if (!showRecMenu) {
-                // Main REC button
-                Surface(
-                    modifier = Modifier.clickable {
-                        when (recordingState) {
-                            RecordingState.CHECK_IN -> {   // CHECKIN-2026-09-27: no recording before check-in
-                                // SOLOREC-2026-09-28 (Fred): THE BUTTON FOLLOWS THE RADIO. A radio -> the check-in. No radio -> a
-                                // solo ride: a silent "No scheduled ride" check-in (no survey, no sharing), then REC's own solo path.
-                                if (GrpAwarenessLauncher.connected.value || GroupMode.on.value) showCheckIn = true   // CHKIN1MAP-2026-10-22: ONE MAP follows GROUP mode, as its label does
-                                else {
-                                    ConvoyRideStore.checkIn(null, "", "rider")?.let { viewModel.checkIn.value = it }
-                                    recordingState = RecordingState.IDLE
-                                    val soloBg = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
-                                        androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                    if (soloBg) {   // as REC does for one cart or none: auto-assign the lead and record
-                                        viewModel.setLeadCart(viewModel.convoyState.value.nodes.firstOrNull()?.nodeId ?: "!phone")
-                                        recordingState = RecordingState.RECORDING
-                                        viewModel.startRecording(context)
-                                        viewModel.startGroupTrack()
-                                    }   // else it stays at REC: that tap asks for the permission, as always
-                                    gtLogger("ConvoyScreen").i { "SOLOREC: no radio -> solo ride (no check-in), recording=$soloBg" }
-                                }
-                            }
-                            RecordingState.IDLE -> {
-                                val bgGranted = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
-                                    androidx.core.content.ContextCompat.checkSelfPermission(
-                                        context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                if (bgGranted) {
-                                    if (viewModel.leadLocked.value) {
-                                        // Lead already set via SET AS LEAD
-                                        recordingState = RecordingState.RECORDING
-                                        viewModel.startRecording(context)
-                                        viewModel.startGroupTrack()
-                                    } else {
-                                        val meshNodes = viewModel.convoyState.value.nodes
-                                        if (meshNodes.size <= 1) {
-                                            // Solo/standalone -- auto-assign and go
-                                            val soloNode = meshNodes.firstOrNull()
-                                            viewModel.setLeadCart(soloNode?.nodeId ?: "!phone")
-                                            recordingState = RecordingState.RECORDING
-                                            viewModel.startRecording(context)
-                                            viewModel.startGroupTrack()
-                                        } else {
-                                            // Multiple carts -- show lead selection dialog
-                                            showLeadDialog = true
-                                        }
-                                    }
-                                } else {
-                                    showLocationPermissionDialog = true
-                                }
-                            }
-                            RecordingState.RECORDING -> { showRecMenu = true }
-                            RecordingState.PAUSED -> showRecMenu = true
-                            RecordingState.SLEEPING -> { /* overlay handles wake */ }
-                        }
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    color = when (recordingState) {
-                        RecordingState.CHECK_IN -> Color(0xFFD32F2F)   // SHELL2 red // ORDERFIX-2026-09-27 (Fred): red, like REC
-                        RecordingState.IDLE -> Color(0xFFD32F2F)   // SHELL2
-                        RecordingState.RECORDING -> Color(0xFFCC0000)
-                        RecordingState.PAUSED -> Color(0xFF994400)
-                        RecordingState.SLEEPING -> Color(0xFFCC8800)
-                    },
-                    shadowElevation = 6.dp
-                ) {
-                    Text(
-                        text = when (recordingState) {
-                            RecordingState.CHECK_IN -> if (GroupMode.on.value) "✔  CHK IN"   // SHELL5-2026-10-22 (Fred 10:40): CHK IN in Group
-                                else if (GrpAwarenessLauncher.connected.value) "✔  CHK IN › REC" else "⏺  REC"   // SOLOREC-2026-09-28
-                            RecordingState.IDLE -> "⏺  REC"
-                            RecordingState.RECORDING -> "⏸  PAUSE"
-                            RecordingState.PAUSED -> "⏺  RESUME"
-                            RecordingState.SLEEPING -> "ZZZ  ASLEEP"
-                        },
-                        color = Color.White,
-                        fontSize = 22.sp,   // SHELL2: larger in ONE MAP   // SOLOREC   // ORDERFIX-2026-09-27: the longer label fits
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 18.dp)   // SHELL2
-                    )
-                }
-            } else {
-                // Expanded menu: RESUME and END
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        modifier = Modifier.clickable {
-                            if (recordingState == RecordingState.PAUSED) {
-                                recordingState = RecordingState.RECORDING
-                                viewModel.resumeRecording(context)
-                            } else {
-                                recordingState = RecordingState.PAUSED
-                                viewModel.pauseRecording()
-                            }
-                            showRecMenu = false
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF994400),
-                        shadowElevation = 6.dp
-                    ) {
-                        Text(if (recordingState == RecordingState.PAUSED) "▶  CONTINUE" else "⏸  PAUSE", color = Color.White, fontSize = 15.sp,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                    }
-                    Surface(
-                        modifier = Modifier.clickable {
-                            recordingState = RecordingState.CHECK_IN   // CHECKIN-2026-09-27: each recording starts with its own check-in
-                            showRecMenu = false
-                            pendingTrackName = ""
-                            viewModel.stopRecording()
-                            viewModel.stopGroupTrack()
-                            showNameDialog = true
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF4A0000),
-                        shadowElevation = 6.dp
-                    ) {
-                        Text("⏹  END", color = Color.White, fontSize = 15.sp,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                    }
-                }
-            }
+            // RECFLOW-2026-12-05: the shared control (GtRecordButton -- its look) with the shared transitions (GtRecFlow -- what it does)
+            GtRecordButton(
+                state = recordingState,
+                group = GroupMode.on.value,
+                radioConnected = GrpAwarenessLauncher.connected.value,
+                menuOpen = showRecMenu,
+                onTap = { GtRecFlow.tap(recHost) },
+                onPause = { GtRecFlow.pause(recHost) },
+                onEnd = { GtRecFlow.end(recHost) },
+            )
         }
         }   // GPSLAMP-2026-10-19: the Column (light + REC)
 
