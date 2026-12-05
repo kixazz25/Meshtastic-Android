@@ -2,7 +2,7 @@ package org.meshtastic.core.data.manager
 
 import com.github.luben.zstd.ZstdDecompressCtx
 import com.github.luben.zstd.ZstdDictDecompress
-import org.meshtastic.proto.CotType
+import com.grouptrack.shared.comm.GtTakV2
 import org.meshtastic.proto.Position
 import org.meshtastic.proto.TAKPacketV2
 
@@ -13,23 +13,26 @@ import org.meshtastic.proto.TAKPacketV2
  *   byte 0     flags: 0xFF = raw TAKPacketV2 protobuf follows; otherwise bits 0-5 = dictionary id
  *   bytes 1..N zstd frame body compressed with that dictionary, the 4-byte zstd magic STRIPPED
  *
- * The SDK's own Kotlin build needs Kotlin 2.4 (its codec, kzstd, is built with 2.4); this app is on 2.3, so
- * step 4 uses zstd-jni -- the reference zstd -- instead. zstd is a standard format: any correct decoder gives
- * the same bytes, which the SDK's golden frames prove. The protobuf is decoded with OUR Wire classes
- * (protobufs v2.7.26, the version the SDK is built against), so no SDK proto classes enter the app.
+ * MESHSHARE-2026-12-05 (patch 5b): GroupTrack's parts -- the wrapper (0xFF = raw), the position rule and the position mapping -- are the
+ * SHARED GtTakV2 (moved as is). What stays here is Android's: the zstd path (Natak's -- dead since Fred 12-05 11:38, row 28 NATAKDEAD)
+ * and the Wire protobuf decode.
+ * The zstd path uses zstd-jni -- the reference zstd. zstd is a standard format: any correct decoder gives the same bytes, which the SDK's
+ * golden frames prove. (The SDK's own codec, kzstd, needs Kotlin 2.4; the project has been on Kotlin 2.4.21 since 11-20 -- KOTLIN2421 --
+ * but nothing of GroupTrack's needs zstd.) The protobuf is decoded with OUR Wire classes (protobufs v2.7.26, the version the SDK is
+ * built against), so no SDK proto classes enter the app.
  *
  * The two dictionaries are the SDK's files, byte-identical, shipped as Java resources under /tak/.
  */
 object TakV2Decoder {
     const val DICT_ID_NON_AIRCRAFT = 0x00
     const val DICT_ID_AIRCRAFT = 0x01
-    const val DICT_ID_UNCOMPRESSED = 0xFF
-    const val MAX_DECOMPRESSED_SIZE = 4096
+    const val DICT_ID_UNCOMPRESSED = GtTakV2.DICT_ID_UNCOMPRESSED
+    const val MAX_DECOMPRESSED_SIZE = GtTakV2.MAX_DECOMPRESSED_SIZE
     /**
      * "No altitude" sentinels: ATAK sends hae=9999999, WebTAK 999999 (SDK golden frame pli_webtak).
      * Anything at or above this is treated as no altitude.
      */
-    const val NO_ALTITUDE_MIN = 999_999
+    const val NO_ALTITUDE_MIN = GtTakV2.NO_ALTITUDE_MIN
 
     private val ZSTD_MAGIC = byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte())
 
@@ -44,16 +47,9 @@ object TakV2Decoder {
         TakV2Decoder::class.java.getResourceAsStream("/tak/$name")?.use { it.readBytes() }
             ?: throw IllegalStateException("TAK dictionary missing: /tak/$name")
 
-    /** Wire payload -> TAKPacketV2 protobuf bytes (WIRE_FORMAT.md section 9, steps 2-5). Throws on bad input. */
-    fun unwrap(wire: ByteArray): ByteArray {
-        require(wire.size >= 2) { "payload too short: ${wire.size} bytes" }
-        val flags = wire[0].toInt() and 0xFF
-        val body = wire.copyOfRange(1, wire.size)
-        if (flags == DICT_ID_UNCOMPRESSED) {
-            require(body.size <= MAX_DECOMPRESSED_SIZE) { "raw payload ${body.size} exceeds $MAX_DECOMPRESSED_SIZE" }
-            return body
-        }
-        val dictId = flags and 0x3F
+    /** Wire payload -> TAKPacketV2 protobuf bytes (WIRE_FORMAT.md section 9, steps 2-5). Throws on bad input.
+     *  MESHSHARE-2026-12-05: the wrapper is the shared GtTakV2.unwrap; the zstd step below is Android's. */
+    fun unwrap(wire: ByteArray): ByteArray = GtTakV2.unwrap(wire) { dictId, body ->
         val dictionary = dictionaries[dictId] ?: throw IllegalArgumentException("unknown dictionary id $dictId")
         val framed = ByteArray(ZSTD_MAGIC.size + body.size)
         ZSTD_MAGIC.copyInto(framed, 0)
@@ -64,23 +60,17 @@ object TakV2Decoder {
             ctx.loadDict(dictionary)
             ctx.decompressByteArray(out, 0, out.size, framed, 0, framed.size)
         }
-        return out.copyOf(n)
+        out.copyOf(n)
     }
 
     /** Wire payload -> TAKPacketV2 (steps 2-6). Throws on malformed input; callers log and drop. */
     fun decode(wire: ByteArray): TAKPacketV2 = TAKPacketV2.ADAPTER.decode(unwrap(wire))
 
     /**
-     * A POSITION report = a UNIT event (CoT type "a-...") with NO payload arm set. In V2, PLI is the implicit
-     * payload (the old `bool pli`, tag 30, was dropped), so any arm -- chat, a marker, a route, a shape... --
-     * is not a position. The unit test excludes other arm-less events such as a delete (t-x-d-d).
-     * Proven on all 47 SDK golden frames: exactly the 7 pli_* frames pass.
+     * A POSITION report = a UNIT event (CoT type "a-...") with NO payload arm set -- the shared rule GtTakV2.isPosition
+     * (MESHSHARE-2026-12-05); the arms are read off Android's protobuf here.
      */
-    fun isPosition(t: TAKPacketV2): Boolean = isUnit(t) && noPayloadArm(t)
-
-    private fun isUnit(t: TAKPacketV2): Boolean =
-        t.cot_type_id.name.startsWith("CotType_a_") ||
-            (t.cot_type_id == CotType.CotType_Other && t.cot_type_str.startsWith("a-"))
+    fun isPosition(t: TAKPacketV2): Boolean = GtTakV2.isPosition(t.cot_type_id.name, t.cot_type_str, !noPayloadArm(t))
 
     private fun noPayloadArm(t: TAKPacketV2): Boolean =
         t.chat == null && t.aircraft == null && t.raw_detail == null && t.shape == null &&
@@ -88,19 +78,18 @@ object TakV2Decoder {
             t.emergency == null && t.task == null && t.taktalk == null && t.taktalk_room == null
 
     /**
-     * A V2 position as a Meshtastic Position, in Meshtastic's units: lat/lon copied (both 1e-7 degrees);
-     * altitude HAE metres as sent, a sentinel (>= 999999) -> none; speed cm/s -> m/s; course degrees*100 ->
-     * ground_track degrees*1e5; time = receive time. Null when there is no fix (0,0).
+     * A V2 position as a Meshtastic Position -- the shared mapping GtTakV2.toPosition (MESHSHARE-2026-12-05), built into Android's
+     * Position here. Null when there is no fix (0,0).
      */
     fun toPosition(t: TAKPacketV2, rxTimeMillis: Long): Position? {
-        if (t.latitude_i == 0 && t.longitude_i == 0) return null
+        val p = GtTakV2.toPosition(t.latitude_i, t.longitude_i, t.altitude, t.speed, t.course, rxTimeMillis) ?: return null
         return Position(
-            latitude_i = t.latitude_i,
-            longitude_i = t.longitude_i,
-            altitude = if (t.altitude >= NO_ALTITUDE_MIN) null else t.altitude,
-            ground_speed = t.speed / 100,
-            ground_track = t.course * 1000,
-            time = (rxTimeMillis / 1000L).toInt(),
+            latitude_i = p.latitudeI,
+            longitude_i = p.longitudeI,
+            altitude = p.altitude,
+            ground_speed = p.groundSpeed,
+            ground_track = p.groundTrack,
+            time = p.timeSec,
         )
     }
 }

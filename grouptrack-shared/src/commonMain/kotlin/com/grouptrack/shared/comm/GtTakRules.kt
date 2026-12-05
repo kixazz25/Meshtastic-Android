@@ -30,7 +30,8 @@ object GtTakRules {
         else -> null
     }
 
-    /** ROLESEND-2026-12-04: the wire NAME of a ride role -- MeshTakTranslator.memberRole's table (LEADER -> TeamLead ...). */
+    /** ROLESEND-2026-12-04: the wire NAME of a ride role -- MeshTakTranslator.memberRole's table (LEADER -> TeamLead ...).
+     *  MESHSHARE-2026-12-05: MeshTakTranslator is deleted -- this is the one table; the shared GtMeshMessaging sends with it. */
     /** ROLEREAD-2026-12-04: the board's ride-role name for a reported role -- moved verbatim from ConvoyViewModel.takRideRole
      *  (COMMRECV-2026-10-08). CODE RULE 1: null = this radio has reported no GroupTrack role -> "" (a bare radio, TAKROLE's default). */
     fun rideRoleName(role: Role?): String = when (role) {

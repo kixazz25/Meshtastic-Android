@@ -49,7 +49,7 @@ object TakRoleStore {
 
 /**
  * POLYLINE-2026-10-20 (Fred 10-20 14:27 -- keep GroupTrack's message out of the mesh layer): EVERY TAK V2 DRAWN SHAPE received
- * (a polyline, a polygon...), decoded to plain points. GENERIC -- nothing here knows GroupTrack; the comm layer (MeshCommMessaging)
+ * (a polyline, a polygon...), decoded to plain points. GENERIC -- nothing here knows GroupTrack; the comm layer (GtMeshMessaging -- MeshCommMessaging, shared by MESHSHARE-2026-12-05)
  * decides what a shape is. Replaces POLYTEST's GtPolylineInbox. In memory only.
  */
 object TakShapeInbox {

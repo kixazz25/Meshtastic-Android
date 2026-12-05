@@ -1253,10 +1253,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // The maps are plain HashMaps: the iPad board runs on the main thread only (GtBoard.kt header).
     // BOARDB2A-2026-12-03: THIS RADIO (the CommIdentity contract's iPad actual, over the SDK's ownNode) -- the board's radio number and name
     val identity = remember { com.grouptrack.shared.comm.GtIosCommIdentity(comm) }
-    // BOARDB2-2026-12-03: what the radio HEARS (the CommMessaging contract's iPad actual, receive side, over the SDK's node map)
-    val messaging = remember { com.grouptrack.shared.comm.GtIosCommMessaging(comm, commScope) }
+    // BOARDB2-2026-12-03 / MESHSHARE-2026-12-05: what the radio HEARS and SENDS -- the SHARED GtMeshMessaging (Android's
+    // MeshCommMessaging, moved as is) with the iPad's host (the SDK's RadioClient). GtIosCommMessaging is gone.
+    val meshHost = remember { com.grouptrack.shared.comm.IosMeshHost(comm, commScope) }
+    val messaging = remember { com.grouptrack.shared.comm.GtMeshMessaging(meshHost) }
     // PKTDIAG-2026-12-03 (DIAGNOSTIC, Fred 20:13 "I want to see the activity"): every received packet -> LOG +. Look-only.
-    androidx.compose.runtime.LaunchedEffect(Unit) { messaging.packetLines().collect { line -> onMessage("pkt", line) } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { meshHost.packetLines().collect { line -> onMessage("pkt", line) } }
     // BOARDB2DIAG-2026-12-03 (DIAGNOSTIC): the last ADMITWINDOW sent to LOG +, and when
     var boardDiagHead = ""
     var boardDiagMs = 0L
