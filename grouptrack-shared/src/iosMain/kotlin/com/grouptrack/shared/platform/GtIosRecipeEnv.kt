@@ -43,7 +43,7 @@ class IosRecipeEnv(
      * one yet because that needs a real URLSession fetch. See [vectorBusyCount] for why a missing
      * runtime must throw here rather than answer.
      */
-    private val queue: IosDownloadQueue? = null,
+    private val queue: com.grouptrack.shared.queue.GtDownloadQueue? = null,
 ) : GtRecipeEnv {
 
     private val log = gtLogger("GtMapRecipe")   // 2.7e's tag
@@ -57,9 +57,8 @@ class IosRecipeEnv(
     /**
      * 2.7e: init(context), THEN count QUEUED/DOWNLOADING/PAUSED jobs whose refreshSlot is VEC or DEM.
      * The load is part of the check, not setup -- so it happens here, not in a constructor, exactly as
-     * Android calls DownloadQueueManager.init(context) inside the member. ⚠ BUSYREAD-2026-11-17: it
-     * LOADS and does not SCHEDULE; see IosDownloadQueue.ensureLoaded for why that difference is a
-     * defect on iOS and not on Android.
+     * Android calls DownloadQueueManager.init(context) inside the member. (BUSYREAD-2026-11-17 retired by
+     * DLQIOS-2026-12-05: the iPad runs the shared engine, loaded at init, whose jobs are async as on Android.)
      *
      * ⛔ A MISSING RUNTIME THROWS AND MUST NOT ANSWER 0. GtMapRecipe does
      * `if (env.vectorBusyCount() > 0) return null` -- so 0 does not mean "unknown", it means GO AHEAD.
@@ -75,15 +74,10 @@ class IosRecipeEnv(
                 "IOSRECIPE-2026-11-17: GtRecipeEnv.vectorBusyCount was called with no download-queue " +
                 "runtime wired, and it cannot answer 0: GtMapRecipe reads 0 as 'no refresh is running, " +
                 "go ahead', so a guess would build a recipe against a store that may be being written. " +
-                "IosDownloadQueue exists and is certified (IOSPLATQ-2026-11-17); nothing constructs one " +
-                "yet because that needs a real URLSession fetch. Same blocker as GtQueuePlatform.append."
+                "The app passes the shared engine (IosDownloads.core, DLQIOS-2026-12-05); this caller passed none."
             )
         }
-        // BUSYREAD-2026-11-17: ensureLoaded, NOT initAndResume. 2.7e's init(context) also schedules,
-        // but it schedules ASYNC workers so its count is unaffected; a synchronous fetch here would run
-        // the queue dry inside this read and answer 0 instead of 3. A reader must not schedule.
-        q.ensureLoaded()
-        return q.queue().count {
+        return q.queue.value.count {   // DLQIOS-2026-12-05: the shared engine (loaded at init, as Android's init(context))
             (it.status == GtQueueStatus.QUEUED || it.status == GtQueueStatus.DOWNLOADING ||
                 it.status == GtQueueStatus.PAUSED) &&
                 (it.refreshSlot == vecSlot || it.refreshSlot == demSlot)

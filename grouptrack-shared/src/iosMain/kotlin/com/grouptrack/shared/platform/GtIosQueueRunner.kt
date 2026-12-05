@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay   // DLQIOS-2026-12-05
 
 /**
  * IOSQRUN-2026-11-25: the iPad's WORKER for the download queue -- what WorkManager + ConvoyDownloadWorker /
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
  *   stores        the slot alone -- VEC and DEM are single-layer, which is what 2.7e's rule gives for them
  * 2.7e launchWorker's dispatch: DELETE_AREA_TILES -> delete; AREA / MAP_SOURCE_REFRESH (and vector corridors,
  * queued as area squares) -> download.
- * ASYNC, so the queue's throttle is real: fetch starts the job in the background and answers null ("started"); the
+ * ASYNC, so the queue's throttle is real: start() (DLQIOS-2026-12-05: the shared engine's host.launch) starts the job in the background; the
  * entry stays DOWNLOADING and holds its slot until the job reports, on the main thread, through the queue's own
  * updateProgress / markComplete / markFailed -- the calls 2.7e's workers make. stop() is the queue's cancelWork:
  * 2.7e's WorkManager.cancelWorkById. A job that throws marks nothing, as a 2.7e worker that throws marks nothing.
@@ -32,8 +33,8 @@ import kotlinx.coroutines.launch
 class IosQueueRunner {
     private val log = gtLogger("DownloadQueue")
 
-    /** Set once, right after the queue is built with this runner's fetch -- the two refer to each other. */
-    lateinit var queue: IosDownloadQueue
+    /** DLQIOS-2026-12-05: set once by IosDownloads.init -- the shared engine this runner reports to. */
+    lateinit var queue: com.grouptrack.shared.queue.GtDownloadQueue
 
     /** 2.7e ConvoyConfig.DOWNLOAD_ZOOM: 18 and never assigned (measured 11-17, IosQueuePlatform's note). */
     var downloadZoom: Int = 18
@@ -74,21 +75,26 @@ class IosQueueRunner {
         scope.launch(Dispatchers.Main) { block() }
     }
 
-    /** The queue's fetch. Starts the job in the background; null = started (it reports through the queue). */
-    fun fetch(e: GtQueueEntry, progress: (downloaded: Int, failed: Int) -> Unit): Boolean? {
+    /** DLQIOS-2026-12-05: the shared engine's host.launch -- 2.7e's WorkManager.enqueue(workRequest). Starts the job in
+     *  the background; it reports through the engine's updateProgress / markComplete / markFailed, on the main thread. */
+    fun start(e: GtQueueEntry) {
         running[e.id] = scope.launch {
             try {
                 if (e.downloadType == GtDownloadType.DELETE_AREA_TILES) {
                     jobs.delete(
                         e,
-                        onProgress = { removed, _ -> onMain { progress(removed, 0) } },
+                        onProgress = { removed, _ -> onMain { queue.updateProgress(e.id, removed, 0) } },
                         onComplete = { removed -> onMain { queue.markComplete(e.id, removed, 0) } },
                         onFailed = { msg -> onMain { queue.markFailed(e.id, msg) } },
                     )
                 } else {
+                    // 2.7e launchWorker: a download is NetworkType.CONNECTED -- WorkManager starts it only when the device
+                    // is online and holds it until then (a delete is NOT_REQUIRED, above). The iPad has no WorkManager;
+                    // this is that wait. stop() cancels it like any running job.
+                    while (!IosReachability.online()) delay(NET_WAIT_MS)
                     jobs.download(
                         e,
-                        onProgress = { d, _, f -> onMain { progress(d, f) } },
+                        onProgress = { d, _, f -> onMain { queue.updateProgress(e.id, d, f) } },
                         onComplete = { d, f -> onMain { queue.markComplete(e.id, d, f) } },
                     )
                 }
@@ -100,8 +106,9 @@ class IosQueueRunner {
                 onMain { running.remove(e.id) }
             }
         }
-        return null
     }
+
+    private companion object { const val NET_WAIT_MS = 5_000L }
 
     /** The queue's cancelWork -- 2.7e's WorkManager.cancelWorkById. */
     fun stop(entryId: String) {

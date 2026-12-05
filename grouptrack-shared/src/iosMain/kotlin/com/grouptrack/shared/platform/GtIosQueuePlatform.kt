@@ -37,9 +37,8 @@ class IosQueuePlatform(
     /**
      * IOSQWIRE-2026-11-17: the runtime, INJECTED and nullable.
      * ⭐ WHY NULLABLE, against CODE RULE 1 (no nullable as a shortcut). This is not a shortcut, it is
-     * the distinction the rider feels. [IosDownloadQueue] now exists and is certified in the harness,
-     * but the APP does not yet construct one, because constructing one means supplying a real `fetch`
-     * -- URLSession tile downloading, which is not written. Two different states:
+     * the distinction the rider feels. DLQIOS-2026-12-05: the app passes the shared engine (IosDownloads.core);
+     * null remains only for a caller that wires no runtime (the harness). Two different states:
      *   queue != null -> a runtime is wired; append queues, persists and schedules, as Android does.
      *   queue == null -> no runtime is wired; append THROWS, named, exactly as before.
      * Collapsing them would mean either a throw after the runtime is wired, or -- far worse -- an
@@ -48,7 +47,7 @@ class IosQueuePlatform(
      * is inside append, where the entries actually need a runtime.
      * ⛔ When the real fetch lands, this parameter stops being nullable and this note goes with it.
      */
-    private val queue: IosDownloadQueue? = null,
+    private val queue: com.grouptrack.shared.queue.GtDownloadQueue? = null,
 ) : GtQueuePlatform {
 
     private val log = gtLogger("VectorQueue")   // 2.7e's tag, so the logs read as the Droid's
@@ -63,14 +62,20 @@ class IosQueuePlatform(
         if (q != null) {
             // 2.7e, in order: entries added, file written, then the picker runs -- append() does all
             // three, and startNextIfAvailable is called AFTER the save, never before.
-            q.append(entries)
-            log.i { "IOSQWIRE-2026-11-17: append($n) queued; ${q.queue().size} entries in the queue" }
+            q.locked {   // DLQIOS-2026-12-05: Android's vecPlatform.append, verbatim -- added in order and saved under the engine's lock
+                val current = q.state.value.toMutableList()
+                for (e in entries) current.add(e)
+                q.state.value = current
+                q.saveQueue()
+            }
+            q.startNextIfAvailable()
+            log.i { "IOSQWIRE-2026-11-17: append($n) queued; ${q.queue.value.size} entries in the queue" }
             return
         }
         log.e { "IOSQUEUE-2026-11-17: append($n) refused -- no iOS download queue runtime wired" }
         throw IllegalStateException(
             "IOSQUEUE-2026-11-17: GtQueuePlatform.append was called with " + n + " entries, but the iPad " +
-            "has no download-queue runtime WIRED. IosDownloadQueue exists and is certified in the harness; nothing constructs one yet, because that needs a real URLSession fetch. " +
+            "has no download-queue runtime WIRED. The app passes the shared engine (IosDownloads.core, DLQIOS-2026-12-05); this caller passed none. " +
             "The save-by-area ARITHMETIC is shared and ran correctly to produce these entries; only the " +
             "RUNTIME is missing. It is deliberately a throw and not a silent no-op: queueing entries that " +
             "nothing will ever download would report success and fetch no tiles. Same blocker as " +

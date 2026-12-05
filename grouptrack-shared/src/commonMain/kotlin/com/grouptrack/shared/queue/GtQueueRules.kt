@@ -4,7 +4,7 @@ package com.grouptrack.shared.queue
  * QUEUERULES-2026-11-25 -- RULEMOD-2026-11-17's shared rule module, for the download queue.
  *
  * The DECISIONS 2.7e DownloadQueueManager makes on its list, as pure functions over GtQueueEntry:
- * no I/O, no platform. Each platform's RUNTIME (Android DownloadQueueManager, iPad IosDownloadQueue)
+ * no I/O, no platform. The RUNTIME (the shared GtDownloadQueue, DLQIOS-2026-12-05)
  * applies the rule, then does its own save, worker cancel and reschedule -- the runtime writes files
  * and is not a rule (RULEMOD's own admission test).
  *
