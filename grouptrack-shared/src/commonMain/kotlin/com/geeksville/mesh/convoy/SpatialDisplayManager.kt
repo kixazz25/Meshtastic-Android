@@ -1,10 +1,9 @@
 package com.geeksville.mesh.convoy
 
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.webkit.WebView
 import com.grouptrack.shared.log.gtLogger
+import com.grouptrack.shared.concurrent.GtLock   // SPATIALSHARE-2026-12-05: shared code's synchronized
+import com.grouptrack.shared.filter.TrailFilterState   // SPATIALSHARE-2026-12-05: the shared filter state (Android's TrailFilterState is its pass-through)
+import com.grouptrack.shared.text.GtFmt   // SPATIALSHARE-2026-12-05: shared code's String.format
 
 //
 // SpatialDisplayManager - the ONE standard process for displaying artifacts on a map.
@@ -23,29 +22,52 @@ import com.grouptrack.shared.log.gtLogger
 // This object holds NO state. The caller owns its WebView and its selection
 // (ConvoyConfig checked-id sets). This function reads ConvoyConfig; it never writes it.
 //
+// SPATIALSHARE-2026-12-05 (step 4b-2b of the GroupTrackScreen move): this object moved as is to shared code. Its device pieces are
+// the platform's, nothing else changed:
+//   - the map page: each call takes the caller's "run this on the map" function (SpatialMapJs; Android: the WebView's
+//     evaluateJavascript, the caller's mapJs) where it took the WebView -- null = no map, exactly as a null WebView was;
+//   - SpatialDisplayHost: open the spatial database (SpatialDbManager.init), the open database and its path, the data db's path,
+//     create the land tables, post to the main thread (Handler(Looper.getMainLooper())), run on a worker (Thread { }.start()).
+//   Android installs the host in MeshUtilApplication.onCreate (installSpatialDisplay); the iPad installs its own.
+typealias SpatialMapJs = (String, ((String) -> Unit)?) -> Unit
+
+/** The open spatial database: [identity] is compared by reference to see a re-open (as `sharedFor !== db` was); [path] opens the shared queries on the same file. */
+class SpatialDbRef(val identity: Any, val path: String)
+
+interface SpatialDisplayHost {
+    fun ensureOpen()
+    fun spatialDb(): SpatialDbRef?
+    fun extensionDbPath(): String?
+    fun createLandTables()
+    fun post(block: () -> Unit)
+    fun background(block: () -> Unit)
+}
+
 object SpatialDisplayManager {
+
+    lateinit var host: SpatialDisplayHost
 
     // ═══ GTBATCH1B-2026-11-06 (2.8): THE ONE MAP'S QUERIES COME FROM THE SHARED MODULE ═══════════════════════════════
     // grouptrack-shared GtSpatial -- the same SQL and GeoJSON as SpatialDbManager's (which the route builder, the artifact list and
     // the ride map still use until SpatialDbManager moves). Its connections are opened with gtOpenDatabase (Android's own SQLite --
     // one engine per platform) on the SAME files SpatialDbManager has open, and re-opened if SpatialDbManager re-opens them.
     // ⚠ A shared connection is not thread-safe: every use goes through [sharedLock] (processArtifact runs on worker threads).
-    private val sharedLock = Any()
+    private val sharedLock = GtLock()
     private var shared: com.grouptrack.shared.spatial.GtSpatial? = null
-    private var sharedFor: android.database.sqlite.SQLiteDatabase? = null
+    private var sharedFor: Any? = null
 
     /** Run [f] on the shared queries; null = no spatial database open (as 2.7e's `spatialDb ?: return emptyList()`). */
-    private fun <T> withShared(f: (com.grouptrack.shared.spatial.GtSpatial) -> T): T? = synchronized(sharedLock) {
-        val db = SpatialDbManager.getSpatialDb() ?: return@synchronized null
-        if (shared == null || sharedFor !== db) {
+    private fun <T> withShared(f: (com.grouptrack.shared.spatial.GtSpatial) -> T): T? = sharedLock.withLock {
+        val db = host.spatialDb() ?: return@withLock null
+        if (shared == null || sharedFor !== db.identity) {
             shared?.close()
             // CODE RULE 1: the data db is optional exactly as in 2.7e (no extras before the first import) -- see GtSpatial's doc
-            val ext = SpatialDbManager.getExtensionDb()
+            val ext = host.extensionDbPath()
             shared = com.grouptrack.shared.spatial.GtSpatial(
                 com.grouptrack.shared.db.gtOpenDatabase(db.path, true),
-                ext?.let { com.grouptrack.shared.db.gtOpenDatabase(it.path, true) })
-            sharedFor = db
-            gtLogger("SpatialDisplay").i { "GTBATCH1B shared queries opened on " + db.path + (if (ext != null) " + " + ext.path else " (no data db)") }
+                ext?.let { com.grouptrack.shared.db.gtOpenDatabase(it, true) })
+            sharedFor = db.identity
+            gtLogger("SpatialDisplay").i { "GTBATCH1B shared queries opened on " + db.path + (if (ext != null) " + " + ext else " (no data db)") }
         }
         f(shared!!)
     }
@@ -185,23 +207,22 @@ object SpatialDisplayManager {
         zoom: Int,
         state: Int,
         checkedIds: Set<String>?,
-        webView: WebView?,
-        context: Context
+        mapJs: SpatialMapJs?
     ) {
         val b = bindingFor(type) ?: return
-        val wv = webView ?: return
-        val main = Handler(Looper.getMainLooper())
+        val wv = mapJs ?: return
+        val main = host
 
         if (state == DS_OFF) {
-            main.post { wv.evaluateJavascript(b.jsHide + "()", null) }
+            main.post { wv(b.jsHide + "()", null) }
             return
         }
         if (zoom < b.minZoom) {
-            main.post { wv.evaluateJavascript(b.jsHide + "()", null) }
+            main.post { wv(b.jsHide + "()", null) }
             return
         }
 
-        SpatialDbManager.init(context)
+        host.ensureOpen()
 
         // TRAILS-LIMIT-ALL-2026-07-31: trails get their own branch.
         //
@@ -341,11 +362,11 @@ object SpatialDisplayManager {
             // 'null' = the call never ran at all (the batch was not valid JavaScript). INFO level: survives a release build.
             val probe = if (type == "Trails")
                 "(typeof trailLayer!=='undefined'&&trailLayer&&trailLayer.getLayers)?trailLayer.getLayers().length:-1" else "-1"
-            wv.evaluateJavascript("(function(){try{" + b.jsUpdate + "(" + json + ");return 'ok '+(" + probe +
+            wv("(function(){try{" + b.jsUpdate + "(" + json + ");return 'ok '+(" + probe +
                     ");}catch(e){return 'ERR '+e;}})()") { res ->
                 gtLogger("SpatialDisplay").i { "TRAILDRAW $type: sent ${items.size} -> page $res" }
             }
-            wv.evaluateJavascript(b.jsShow + "()", null)
+            wv(b.jsShow + "()", null)
         }
     }
 
@@ -353,7 +374,7 @@ object SpatialDisplayManager {
     // viewport event firing. Reads <mapKey>_panel.json (states + select-lists + bbox)
     // and runs the same processViewport draw, fed from the JSON frame. zoom is set
     // generously (bbox bounds the query; we don't want to gate the restore by zoom).
-    fun drawPersistedState(mapKey: String, webView: WebView?, context: Context) {
+    fun drawPersistedState(mapKey: String, mapJs: SpatialMapJs?) {
         val rs = MapStateStore.readMap(mapKey)
         val bbox = rs.bbox ?: return  // no saved frame yet -> live viewport draw will populate
         val states = mapOf(
@@ -376,12 +397,12 @@ object SpatialDisplayManager {
         // re-entry paid for FIT's framing and zoomed out a little every time.
         val fS = bbox.south; val fN = bbox.north
         val fW = bbox.west;  val fE = bbox.east
-        webView?.post {
-            webView.evaluateJavascript("fitBounds([$fS,$fN],[$fW,$fE])", null)
+        if (mapJs != null) host.post {
+            mapJs("fitBounds([$fS,$fN],[$fW,$fE])", null)
         }
-        Thread {
-            processViewport(bbox.south, bbox.west, bbox.north, bbox.east, restoreZoom, states, selectLists, webView, context)
-        }.start()
+        host.background {
+            processViewport(bbox.south, bbox.west, bbox.north, bbox.east, restoreZoom, states, selectLists, mapJs)
+        }
     }
     // Run all four types for one viewport change. Caller invokes on a worker thread.
     fun processViewport(
@@ -389,16 +410,16 @@ object SpatialDisplayManager {
         zoom: Int,
         states: Map<String, Int>,
         selectLists: Map<String, Set<String>?>,
-        webView: WebView?, context: Context
+        mapJs: SpatialMapJs?
     ) {
         // VPDIAG-2026-11-03 (Fred 17:59 "no tracks display at all"): the area the map asked for, and each layer's state
-        gtLogger("SpatialDisplay").i { "VIEWPORT S=%.4f W=%.4f N=%.4f E=%.4f zoom=$zoom states=$states".format(south, west, north, east) }
+        gtLogger("SpatialDisplay").i { "VIEWPORT S=" + GtFmt.f(south, 4) + " W=" + GtFmt.f(west, 4) + " N=" + GtFmt.f(north, 4) + " E=" + GtFmt.f(east, 4) + " zoom=$zoom states=$states" }
         for (type in listOf("Trails", "Tracks", "Waypoints", "Routes")) {
             val st = states[type] ?: DS_OFF
             val ids = selectLists[type]
-            processArtifact(type, south, west, north, east, zoom, st, ids, webView, context)
+            processArtifact(type, south, west, north, east, zoom, st, ids, mapJs)
         }
-        processLand(south, west, north, east, zoom, states["Trails"] ?: DS_OFF, webView, context)   // LANDDISPLAY-2026-11-02
+        processLand(south, west, north, east, zoom, states["Trails"] ?: DS_OFF, mapJs)   // LANDDISPLAY-2026-11-02
     }
 
     /** LANDDISPLAY-2026-11-02: app zoom at which the PAD-US areas are drawn (Leaflet zoom, as the trails' gate). */
@@ -410,25 +431,25 @@ object SpatialDisplayManager {
      * page has no such function and ignores the call.
      */
     private fun processLand(south: Double, west: Double, north: Double, east: Double, zoom: Int, trailsState: Int,
-                            webView: WebView?, context: Context) {
-        val wv = webView ?: return
-        val main = Handler(Looper.getMainLooper())
+                            mapJs: SpatialMapJs?) {
+        val wv = mapJs ?: return
+        val main = host
         // LANDAREAS-2026-11-02 (Fred 14:08): the overlays have their own ticks (FILTER > LAND AREAS) -- not the trail ticks, and not
         //  tied to Trails being on.
         val pub = TrailFilterState.areaPublic
         val rst = TrailFilterState.areaRestricted
         if (zoom < LAND_MIN_ZOOM || (!pub && !rst)) {
-            main.post { wv.evaluateJavascript("window.updateLandAreas&&updateLandAreas(null,false,false)", null) }
+            main.post { wv("window.updateLandAreas&&updateLandAreas(null,false,false)", null) }
             return
         }
-        SpatialDbManager.init(context)
-        val db = SpatialDbManager.getSpatialDb() ?: return
+        host.ensureOpen()
+        host.spatialDb() ?: return
         val json = try {   // GTBATCH1B-2026-11-06: the shared query; the table is still created here first (as 2.7e did)
-            LandAreas.createTables(db)
+            host.createLandTables()
             val r = withShared { it.landGeoJson(south, west, north, east, pub, rst, 600) } ?: return
             gtLogger("LandAreas").i { "LANDDRAW ${r.second} areas (public=$pub restricted=$rst) zoom=$zoom" }
             r.first
         } catch (e: Exception) { gtLogger("LandAreas").w { "LANDDISPLAY: ${e.message}" }; return }
-        main.post { wv.evaluateJavascript("window.updateLandAreas&&updateLandAreas($json,$pub,$rst)", null) }
+        main.post { wv("window.updateLandAreas&&updateLandAreas($json,$pub,$rst)", null) }
     }
 }

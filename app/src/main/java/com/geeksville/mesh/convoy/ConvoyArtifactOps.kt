@@ -59,7 +59,9 @@ object ConvoyArtifactOps {
         )
         MapStateStore.saveMap(mapKey, snap)
         log.d { "FIT $artifactType $artifactId -> bbox=[$south,$west,$north,$east] rows=${finalRows.size}" }
-        SpatialDisplayManager.drawPersistedState(mapKey, webView, context)
+        // SPATIALSHARE-2026-12-05: the shared SpatialDisplayManager takes the map as a function -- this WebView's evaluateJavascript
+        SpatialDisplayManager.drawPersistedState(mapKey, webView?.let { wv -> { js: String, done: ((String) -> Unit)? ->
+            wv.evaluateJavascript(js, done?.let { d -> android.webkit.ValueCallback<String> { r -> d(r ?: "null") } }) } })
     }
 
     /** RENAME: change display name. DB enforces rules. Caller refreshes its map. */

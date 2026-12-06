@@ -11,12 +11,7 @@ import com.grouptrack.shared.mapstate.GtPanelBoxes
 import com.grouptrack.shared.mapstate.GtRouteState
 import com.grouptrack.shared.mapstate.GtRow
 import com.grouptrack.shared.mapstate.GtTypeState
-import okio.FileSystem
-import okio.Path
-import okio.Path.Companion.toOkioPath
-
-import android.content.Context
-import java.io.File
+import kotlin.concurrent.Volatile   // MAPSTATESHARE-2026-12-05: shared code's @Volatile
 
 //
 // MapStateStore - per-map durable panel/artifact state (JSON on disk).
@@ -107,21 +102,13 @@ object MapStateStore {
      * cross-thread Android state that no compared key reads, so porting it would have added a
      * member the certification could not exercise.
      */
+    // MAPSTATESHARE-2026-12-05 (step 4b-2a): this object moved as is to shared code. Its two device pieces -- the file calls
+    // (setLastModified / lastModified / list) and the state folder root -- are the platform's: Android installs them in
+    // MeshUtilApplication.onCreate (installMapStateStore, right after GroupTrackStorage.remember) before anything can read a map's
+    // state; the iPad installs its own. The bodies Android installs are the two objects that were here.
+    lateinit var files: GtFiles
+    lateinit var paths: GtImportPaths
     private val shared: GtMapState by lazy {
-        // No Context, as 2.7e: only the folder rules are used. The StateData idiom.
-        val files = object : GtFiles {
-            override val fs: FileSystem = FileSystem.SYSTEM
-            override fun setLastModified(path: Path, epochMs: Long): Boolean = File(path.toString()).setLastModified(epochMs)
-            override fun lastModified(path: Path): Long = File(path.toString()).lastModified()
-            override fun list(dir: Path): List<Path> = File(dir.toString()).listFiles()?.map { it.toOkioPath() } ?: emptyList()
-        }
-        val paths = object : GtImportPaths {
-            override fun groupTrackRoot(): Path = GroupTrackStorage.root().toOkioPath()
-            override fun dir(name: String): Path = GroupTrackStorage.dir(name).toOkioPath()
-            override fun tracksDir(): Path = throw UnsupportedOperationException("MapStateStore: state folder only")
-            override fun cacheDir(): Path = throw UnsupportedOperationException("MapStateStore: state folder only")
-            override fun filesDir(): Path = throw UnsupportedOperationException("MapStateStore: state folder only")
-        }
         GtMapState(files, paths)
     }
 

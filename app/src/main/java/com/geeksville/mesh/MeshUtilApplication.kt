@@ -82,6 +82,8 @@ open class MeshUtilApplication :
         // \u2b50 After this line internalBase() can never return null and the public
         // fallback can never fire.
         com.geeksville.mesh.convoy.GroupTrackStorage.remember(this)
+        com.geeksville.mesh.convoy.installMapStateStore()   // MAPSTATESHARE-2026-12-05: the shared MapStateStore's file calls + state folder, before anything reads a map's state
+        com.geeksville.mesh.convoy.installSpatialDisplay(this)   // SPATIALSHARE-2026-12-05: the shared SpatialDisplayManager's database, main-thread and worker calls
         com.geeksville.mesh.grouptrack.GtIpadExport.runIfRequested(this)   // IPADEXPORT-2026-11-06 (test-only, remove before 2.8 ships)
         com.geeksville.mesh.grouptrack.GtCertRun.runIfRequested(this)   // GTCERT-2026-11-06 (test-only, remove before 2.8 ships)
         // Initialize OSMDroid for convoy map tile caching
