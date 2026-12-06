@@ -434,12 +434,18 @@ fun GroupTrackScreen(
     // ── Renderer (stable across recompositions) ───────────────────────────
     val renderer = remember { ConvoyMarkerRenderer(context, onNodeTapped = viewModel::onMarkerTapped) }
     val webViewRef = remember { androidx.compose.runtime.mutableStateOf<android.webkit.WebView?>(null) }
+    // MAPJS-2026-12-05 (step 4a of the GroupTrackScreen move): the ONE way this screen talks to the map page -- each call below is the
+    // evaluateJavascript it replaces, unchanged (Android: the web view's; the iPad: WKWebView.evaluateJavaScript, via GtVecMap's onWeb).
+    // CODE RULE 1: done null = no answer wanted -- the old ", null" form.
+    fun mapJs(js: String, done: ((String) -> Unit)? = null) {
+        webViewRef.value?.evaluateJavascript(js, done?.let { d -> android.webkit.ValueCallback<String> { r -> d(r ?: "null") } })
+    }
     // VECONLINE-2026-10-31 (Fred 08:04): OFFLINE MODE = stored maps only on the vector map; redraw its tiles when it flips
     LaunchedEffect(isOfflineMode) {
         VecOnline.localOnly = isOfflineMode
         gtLogger("VecOnline").i { "VECONLINE " + (if (isOfflineMode) "OFFLINE MODE -- stored maps only" else "online fill allowed") }
         // ONLINEFILL-2026-11-03 (Fred 12:53): reload() kept the empty tiles given while offline -- setTiles (same URL) drops them and asks again
-        webViewRef.value?.evaluateJavascript("try{['openmaptiles','gt-dem','gt-dem-shade'].forEach(function(s){var x=map.getSource(s); if(x){ if(x.setTiles&&x.tiles) x.setTiles(x.tiles.slice()); else if(x.reload) x.reload(); }}); console.log('ONLINEFILL tiles asked again')}catch(e){console.log('ONLINEFILL '+e)}", null)
+        mapJs("try{['openmaptiles','gt-dem','gt-dem-shade'].forEach(function(s){var x=map.getSource(s); if(x){ if(x.setTiles&&x.tiles) x.setTiles(x.tiles.slice()); else if(x.reload) x.reload(); }}); console.log('ONLINEFILL tiles asked again')}catch(e){console.log('ONLINEFILL '+e)}")
     }
     // MAPSTARTUP-2026-10-19 (Fred 10-19 14:35): the network drops while on the ride map -> local tiles + offline mode (the page-load check only
     // runs once). Coming back online does NOT switch back -- the rider's source button does that.
@@ -448,7 +454,7 @@ fun GroupTrackScreen(
             viewModel.setLocalTiles(true)
             viewModel.setOfflineMode(true)
             val localUrl = ConvoyConfig.LOCAL_TILE_BASE + ConvoyConfig.ACTIVE_TILE_SOURCE + "/{z}/{x}/{y}.png"
-            webViewRef.value?.evaluateJavascript("setTileUrl('$localUrl', '${ConvoyConfig.ACTIVE_TILE_SOURCE}')", null)
+            mapJs("setTileUrl('$localUrl', '${ConvoyConfig.ACTIVE_TILE_SOURCE}')")
             gtLogger("ConvoyMap").i { "MAPSTARTUP-2026-10-19: network lost -- switched to local tiles" }
         }
     }
@@ -456,7 +462,7 @@ fun GroupTrackScreen(
     androidx.compose.runtime.LaunchedEffect(webViewRef.value) {
         val wv = webViewRef.value ?: return@LaunchedEffect
         RiderTrailWriter.trailsChanged.collect { stamp ->
-            if (RiderTrailWriter.takeReload(wv, stamp)) wv.post { wv.evaluateJavascript("triggerViewportUpdate()", null) }
+            if (RiderTrailWriter.takeReload(wv, stamp)) wv.post { mapJs("triggerViewportUpdate()") }
         }
     }
     var mapReady by remember { mutableStateOf(0) } // increments each time map page finishes loading
@@ -466,7 +472,7 @@ fun GroupTrackScreen(
         val wv = webViewRef.value ?: return@LaunchedEffect
         // BOARDA3-2026-12-03: the carts are drawn by shared code (GtBoardDraw) -- Android hands in its page and its log, as before inside wv.post
         val est = leadEstimate?.let { GtLeadMark(it.leadId, it.lat, it.lon, it.lastLat, it.lastLon, it.silentMs) }   // CODE RULE 1: null = the lead is not silent
-        wv.post { GtBoardDraw.draw(convoyState.nodes, offTrackIds, est, { c -> wv.evaluateJavascript(c, null) }, { m -> gtLogger("LEADEST").i { m } }) }
+        wv.post { GtBoardDraw.draw(convoyState.nodes, offTrackIds, est, { c -> mapJs(c) }, { m -> gtLogger("LEADEST").i { m } }) }
     }
 
     // ── Map zoom/center based on HUD mode ─────────────────────────────────
@@ -481,7 +487,7 @@ fun GroupTrackScreen(
             val myCart = convoyState.nodes.firstOrNull { it.nodeId == myCartId }
             myCart?.let {
                 if (it.latitude != 0.0 && it.longitude != 0.0) {
-                    wv.evaluateJavascript("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})", null)
+                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
                 }
             }
         }
@@ -500,12 +506,12 @@ fun GroupTrackScreen(
             HudMode.MY_CART -> {
                 val myCart = nodes.firstOrNull { it.isMyCart }
                 myCart?.let {
-                    wv.evaluateJavascript("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})", null)
+                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
                 }
             }
             HudMode.NODE -> {
                 selectedNode?.let {
-                    wv.evaluateJavascript("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})", null)
+                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
                 }
             }
             else -> {
@@ -524,7 +530,7 @@ fun GroupTrackScreen(
                 if (latL.isNotEmpty()) {
                     val lats = latL.joinToString(",")
                     val lons = lonL.joinToString(",")
-                    wv.evaluateJavascript("fitBounds([$lats], [$lons], 0, 0.15)", null)   // GROUPFIT70-2026-11-20 (Fred 10:52): the middle 70% -- 15% clear at each end so the trail ahead shows (was 0.1 / 80%, GROUPFIT-2026-10-26)
+                    mapJs("fitBounds([$lats], [$lons], 0, 0.15)")   // GROUPFIT70-2026-11-20 (Fred 10:52): the middle 70% -- 15% clear at each end so the trail ahead shows (was 0.1 / 80%, GROUPFIT-2026-10-26)
                 }
             }
         }
@@ -539,9 +545,9 @@ fun GroupTrackScreen(
         val wv = webViewRef.value ?: return@LaunchedEffect
         val nodes = convoyState.nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
         when (hudMode) {
-            HudMode.MY_CART -> nodes.firstOrNull { it.isMyCart }?.let { wv.evaluateJavascript("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})", null) }
-            HudMode.NODE -> selectedNode?.let { if (it.latitude != 0.0) wv.evaluateJavascript("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})", null) }
-            HudMode.GROUP -> if (nodes.isNotEmpty()) wv.evaluateJavascript("fitBounds([" + nodes.joinToString(",") { "${it.latitude}" } + "], [" + nodes.joinToString(",") { "${it.longitude}" } + "], 0, 0.15)", null)
+            HudMode.MY_CART -> nodes.firstOrNull { it.isMyCart }?.let { mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})") }
+            HudMode.NODE -> selectedNode?.let { if (it.latitude != 0.0) mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})") }
+            HudMode.GROUP -> if (nodes.isNotEmpty()) mapJs("fitBounds([" + nodes.joinToString(",") { "${it.latitude}" } + "], [" + nodes.joinToString(",") { "${it.longitude}" } + "], 0, 0.15)")
             else -> {}
         }
         gtLogger("ConvoyMap").i { "HUDFIT $hudMode -> fitted (${nodes.size} cart(s) with a position)" }
@@ -554,7 +560,7 @@ fun GroupTrackScreen(
     val leadDots by viewModel.leadDots.collectAsStateWithLifecycle()
     com.geeksville.mesh.convoy.GtRideLayer(
         page = webViewRef.value,
-        js = { c, done -> webViewRef.value?.evaluateJavascript(c) { r -> done?.invoke(r) } },
+        js = { c, done -> mapJs(c) { r -> done?.invoke(r) } },
         mapReady = mapReady, showLeadTrack = showLeadTrack, trackActive = trackActive,
         rawSegments = rawSegments, leadDots = leadDots, gpsTrail = gpsTrail,
     )
@@ -707,11 +713,11 @@ fun GroupTrackScreen(
                             val lonPad = (e - w).let { if (it > 0.0) it * 0.10 else 0.01 }
                             lastViewportSouth = s - latPad; lastViewportWest = w - lonPad
                             lastViewportNorth = n + latPad; lastViewportEast = e + lonPad
-                            webViewRef.value?.evaluateJavascript("fitBounds([" + lastViewportSouth + "," + lastViewportNorth + "],[" +
-                                lastViewportWest + "," + lastViewportEast + "])", null)
+                            mapJs("fitBounds([" + lastViewportSouth + "," + lastViewportNorth + "],[" +
+                                lastViewportWest + "," + lastViewportEast + "])")
                         }
                         saveConvoyState()
-                        webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                         gtLogger("ConvoyScreen").i { "CHECKINMAP: ride ${ci.rideId} -> route $rid + its trailhead on the ride map" }
                     }
                 }
@@ -1527,7 +1533,7 @@ fun GroupTrackScreen(
                                             SpatialDbManager.init(context)
                                             SpatialDbManager.insertWaypoint(nm, wLat, wLon, ty)
                                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                                webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                                                mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                                             }
                                         } catch (e: Exception) {
                                             gtLogger("WptCreate").e { "insert failed: " + e.message }
@@ -1606,9 +1612,9 @@ fun GroupTrackScreen(
                horizontalAlignment = Alignment.CenterHorizontally) {   // GPSLAMP-2026-10-19 (Fred 10-19 13:50): the GPS light ABOVE the REC button
             var gpsLamp by remember { mutableStateOf(viewModel.gpsLamp()) }
             LaunchedEffect(Unit) { while (true) { gpsLamp = viewModel.gpsLamp()
-                webViewRef.value?.evaluateJavascript("try{var n=document.getElementById('north'); if(n) n.style.display='" + "none" + "'}catch(e){}", null)
-                webViewRef.value?.evaluateJavascript("try{var zc=document.querySelector('.leaflet-control-zoom'); if(zc) zc.style.display='" + "none" + "'}catch(e){}", null)   // SHELL6: Leaflet's own +/- hidden in ONE MAP
-                webViewRef.value?.evaluateJavascript("map.getZoom()") { z -> gtZoom = z.toDoubleOrNull()?.toInt() ?: gtZoom }
+                mapJs("try{var n=document.getElementById('north'); if(n) n.style.display='" + "none" + "'}catch(e){}")
+                mapJs("try{var zc=document.querySelector('.leaflet-control-zoom'); if(zc) zc.style.display='" + "none" + "'}catch(e){}")   // SHELL6: Leaflet's own +/- hidden in ONE MAP
+                mapJs("map.getZoom()") { z -> gtZoom = z.toDoubleOrNull()?.toInt() ?: gtZoom }
                 kotlinx.coroutines.delay(1000L) } }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {   // SHELL2-2026-10-22: the GPS light beside N \u00b7 Z
             Surface(shape = RoundedCornerShape(8.dp), color = if (gpsLamp.first) Color(0xFF1B7F2A) else Color(0xFFB00020),
@@ -1728,7 +1734,7 @@ fun GroupTrackScreen(
                 ConvoyConfig.LOCAL_TILE_BASE + ConvoyConfig.ACTIVE_TILE_SOURCE + "/{z}/{x}/{y}.png"
             else
                 ConvoyConfig.TILE_SOURCES[ConvoyConfig.ACTIVE_TILE_SOURCE] ?: ""
-            webViewRef.value?.evaluateJavascript("setTileUrl('$url', '${ConvoyConfig.ACTIVE_TILE_SOURCE}')", null)
+            mapJs("setTileUrl('$url', '${ConvoyConfig.ACTIVE_TILE_SOURCE}')")
         }
         // GTMAP-2026-10-22: the map bar's map-type change as ONE shared val -- the classic map bar and ONE MAP's Map › MAP TYPE.
         val gtSetMapType: (String) -> Unit = { label ->
@@ -1740,9 +1746,9 @@ fun GroupTrackScreen(
             else
                 MapSourceManager.getSlotSources().find { it.first == label }?.third ?: ""
             viewModel.setLocalTiles(isLocalTiles)
-            webViewRef.value?.evaluateJavascript("setTileUrl('$url', '$label')", null)
+            mapJs("setTileUrl('$url', '$label')")
             val overlayJsonSc = MapSourceManager.getOverlayJson(label)
-            if (overlayJsonSc != "[]") { webViewRef.value?.evaluateJavascript("setOverlayLayers('${overlayJsonSc.replace("'", "\\'")}')", null) }
+            if (overlayJsonSc != "[]") { mapJs("setOverlayLayers('${overlayJsonSc.replace("'", "\\'")}')") }
         }
         // CLASSICGONE-2026-10-23: the classic map bar (Ride Planning, SAT/TOPO/TOPO+, LOCAL/NET) -- removed (ONE MAP is the only layout).
 
@@ -1767,7 +1773,7 @@ fun GroupTrackScreen(
                 TrailFilterPanel(
                     onDismiss = { showTrailFilter = false },
                     onFilterChanged = {
-                        webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                     }
                 )
             }
@@ -1945,7 +1951,7 @@ fun GroupTrackScreen(
         // GTAREA2-2026-10-23: draw bar + the area module for the box (grouptrack/AreaDraw.kt, MapScreens.kt).
         // GTROUTE1-2026-10-23: ONE MAP's Route+ -- the page, the state save, and everything Route+ shows.
         run {   // CLASSIC4B-2026-10-25: was if (gtOneMap)
-            com.geeksville.mesh.grouptrack.GtRoute.js = { c -> webViewRef.value?.evaluateJavascript(c, null) }
+            com.geeksville.mesh.grouptrack.GtRoute.js = { c -> mapJs(c) }
             com.geeksville.mesh.grouptrack.GtRoute.persist = { saveConvoyState() }
             // GTAI2-2026-10-23: the compare table draws on this page and puts these four layers back as they were.
             com.geeksville.mesh.grouptrack.GtRoute.wv = { webViewRef.value }
@@ -1956,7 +1962,7 @@ fun GroupTrackScreen(
             // GTROUTE1D-2026-10-23: GtRouteHost is drawn AFTER the launch layer (below) -- here its toolbar sat under MENU / zoom.
         }
         com.geeksville.mesh.grouptrack.GtAreaHost(
-            js = { c -> webViewRef.value?.evaluateJavascript(c, null) },
+            js = { c -> mapJs(c) },
             barModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)
         )
         // CLASSICGONE-2026-10-23: the classic QUEUES button -- removed (ONE MAP is the only layout).
@@ -2009,11 +2015,11 @@ fun GroupTrackScreen(
                                     val _lonPad=((_e-_w).let{ if(it>0.0) it*0.10 else 0.01 })
                                     val _fS=_s-_latPad; val _fN=_n+_latPad; val _fW=_w-_lonPad; val _fE=_e+_lonPad
                                     lastViewportSouth=_fS; lastViewportWest=_fW; lastViewportNorth=_fN; lastViewportEast=_fE
-                                    webViewRef.value?.evaluateJavascript("fitBounds(["+_fS+","+_fN+"],["+_fW+","+_fE+"])", null)
+                                    mapJs("fitBounds(["+_fS+","+_fN+"],["+_fW+","+_fE+"])")
                                 }
                             }
                             saveConvoyState()
-                            webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
         }
         // GTFILTER-2026-10-22: was the inline onSetState lambda of ConvoyArtifactsPanel -- ONE copy, shared with ONE MAP's FILTER.
         val gtSetDisplay: (String, Int) -> Unit = gtSetDisplay@{ typeName, newState ->
@@ -2026,10 +2032,10 @@ fun GroupTrackScreen(
                         saveConvoyState()
                         val wv = webViewRef.value ?: return@gtSetDisplay
                         if (newState == DS_OFF) {
-                            wv.evaluateJavascript("hide" + typeName + "()", null)
+                            mapJs("hide" + typeName + "()")
                         } else {
-                            wv.evaluateJavascript("show" + typeName + "()", null)
-                            wv.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                            mapJs("show" + typeName + "()")
+                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                         }
         }
         // GTAI4B-2026-10-23 (Fred 15:39 / 15:43 / 15:44): Route+ sets the FILTER through the filter's own functions.
@@ -2086,13 +2092,13 @@ fun GroupTrackScreen(
                         // [viewport fix] Query the SELECT list against the LIVE map bounds (the displayed
                         // frame) -- not stale lastViewport* (cache can lag/hold GPS point -> empty list).
                         val wvb = webViewRef.value ?: return@gtEditDisplay
-                        wvb.evaluateJavascript(
+                        mapJs(
                             "(function(){try{var b=map.getBounds();return b.getSouth()+','+b.getWest()+','+b.getNorth()+','+b.getEast();}catch(e){return '';}})()"
                         ) { raw ->
                             val parts = (raw?.trim('"') ?: "").split(",")
-                            if (parts.size != 4) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@evaluateJavascript }
+                            if (parts.size != 4) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
                             val s = parts[0].toDoubleOrNull(); val w = parts[1].toDoubleOrNull(); val n = parts[2].toDoubleOrNull(); val e = parts[3].toDoubleOrNull()
-                            if (s == null || w == null || n == null || e == null) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@evaluateJavascript }
+                            if (s == null || w == null || n == null || e == null) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
                             kotlinx.coroutines.MainScope().launch {
                                 val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                     SpatialDbManager.init(context)
@@ -2144,8 +2150,8 @@ fun GroupTrackScreen(
                         }
                         saveConvoyState()
                         val wv = webViewRef.value ?: return
-                        wv.evaluateJavascript((if (newState == DS_OFF) "hide" else "show") + typeName + "()", null)
-                        wv.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                        mapJs((if (newState == DS_OFF) "hide" else "show") + typeName + "()")
+                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                     }
                     ArtifactListPanel(
                         artifactType = activeListType!!,
@@ -2308,7 +2314,7 @@ fun GroupTrackScreen(
                     mapKey = MapStateStore.rideKey(),   // PERSISTKEY-2026-10-23
                     // IOSARTIFACT-2026-11-19: was fitWebView = webViewRef.value. Android supplies the
                     // redraw and the four database reads the panel used to make for itself.
-                    onRefreshMap = { webViewRef.value?.evaluateJavascript("triggerViewportUpdate()", null) },
+                    onRefreshMap = { mapJs("triggerViewportUpdate()") },
                     trackStart = { tid -> ConvoyArtifactOps.trackStart(tid) },
                     trailheadsNear = { lat, lon, mi ->
                         SpatialDbManager.trailheadsNear(lat, lon, mi).map {
@@ -2336,7 +2342,7 @@ fun GroupTrackScreen(
                     // existing onViewportChanged JS round-trip.
                     onRename = { id, newName ->
                         val capType = pendingDetailType
-                        if (capType != null) coroutineScope.launch { ConvoyArtifactOps.rename(context, capType, id, newName); webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null) }
+                        if (capType != null) coroutineScope.launch { ConvoyArtifactOps.rename(context, capType, id, newName); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
                     },
                     onDelete = { id ->
                         val capType = pendingDetailType
@@ -2344,7 +2350,7 @@ fun GroupTrackScreen(
                             ConvoyArtifactOps.delete(context, capType, id)
                             artifactList = artifactList.filter { it["id"] != id }
                             selectedArtifactIds = selectedArtifactIds - id
-                            webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null)
+                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
                         }
                     },
                     onShare = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.share(context, capType, id) } },
@@ -2389,7 +2395,7 @@ fun GroupTrackScreen(
                         }.start()
                     },
                     onChangeType = { id, newType ->
-                        coroutineScope.launch { ConvoyArtifactOps.changeType(context, id, newType); webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null) }
+                        coroutineScope.launch { ConvoyArtifactOps.changeType(context, id, newType); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
                     },
                     onDeleteAlias = { aliasId -> coroutineScope.launch { ConvoyArtifactOps.deleteAlias(context, aliasId) } },
                     onDismiss = { fittedType, fittedId ->
@@ -2471,7 +2477,7 @@ fun GroupTrackScreen(
             onToggleActive = { id, cs ->
                 val removing = !viewModel.removedCarts.value.containsKey(id)
                 viewModel.toggleCartActive(id, cs)
-                if (removing) webViewRef.value?.evaluateJavascript("removeMarker('$id')", null)   // as the old REMOVE did
+                if (removing) mapJs("removeMarker('$id')")   // as the old REMOVE did
             },
             toast = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() },
             help = { id -> GtHelpButton(id) },
@@ -2554,7 +2560,7 @@ fun GroupTrackScreen(
                         // SEARCHFIT2-2026-11-03 (Fred 19:09): the search does the panel's FIT -- others OFF, this one SELECTED, fitted
                         gtLogger("GtSearch").i { "SEARCHFIT2 ${r.type} '${r.name}' -> FIT $typeName ${r.id}" }
                         if (typeName.isNotEmpty()) gtFitOne(typeName, r.id)
-                        else webViewRef.value?.evaluateJavascript("fitBounds([$s0,$n0],[$w0,$e0])", null)
+                        else mapJs("fitBounds([$s0,$n0],[$w0,$e0])")
                     }
                     // SEARCHFIT-2026-10-31 (Fred 15:38): the map fits to the result; its detail panel is NOT opened on top (D27)
                 },
@@ -2572,9 +2578,9 @@ fun GroupTrackScreen(
                 goToPlace = { la, lo ->
                     viewModel.setAutoPan(false); gtSearchHold = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
                     val wv = webViewRef.value
-                    wv?.evaluateJavascript("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")", null)   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
-                    wv?.evaluateJavascript("try{showSearchCenter($la, $lo)}catch(e){}", null)
-                    wv?.postDelayed({ wv.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null) }, 550)
+                    mapJs("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")")   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
+                    mapJs("try{showSearchCenter($la, $lo)}catch(e){}")
+                    wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
                 },
             )
         val gtRecipeFile = com.geeksville.mesh.grouptrack.rememberRecipeFile()   // AIFAIL-2026-11-03: Route > Build from a recipe file
@@ -2676,13 +2682,13 @@ fun GroupTrackScreen(
                 "map.queues" to { com.geeksville.mesh.convoy.QueuesLauncher.open() },   // GTMAP: the download queues panel -- DROIDQLAUNCH-2026-11-25: the shared launch, as the iPad
                 "map.dl_settings" to { com.geeksville.mesh.grouptrack.DlSettingsLauncher.open() },   // DLDEFAULTS-2026-10-24 -- DLSETTINGS-2026-11-25: the shared launch, as the iPad
                 // GTAREA2-2026-10-23: the three area functions -- start a box for the one picked.
-                "map.dl_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "download"; webViewRef.value?.evaluateJavascript("activateDrawMode()", null) },
-                "map.rm_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "remove"; webViewRef.value?.evaluateJavascript("activateDrawMode()", null) },
-                "map.rm_feat" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "rmfeat"; webViewRef.value?.evaluateJavascript("activateDrawMode()", null) },   // TRAILCLEAN-2026-11-04
+                "map.dl_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "download"; mapJs("activateDrawMode()") },
+                "map.rm_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "remove"; mapJs("activateDrawMode()") },
+                "map.rm_feat" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "rmfeat"; mapJs("activateDrawMode()") },   // TRAILCLEAN-2026-11-04
                 "map.trailsrc" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "trailsrc" },   // TRAILCLEAN-2026-11-04
                 "map.utahprivate" to { com.geeksville.mesh.grouptrack.GtUtahPrivate.open.value = true },   // UTAHPRIV-2026-10-24
                 "map.imported" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "bystate" },   // AREASKIP-2026-10-24
-                "map.trails_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "import"; webViewRef.value?.evaluateJavascript("activateDrawMode()", null) },
+                "map.trails_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "import"; mapJs("activateDrawMode()") },
                 "map.dl_tracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "tracks" },
                 "map.restartconv" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "emergency" },   // VECEMERGENCY-2026-10-31: the screen (was a toast)
                 "map.recipes" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "recipes" },   // GTRECIPES-2026-10-23
@@ -2740,7 +2746,7 @@ fun GroupTrackScreen(
             ),
             search = gtSearch,   // GTAI5-2026-10-23: hoisted (below the same engines) -- the AI trailhead step uses the same search
             centreLabel = "CENTRE ON ME",   // CENTREME-2026-11-03 (Fred 18:13): it centres on me, period -- no FOLLOWING labels
-            keyStyleChanged = { webViewRef.value?.evaluateJavascript("setTrailStyles(" + TrailFilterState.styleJson() + ")", null) },   // GTKEY-2026-10-22: as Map Keys does
+            keyStyleChanged = { mapJs("setTrailStyles(" + TrailFilterState.styleJson() + ")") },   // GTKEY-2026-10-22: as Map Keys does
             filter = com.geeksville.mesh.grouptrack.GtFilterBridge(   // GTFILTER-2026-10-22: FILTER -- the same functions Map Features used
                 // SCAFFOLDDEPS-2026-11-19: the off-grid overlays stay HERE -- verbatim calls.
                 offGridAvailable = { com.geeksville.mesh.grouptrack.GtOffGrid.available.value },
@@ -2762,13 +2768,13 @@ fun GroupTrackScreen(
                         was.forEach { (t, v) -> gtSetDisplay(t, v) }
                     }
                 },
-                trailsChanged = { webViewRef.value?.evaluateJavascript("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}", null) },
+                trailsChanged = { mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") },
             ),
             grpColor = com.geeksville.mesh.convoy.grpAwarenessColor(),   // GRPONEMAP-2026-10-22: the live green / red / grey
             onRide = recordingState != RecordingState.CHECK_IN,   // SHELL11-2026-10-22: checked in or recording -> View replaces Add Route
             // HUDHIDE-2026-11-01 (Fred 18:10): three views -- Group -> My Cart -> No HUD -> Group
             onToggleView = { viewModel.setHudMode(when (hudMode) { HudMode.GROUP -> HudMode.MY_CART; HudMode.MY_CART -> HudMode.HIDDEN; else -> HudMode.GROUP }) },
-            onZoom = { d -> webViewRef.value?.evaluateJavascript(if (d > 0) "map.zoomIn()" else "map.zoomOut()", null) }
+            onZoom = { d -> mapJs(if (d > 0) "map.zoomIn()" else "map.zoomOut()") }
         )
         // GTROUTE1D-2026-10-23 (Fred 14:17): Route+ on TOP of the launch buttons; the toolbar opens top centre below RECORD.
         com.geeksville.mesh.grouptrack.GtRouteHost(
