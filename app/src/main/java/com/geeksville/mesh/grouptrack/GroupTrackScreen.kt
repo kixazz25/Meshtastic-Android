@@ -685,7 +685,7 @@ fun GroupTrackScreen(
                 // CHECKINSHAREFIX-2026-12-05: the shared screen gives the shared type -> Android's, field for field, as the first line, so the body below
                 // reads exactly as before (its rideId null test needs Android's own type).
                 val ci = ConvoyRideStore.CheckIn(shared.rideId, shared.rideName, shared.isPublic, shared.callsign, shared.role)
-                viewModel.checkIn.value = ci
+                viewModel.checkIn.value = shared   // VMSHARE-2026-12-05: the view model's check-in is the shared type (ci, Android's, for the body below)
                 viewModel.startRoleReports(ci.role)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not   // ROLEREPORT-2026-09-29 (Fred): the test run
                 // NOCARTPOP-2026-09-29 (Fred): SELECT CART no longer pops up after check-in -- it opens from the
                 // CHECKIN / SELECT CART button.
@@ -729,11 +729,9 @@ fun GroupTrackScreen(
         com.geeksville.mesh.grouptrack.GtEndOfRideForm(
             name = pendingTrackName,
             onNameChange = { pendingTrackName = it },
-            checkIn = viewModel.endingCheckIn?.let { c ->
-                com.grouptrack.shared.ride.GtRideStore.CheckIn(c.rideId, c.rideName, c.isPublic, c.callsign, c.role) },
+            checkIn = viewModel.endingCheckIn,   // VMSHARE-2026-12-05: already the shared type
             onSave = { gs ->
-                val survey = gs?.let { s -> com.geeksville.mesh.convoy.ConvoyRideStore.RideSurveyInput(
-                    s.rideId, s.rating, s.difficulty, s.recommend, s.notes, s.shareTrack) }
+                val survey = gs   // VMSHARE-2026-12-05: the view model's survey is the shared type, as the form gives it
                 showNameDialog = false
                 viewModel.pendingSurvey = survey
                 viewModel.finalizeTrack(pendingTrackName.trim(), context)
@@ -1584,7 +1582,7 @@ fun GroupTrackScreen(
                 set(v) { viewModel.showRecMenu.value = v }
             override fun radioConnected(): Boolean = GrpAwarenessLauncher.connected.value
             override fun openCheckIn() { showCheckIn = true }
-            override fun soloCheckIn() { ConvoyRideStore.checkIn(null, "", "rider")?.let { viewModel.checkIn.value = it } }
+            override fun soloCheckIn() { ConvoyRideStore.checkIn(null, "", "rider")?.let { viewModel.checkIn.value = com.grouptrack.shared.ride.GtRideStore.CheckIn(it.rideId, it.rideName, it.isPublic, it.callsign, it.role) } }   // VMSHARE-2026-12-05
             override fun backgroundLocationGranted(): Boolean = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
                 androidx.core.content.ContextCompat.checkSelfPermission(
                     context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION

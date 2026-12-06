@@ -45,6 +45,10 @@ kotlin {
             api("androidx.sqlite:sqlite:2.5.2")                  // the SQLiteConnection interface (part of this module's API)
             implementation(libs.kotlinx.serialization.json)     // org.json replacement (JsonElement API only, no plugin)
             implementation(libs.kotlinx.coroutines.core)        // STEP17G2E2A: the state data queue (coroutines in commonMain)
+            // VMLIB-2026-12-05 (Fred 12-05 20:45, step 3d): ConvoyViewModel moves to shared code as written -- it IS a ViewModel, so the shared
+            // module needs the multiplatform ViewModel (androidx 2.10.0, the version the app already uses; iOS included). api: the app's
+            // Hilt subclass extends the shared view model, so the type is part of this module's API.
+            api("androidx.lifecycle:lifecycle-viewmodel:2.10.0")
             // CMPPIPE-2026-11-18: the UI toolkit itself. The kmp.library.compose convention gives
             // only runtime + resources. compose.* accessors come from the org.jetbrains.compose
             // plugin that convention applies.

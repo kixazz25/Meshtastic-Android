@@ -33,7 +33,7 @@ private val Context.convoyDataStore: DataStore<Preferences>
 @Singleton
 class ConvoySettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : ConvoyVmSettings {   // VMSHARE-2026-12-05: the settings the shared view model reads -- these members, unchanged
     private val rs = GtRideSettings(GtSettingsAndroid(context), GtRideSettings.STORE) { LocalDate.now().toEpochDay() }
 
     private val _drop = MutableStateFlow(rs.signalDropMinutes())
@@ -43,14 +43,14 @@ class ConvoySettingsRepository @Inject constructor(
     private val _adm = MutableStateFlow(rs.admissionWindowHours())
     private val _removed = MutableStateFlow(rs.removedCartsForToday())
 
-    val signalDropMinutes: Flow<Float> = _drop
-    val signalLostMinutes: Flow<Float> = _lost
+    override val signalDropMinutes: Flow<Float> = _drop
+    override val signalLostMinutes: Flow<Float> = _lost
     val offTrackMiles: Flow<Float> = _off
-    val offTrackMilesSaved: Flow<Float?> = _offSaved
-    val admissionWindowHours: Flow<Int> = _adm
-    val removedCartsForToday: Flow<Map<String, String>> = _removed
+    override val offTrackMilesSaved: Flow<Float?> = _offSaved
+    override val admissionWindowHours: Flow<Int> = _adm
+    override val removedCartsForToday: Flow<Map<String, String>> = _removed
 
-    fun refresh() {   // SETTINGSHARE-2026-12-02: public -- the shared settings panel writes the store; Android re-reads it on close
+    override fun refresh() {   // SETTINGSHARE-2026-12-02: public -- the shared settings panel writes the store; Android re-reads it on close
         _drop.value = rs.signalDropMinutes(); _lost.value = rs.signalLostMinutes(); _off.value = rs.offTrackMiles()
         _offSaved.value = rs.offTrackMilesSaved(); _adm.value = rs.admissionWindowHours(); _removed.value = rs.removedCartsForToday()
     }
@@ -70,9 +70,9 @@ class ConvoySettingsRepository @Inject constructor(
     suspend fun setSignalLostMinutes(value: Float) { rs.setSignalLostMinutes(value); ConvoyConfig.LOST_MINUTES = value; refresh() }
     suspend fun setOffTrackMiles(value: Float) { rs.setOffTrackMiles(value); ConvoyConfig.OFF_TRACK_MILES = value; refresh() }
     suspend fun setAdmissionWindowHours(value: Int) { rs.setAdmissionWindowHours(value); refresh() }
-    suspend fun removeCart(nodeId: String, callsign: String) { rs.removeCart(nodeId, callsign); refresh() }
-    suspend fun clearRemovedCarts() { rs.clearRemovedCarts(); refresh() }
-    suspend fun reinstateCart(nodeId: String) { rs.reinstateCart(nodeId); refresh() }
+    override suspend fun removeCart(nodeId: String, callsign: String) { rs.removeCart(nodeId, callsign); refresh() }
+    override suspend fun clearRemovedCarts() { rs.clearRemovedCarts(); refresh() }
+    override suspend fun reinstateCart(nodeId: String) { rs.reinstateCart(nodeId); refresh() }
     suspend fun purgeStaleRemovedCarts() { rs.purgeStaleRemovedCarts(); refresh() }
 
     // STEP17G2B2-2026-11-12 TEST-ONLY (CODE RULE 3): the rider's DataStore values, READ ONLY, for the G2b-2 cert (GtCert17b2) -- kept until GtCertRun goes
