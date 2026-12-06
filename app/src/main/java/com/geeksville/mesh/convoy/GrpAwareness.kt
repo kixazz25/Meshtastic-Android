@@ -57,43 +57,9 @@ import kotlinx.coroutines.delay
  *    radio; no internet -> the settings built into the app) · APPLY RIDE TO RADIO · MESHTASTIC (temporary: today's
  *    unfold of the Meshtastic rail, kept until we are sure nothing else is needed from it).
  */
-object GrpAwarenessLauncher {
-    val showing = mutableStateOf(false)
-    val connected = mutableStateOf(false)
-    /** The time of the last radio traffic -- the label pulses when it changes. */
-    val pulseAt = mutableStateOf(0L)
-    fun open() {   // GRPMODE-2026-10-13: group awareness off -> the popup instead of the panel
-        if (!GroupMode.on.value) { GroupMode.askToActivate(); return }
-        showing.value = true
-    }
-    /** CHECKINCONNECT-2026-09-28 (Fred): opened by CHK IN with no radio -- once a radio connects, the check-in opens. */
-    var thenCheckIn = false
-    fun close() { showing.value = false; thenCheckIn = false }
-    fun pulse() { pulseAt.value = System.currentTimeMillis() }
-    /** CHECKINAPPLY-2026-09-28: the connected radio's node number (set from Main). CODE RULE 1: null = no radio. */
-    val myNodeNum = mutableStateOf<Int?>(null)
-    /** LINKFIX-2026-10-03 (Fred): the radio is TALKING. COMMHEALTH2-2026-10-11: from the comm side's link health, set by the tick. */
-    val talking = mutableStateOf(false)
-    /** LINKFIX-2026-10-03: the automatic reconnects failed -- ask the rider to turn the radio off and on. */
-    val powerCycle = mutableStateOf(false)
-    var powerCycleDismissed = false
-    /** LINKHB-2026-10-05: other carts in the tick array -- the power-cycle banner only shows while riding with a group. */
-    val ridingGroup = mutableStateOf(false)
-}
+// GRPLAUNCHSHARE-2026-12-05: GrpAwarenessLauncher MOVED AS IS to grouptrack-shared (convoy/GrpAwarenessLauncher.kt, same package) -- one copy, both platforms.
 
-/** The label's colour: green / red by connection, brightening briefly on each pulse. */
-@Composable
-fun grpAwarenessColor(): Color {
-    // LINKFIX-2026-10-03 (Fred): green only while the radio is TALKING; a connected-but-silent radio is red.
-    // GRPSTATUS-2026-10-24 (Fred 12:08): a STATUS light keeps its own colours -- green / red / grey, never the scheme's text colour.
-    val base = if (!GroupMode.on.value) Color(0xFF5A6470)   // GRPMODE-2026-10-13: greyed while group awareness is off
-        else if (GrpAwarenessLauncher.connected.value && GrpAwarenessLauncher.talking.value) Color(0xFF35C46A) else Color(0xFFE0453A)
-    var lit by remember { mutableStateOf(false) }
-    val at = GrpAwarenessLauncher.pulseAt.value
-    LaunchedEffect(at) { if (at > 0L) { lit = true; delay(400); lit = false } }
-    val alpha by animateFloatAsState(if (lit) 1f else 0.62f, label = "grpPulse")
-    return base.copy(alpha = alpha)
-}
+// GRPLAUNCHSHARE-2026-12-05: grpAwarenessColor() MOVED AS IS to grouptrack-shared (convoy/GrpAwarenessLauncher.kt, same package).
 
 // GRPSHARE-2026-12-04: hasInternet() removed -- no caller since NOWEBCLIENT-2026-09-29 (RADIO SETTINGS always opens the built-in settings).
 
