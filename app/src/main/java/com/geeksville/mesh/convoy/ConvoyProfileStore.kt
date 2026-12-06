@@ -51,6 +51,8 @@ object ConvoyProfileStore {
     fun load(): RiderProfile? = store.load()?.let {
         RiderProfile(it.userId, it.firstName, it.lastName, it.callsign, it.email, it.cell, it.defaultRole, it.vehicleType, it.team)
     }
+    /** CHECKINSHARE-2026-12-05: the same row as the shared type -- the shared check-in reads it. */
+    fun loadShared(): com.grouptrack.shared.net.GtRiderProfile? = store.load()
 
     /** Creates the profile, or updates it when one exists. Callsign and email are required. Returns the user_id, or null. */
     fun save(p: RiderProfile): String? =

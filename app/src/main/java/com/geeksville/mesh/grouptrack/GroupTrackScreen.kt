@@ -664,13 +664,27 @@ fun GroupTrackScreen(
     // CHECKIN-2026-09-27 (Fred): the pre-ride CHECK-IN (its own file) -- the first state of the recording sequence.
     var showCheckIn by CheckInLauncher.showing   // CHECKINAPPLY-2026-09-28: shared -- the check-in reopens after a radio setup that failed
     if (showCheckIn) {
+        // CHECKINENV-2026-12-05: the platform's ride environment (GtRideStore.env) -- Android installs it lazily, and the old screen's first
+        // ConvoyRideStore call did it as a side effect (ConvoyRideStore init -> GtRidesAndroid.ready). The shared screen calls GtRideStore
+        // directly, so Android installs it here, as the iPad does at startup (GtIosRideEnv).
+        GtRidesAndroid.ready()
         CheckInSheet(
+            // CHECKINSHARE-2026-12-05: the shared check-in (Android's ConvoyCheckIn.kt, moved as is) -- Android's values
+            radioOn = GrpAwarenessLauncher.connected.value,
+            nodeNum = GrpAwarenessLauncher.myNodeNum.value,
+            config = com.geeksville.mesh.comm.CommAccess.config(context),
+            loadProfile = { ConvoyProfileStore.loadShared() },
+            onOpenGrpAwareness = { GrpAwarenessLauncher.thenCheckIn = true; GrpAwarenessLauncher.open() },
+            help = { com.geeksville.mesh.grouptrack.GtHelpButton("record.checkin") },
             // HELDROLE-2026-09-29 (Fred): the roles already held -- the SAME node list the group check-in panel (SELECT CART) shows,
             // other carts only (my own cart excluded, so re-checking in with my own role is never a conflict).
             heldBy = convoyState.nodes
                 .filter { !it.isMyCart && it.rideRole in setOf("leader", "middle", "tail_gunner") }
                 .associate { it.rideRole to it.callsign.ifBlank { it.nodeId } },
-            onDone = { ci, showOnMap ->
+            onDone = { shared, showOnMap ->
+                // CHECKINSHAREFIX-2026-12-05: the shared screen gives the shared type -> Android's, field for field, as the first line, so the body below
+                // reads exactly as before (its rideId null test needs Android's own type).
+                val ci = ConvoyRideStore.CheckIn(shared.rideId, shared.rideName, shared.isPublic, shared.callsign, shared.role)
                 viewModel.checkIn.value = ci
                 viewModel.startRoleReports(ci.role)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not   // ROLEREPORT-2026-09-29 (Fred): the test run
                 // NOCARTPOP-2026-09-29 (Fred): SELECT CART no longer pops up after check-in -- it opens from the

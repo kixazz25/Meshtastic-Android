@@ -1,6 +1,9 @@
 package com.geeksville.mesh.convoy
 
 import com.geeksville.mesh.grouptrack.Gt   // STD1-2026-10-24
+import com.grouptrack.comm.CommConfig   // CHECKINSHARE-2026-12-05
+import com.grouptrack.shared.net.GtRiderProfile   // CHECKINSHARE-2026-12-05
+import com.grouptrack.shared.ride.GtRideStore   // CHECKINSHARE-2026-12-05
 import androidx.compose.foundation.layout.heightIn   // CHECKINTIGHT-2026-09-29
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,17 @@ import androidx.compose.ui.unit.sp
  *    CHECK IN runs the configurator's own apply on that ride first, then checks in (or reopens, choices kept).
  * Completing the check-in does NOT start recording: the button then reads REC (a second tap records).
  */
+/**
+ * CHECKINSHARE-2026-12-05 (Fred 12-05 19:31 "share the screens ... share the process code from a common source"): THIS FILE MOVED AS IS from
+ * app/.../convoy/ConvoyCheckIn.kt -- Android's check-in, the one both platforms draw. Only the platform's values changed:
+ *   GrpAwarenessLauncher.connected / .myNodeNum / thenCheckIn + open()  -> radioOn / nodeNum / onOpenGrpAwareness (the platform's radio)
+ *   lastAppliedRide(LocalContext, ..)                                   -> GtRadioApply.lastAppliedRide(config, ..) (the same rule, shared)
+ *   ConvoyProfileStore.load()                                           -> loadProfile() (the platform's profile database)
+ *   ConvoyRideStore.* (Android's front door)                            -> GtRideStore.* (what it called -- the same fields)
+ *   java.time.LocalDate.now() / NetworkGenerator.DEFAULT_CHANNEL        -> GtRideStore.env.today() / .defaultChannel (the same values)
+ *   GtHelpButton("record.checkin") (needs Android's context)            -> help()
+ * The iPad's transcription (grouptrack/GtCheckInSheet.kt) retires when the iPad draws this one.
+ */
 /** CHECKINAPPLY-2026-09-28 (Fred): the check-in's switch, shared -- it closes while the radio is set up for the ride and
  *  reopens with the rider's choices if that setup fails. */
 object CheckInLauncher {
@@ -50,14 +64,17 @@ object CheckInLauncher {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: () -> Unit,
-                 heldBy: Map<String, String>) {   // HELDROLE-2026-09-29: special role -> the callsign of ANOTHER cart holding it (as SELECT CART shows)   // CHECKINMAP: + show on the ride map
-    val me = remember { ConvoyProfileStore.load() }
-    val rides = remember { ConvoyRideStore.openRecentRides() }
-    val today = remember { java.time.LocalDate.now().toString() }
+fun CheckInSheet(onDone: (GtRideStore.CheckIn, Boolean) -> Unit, onCancel: () -> Unit,
+                 heldBy: Map<String, String>,
+                 // CHECKINSHARE-2026-12-05: the platform's values -- device facts and actions, no rules
+                 radioOn: Boolean, nodeNum: Int?, config: CommConfig, loadProfile: () -> GtRiderProfile?,
+                 onOpenGrpAwareness: () -> Unit, help: @Composable () -> Unit) {   // HELDROLE-2026-09-29: special role -> the callsign of ANOTHER cart holding it (as SELECT CART shows)   // CHECKINMAP: + show on the ride map
+    val me = remember { loadProfile() }
+    val rides = remember { GtRideStore.openRecentRides() }
+    val today = remember { GtRideStore.env.today() }
     val todays = rides.filter { it.date == today }
     val roles = listOf("leader" to "Leader", "rider" to "Rider", "middle" to "Middle", "tail_gunner" to "Tail gunner")
-    fun defaultRole(r: ConvoyRideStore.RideChoice?): String {
+    fun defaultRole(r: GtRideStore.RideChoice?): String {
         if (r != null && me != null && r.organizerId == me.userId) return "leader"
         val d = (me?.defaultRole ?: "rider").lowercase().replace(' ', '_')
         return if (roles.any { it.first == d }) d else "rider"
@@ -73,20 +90,18 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
     var showOnMap by remember { mutableStateOf(kept?.showOnMap ?: true) }
     // CHECKINAPPLY-2026-09-28 (Fred): is the connected radio on THIS ride's network? Compared by NETWORK -- a radio
     // applied from another ride on the same network (e.g. the organizer's own) is already right.
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val radioOn = GrpAwarenessLauncher.connected.value
-    val nodeNum = GrpAwarenessLauncher.myNodeNum.value
-    val last = remember(nodeNum, radioOn) { lastAppliedRide(ctx, nodeNum) }   // (rideId, title), or null
-    val chosenNet = remember(chosen?.rideId) { chosen?.rideId?.let { ConvoyRideStore.rideForEdit(it)?.configId } }
-    val lastNet = remember(last) { last?.first?.let { ConvoyRideStore.rideForEdit(it)?.configId } }
+    // CHECKINSHARE-2026-12-05: radioOn / nodeNum are the platform's (Android: GRP Awareness's connected flag and node number)
+    val last = remember(nodeNum, radioOn) { com.grouptrack.shared.comm.GtRadioApply.lastAppliedRide(config, nodeNum) }   // (rideId, title), or null
+    val chosenNet = remember(chosen?.rideId) { chosen?.rideId?.let { GtRideStore.rideForEdit(it)?.configId } }
+    val lastNet = remember(last) { last?.first?.let { GtRideStore.rideForEdit(it)?.configId } }
     // DEFAULTNET-2026-10-10: a ride on the GroupTrack default network needs setup only if this radio was moved to
     // another ride's network; a radio never applied (lastNet null) is on the default from install.
-    val onDefault = chosenNet == com.grouptrack.core.NetworkGenerator.DEFAULT_CHANNEL
+    val onDefault = chosenNet == GtRideStore.env.defaultChannel
     val needsSetup = chosen != null && radioOn &&
         (if (onDefault) (lastNet != null && lastNet != chosenNet) else (lastNet == null || lastNet != chosenNet))
     // NORIDEDEFAULT-2026-10-10 (Fred): "No scheduled ride" uses the GroupTrack default config unless the rider asks
     // otherwise. The radio is on the default if it was never applied (install) or last got the default / a default ride.
-    val radioOnDefault = last == null || lastNet == com.grouptrack.core.NetworkGenerator.DEFAULT_CHANNEL ||
+    val radioOnDefault = last == null || lastNet == GtRideStore.env.defaultChannel ||
         (last.first == null && last.second == "GroupTrack default")
     var keepRadioAsIs by remember { mutableStateOf(false) }
     val noRideNeedsDefault = picked && chosen == null && radioOn && !radioOnDefault && !keepRadioAsIs
@@ -103,7 +118,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
         title = {   // CHKINSTD-2026-10-22 (Fred 12:19): the standard top bar -- HELP ✕ top right
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Check in", modifier = Modifier.weight(1f))
-                com.geeksville.mesh.grouptrack.GtHelpButton("record.checkin")
+                help()
                 com.geeksville.mesh.grouptrack.GtCloseButton(onCancel)
             }
         },
@@ -189,7 +204,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                 // CHECKINRADIO-2026-09-28 (Fred): NO RADIO, NO CHECK-IN -- every check-in, No scheduled ride included.
                 if (!radioOn) {
                     Text("\u26D4 You can't check in without a radio. Connect it in GRP Awareness.", color = Gt.bad, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { onCancel(); GrpAwarenessLauncher.thenCheckIn = true; GrpAwarenessLauncher.open() }) { Text("OPEN GRP AWARENESS") }   // GRPSHARE-2026-12-04: CHECKINCONNECT was dead -- nothing set the flag
+                    TextButton(onClick = { onCancel(); onOpenGrpAwareness() }) { Text("OPEN GRP AWARENESS") }   // GRPSHARE-2026-12-04: CHECKINCONNECT was dead -- nothing set the flag
                 }
                 // CHECKINAPPLY-2026-09-28 (Fred): the radio against this ride -- CHECK IN sets it up when needed.
                 if (radioOn) chosen?.let { c ->
@@ -208,12 +223,12 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                     // NORIDEDEFAULT-2026-10-10: the radio back to the GroupTrack default FIRST (the configurator's own apply),
                     // then check in with no ride -- or reopen with the choices kept if the setup fails.
                     CheckInLauncher.pending = CheckInLauncher.Pending(null, callsign, role, false, "")
-                    RadioConfigLauncher.autoRideId = com.grouptrack.core.NetworkGenerator.DEFAULT_CHANNEL
+                    RadioConfigLauncher.autoRideId = GtRideStore.env.defaultChannel
                     RadioConfigLauncher.onAutoResult = { ok ->
                         val p = CheckInLauncher.pending
                         if (ok && p != null) {
                             CheckInLauncher.pending = null
-                            ConvoyRideStore.checkIn(null, p.callsign, p.role)?.let { onDone(it, false) }
+                            GtRideStore.checkIn(null, p.callsign, p.role)?.let { onDone(it, false) }
                         } else {
                             CheckInLauncher.pending = p?.copy(error = "The radio was not set back to the GroupTrack default \u2014 CHECK IN to try again, or tick Keep my radio as it is.")
                             CheckInLauncher.showing.value = true
@@ -231,7 +246,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                         val p = CheckInLauncher.pending
                         if (ok && p != null) {
                             CheckInLauncher.pending = null
-                            ConvoyRideStore.checkIn(c, p.callsign, p.role)?.let { onDone(it, p.showOnMap) }
+                            GtRideStore.checkIn(c, p.callsign, p.role)?.let { onDone(it, p.showOnMap) }
                         } else {
                             CheckInLauncher.pending = p?.copy(error = "The radio was not set up for " + c.name + " \u2014 CHECK IN to try again.")
                             CheckInLauncher.showing.value = true
@@ -239,7 +254,7 @@ fun CheckInSheet(onDone: (ConvoyRideStore.CheckIn, Boolean) -> Unit, onCancel: (
                     }
                     onCancel()                 // the check-in closes while the radio is set up
                     RadioConfigLauncher.open()
-                } else ConvoyRideStore.checkIn(chosen, callsign, role)?.let { onDone(it, chosen != null && showOnMap) }
+                } else GtRideStore.checkIn(chosen, callsign, role)?.let { onDone(it, chosen != null && showOnMap) }
             }) { Text("CHECK IN") }
         },
         // CHKINSTD-2026-10-22: the bottom Cancel is gone -- ✕ at the top replaces it.
