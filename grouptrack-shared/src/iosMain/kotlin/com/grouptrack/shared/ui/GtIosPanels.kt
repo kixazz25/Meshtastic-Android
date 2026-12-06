@@ -2616,16 +2616,19 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                 // ⚠ ON THE SIMULATOR this opens and shows "You can't check in without a radio" with
                 // CHECK IN disabled -- Android's own CHECKINRADIO-2026-09-28 behaviour, and CORRECT here.
                 if (com.geeksville.mesh.grouptrack.GtCheckIn.showing.value) {
-                    com.geeksville.mesh.grouptrack.GtCheckInSheet(
+                    // IOSCHECKIN-2026-12-05 (step 5, iPad 1): the SHARED check-in screen -- Android's ConvoyCheckIn.kt, moved at step 1
+                    // (CHECKINSHARE) -- replaces the iPad's transcription GtCheckInSheet. The iPad's values, device facts only:
+                    // nodeNum = this radio's number (GtIosCommIdentity, the board's own answer); heldBy = the roles other carts hold,
+                    // Android's own expression over the board's convoy state (closes H3: nodeNum was null, heldBy empty).
+                    // GtRideStore.env is installed at the iPad's startup (GtIosRideEnv), so no ready() call is needed here.
+                    com.geeksville.mesh.convoy.CheckInSheet(
                         radioOn = radioConnected.value,
-                        // CODE RULE 1 + the contract's own words: CommIdentity says "null = the transport
-                        // has not yet reported it". There is no iOS CommIdentity actual yet (N's work), so
-                        // null is the contract being used correctly, not a stub.
-                        nodeNum = null,
-                        // The roles other carts hold. The iPad has no group role map yet -- carded.
-                        heldBy = emptyMap(),
+                        nodeNum = identity.current()?.id?.toIntOrNull(),
                         config = commConfig,
-                        fs = checkInFiles,
+                        loadProfile = { IosProfile.store.load() },
+                        heldBy = convoyState.value.nodes
+                            .filter { !it.isMyCart && it.rideRole in setOf("leader", "middle", "tail_gunner") }
+                            .associate { it.rideRole to it.callsign.ifBlank { it.nodeId } },
                         onDone = { ci, _ ->
                             com.geeksville.mesh.grouptrack.GtCheckIn.showing.value = false
                             recState.value = RecordingState.IDLE
@@ -2639,13 +2642,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onOpenGrpAwareness = {
                             com.geeksville.mesh.grouptrack.GtOpenModule.req.value = "grp"
                         },
-                        // CHECKINHELP2-2026-11-26: this was OMITTED, and GtCheckInSheet.kt:118
-                        // defaults it to {} -- so help() at :191 drew nothing and CHECK IN had no
-                        // HELP and no ISSUE. CODE RULE 1's own warning: an optional defers the "is
-                        // every caller wiring this correctly?" check to silent field discovery.
-                        // The id is the screen's own ("The manual page is 'record.checkin'").
-                        // iosHelp draws HELP *and* ISSUE, as Android's control does -- ISSUE-2026-10-24,
-                        // "wherever HELP is, ISSUE is".
+                        // The id is the screen's own ("The manual page is 'record.checkin'"); iosHelp draws HELP and ISSUE.
                         help = { iosHelp("record.checkin") },
                     )
                 }

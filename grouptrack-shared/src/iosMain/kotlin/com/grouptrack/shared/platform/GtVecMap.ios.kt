@@ -183,29 +183,15 @@ private class SpatialRunner(private val log: (String) -> Unit) {
         val my = ++seq
         dispatch_async(queue) {
             if (my != seq) return@dispatch_async          // a newer viewport already arrived
-            if (!opened) {
-                opened = true
-                val sp = gtFile("grouptrack_spatial.db")
-                val dp = gtFile("grouptrack_data.db")
-                spatial = if (!NSFileManager.defaultManager.fileExistsAtPath(sp)) null else try {
-                    val data = if (NSFileManager.defaultManager.fileExistsAtPath(dp))
-                        try { gtOpenDatabase(dp, true) } catch (e: Throwable) { null } else null
-                    GtSpatial(gtOpenDatabase(sp, true), data)
-                } catch (e: Throwable) {
-                    dispatch_async(dispatch_get_main_queue()) { log("could not open grouptrack_spatial.db: " + e.message) }
-                    null
-                }
-            }
-            val sp2 = spatial
-            if (sp2 == null) {
-                dispatch_async(dispatch_get_main_queue()) { log("NO spatial database in " + gtRoot()) }
-                return@dispatch_async
-            }
+            // IOSSPATIAL-2026-12-05 (step 5, iPad 2): the SHARED SpatialDisplayManager draws the layers -- Android's process
+            // (moved at 4b-2b, SPATIALSHARE) -- replacing this runner's own GtSpatial.viewport call. Page args are
+            // onViewportChanged(north, south, east, west, zoom); processViewport takes (south, west, north, east, zoom).
+            // The iPad keeps its coalescing (only the newest viewport is worked) and its frame save below.
             val t0 = NSDate().timeIntervalSince1970
-            val b = try { run { val d = display(); sp2.viewport(v[0], v[1], v[2], v[3], v[4].toInt(), d.first, d.second) } } catch (e: Throwable) {
-                dispatch_async(dispatch_get_main_queue()) { log("query failed: " + e.message) }
-                return@dispatch_async
-            }
+            val d = display()
+            val w0 = web
+            com.geeksville.mesh.convoy.SpatialDisplayManager.processViewport(v[1], v[3], v[0], v[2], v[4].toInt(), d.first, d.second,
+                if (w0 == null) null else { js, done -> (web ?: w0).evaluateJavaScript(js) { res, _ -> done?.invoke(res?.toString() ?: "null") } })
             val ms = ((NSDate().timeIntervalSince1970 - t0) * 1000).toInt()
             // IOSFRAMEWRITE-2026-11-21: save the frame the rider is looking at, so the next launch opens here
             // instead of the page default (zoom 4, mid-US) where trails are below TRAILS_MIN_ZOOM.
@@ -227,18 +213,41 @@ private class SpatialRunner(private val log: (String) -> Unit) {
                     }
                 }
             }
-            dispatch_async(dispatch_get_main_queue()) {
-                val w = web ?: return@dispatch_async
-                b.js.forEach { js ->
-                    w.evaluateJavaScript(js) { res, _ ->
-                        val r = res?.toString() ?: ""
-                        if (r.startsWith("ERR")) log("PAGE " + r.take(160))
-                    }
-                }
-                log("app z" + v[4].toInt() + " · " + b.counts.entries.joinToString(" · ") { it.key + " " + it.value } + " · query " + ms + " ms")
-            }
+            dispatch_async(dispatch_get_main_queue()) { log("app z" + v[4].toInt() + " -- SpatialDisplayManager " + ms + " ms") }
         }
     }
+}
+
+/** IOSSPATIAL-2026-12-05 (step 5, iPad 2): the iPad's PRIMITIVES for the shared SpatialDisplayManager -- what Android's
+ *  installSpatialDisplay gives it: the spatial database (its path; [ident] is ONE object, so the shared queries are opened once and
+ *  re-opened only if the file appears later), the data database's path, the land tables, the main queue and a worker queue.
+ *  Device facts only. Installed with MapStateStore's file pieces (IosFiles / IosImportPaths, the same objects the frame code uses). */
+@OptIn(ExperimentalForeignApi::class)
+private object IosSpatialHost : com.geeksville.mesh.convoy.SpatialDisplayHost {
+    private val ident = Any()
+    private var writer: androidx.sqlite.SQLiteConnection? = null
+    private val worker = dispatch_queue_create("gt.spatial.draw", null)
+    private fun exists(p: String) = NSFileManager.defaultManager.fileExistsAtPath(p)
+    /** Android: SpatialDbManager.init (opens / creates its databases). The iPad's are made at startup; nothing to open here. */
+    override fun ensureOpen() {}
+    override fun spatialDb(): com.geeksville.mesh.convoy.SpatialDbRef? =
+        gtFile("grouptrack_spatial.db").let { p -> if (exists(p)) com.geeksville.mesh.convoy.SpatialDbRef(ident, p) else null }
+    override fun extensionDbPath(): String? = gtFile("grouptrack_data.db").takeIf { exists(it) }
+    /** Android: LandAreas.createTables(SpatialDbManager.getSpatialDb()) -- the same shared call on a writable connection. */
+    override fun createLandTables() {
+        val c = writer ?: gtOpenDatabase(gtFile("grouptrack_spatial.db"), false).also { writer = it }
+        com.geeksville.mesh.convoy.LandAreas.createTables(c)
+    }
+    override fun post(block: () -> Unit) { platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue()) { block() } }
+    override fun background(block: () -> Unit) { platform.darwin.dispatch_async(worker) { block() } }
+}
+
+/** IOSSPATIAL-2026-12-05: install the iPad's pieces of the shared map state and display (Android: MeshUtilApplication.onCreate).
+ *  Called when the map is first composed; step 5 moves it to the iPad's startup with the rest. */
+internal fun installIosMapShared() {
+    com.geeksville.mesh.convoy.MapStateStore.files = IosFiles()
+    com.geeksville.mesh.convoy.MapStateStore.paths = IosImportPaths()
+    com.geeksville.mesh.convoy.SpatialDisplayManager.host = IosSpatialHost
 }
 
 /** TILESERVE-2026-12-05: the iPad's PRIMITIVES for the shared GtVecServe -- nothing else. Tiles are read through the same
@@ -398,7 +407,7 @@ fun GtVecMap(
     displayState: () -> Pair<Map<String, Int>, Map<String, Set<String>?>>,
 ) {
     // VECSTORE-2026-11-18: onViewportChanged drives the spatial layer, exactly as on Android.
-    val runner = remember { SpatialRunner { s -> onMessage("spatial", s) } }
+    val runner = remember { installIosMapShared(); SpatialRunner { s -> onMessage("spatial", s) } }   // IOSSPATIAL-2026-12-05: the shared display's iPad pieces first
     runner.display = displayState   // VIEWFILTER-2026-11-19: re-bound every recomposition, so it never goes stale
     val messages = remember {
         GtVecMessages { fn, args ->
