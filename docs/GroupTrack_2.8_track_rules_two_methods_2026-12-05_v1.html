@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>GroupTrack 2.8 -- track rules, two methods: MY CART and LEAD CART (2026-12-05 v1)</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Arial,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#222;line-height:1.45}
+h1{font-size:22px}h2{font-size:18px;margin-top:28px;border-bottom:2px solid #ccc}h3{font-size:15px;margin-top:18px}
+table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #bbb;padding:6px 8px;vertical-align:top;font-size:13.5px}
+th{background:#eee;text-align:left}.want{background:#eef8ee}.bad{background:#fbeeee}.open{background:#fff8e0}code{font-size:12.5px}
+</style></head><body>
+<h1>Track rules as two methods: MY CART and LEAD CART</h1>
+<p>2026-12-05, written for the rules discussion Fred opened at 14:10 (&ldquo;explore the rules as two methods, my cart and lead cart, so we
+have the proper rules for each method&rdquo;). Source: the code as it stands at commit 0f39e1713 (shared <code>TrackRules.kt</code>,
+<code>GtRide.kt</code>, <code>LeadEstimate.kt</code>; Android <code>ConvoyGpsService.kt</code>, <code>TabletPosition.kt</code>), the
+12-05 13:10 drive (&ldquo;fred test&rdquo;, Droid 1 = the lead) and Fred's words of 13:56&ndash;14:09. Checklist rows 32 (RECAUDIT) and
+33 (ESTFILL).</p>
+
+<h2>Fred's direction (12-05, his words)</h2>
+<ul>
+<li>14:09 &ldquo;my cart is always going to have GPS. It should always be fixed to known tracks. It should never need or use an estimate.
+Lead cart is where estimate was used but you were applying it to the my cart track.&rdquo;</li>
+<li>14:08 &ldquo;lead track is a separate route path with its own rules. They are not the same.&rdquo;</li>
+<li>14:05 &ldquo;fill is fine, estimating positions is the issue.&rdquo; 14:00 &ldquo;turn the estimate process off for now ... get the basic process with two carts that hear each other running properly.&rdquo;</li>
+<li>13:47 &ldquo;there is no reason the android should be writing proper positions and the iPad is not.&rdquo; 13:43 the rules over distance and time are PROCESS; the primitives are how and where we get GPS data.</li>
+</ul>
+
+<h2>Where the code mixes the two today</h2>
+<p>Both methods run the SAME writer, <code>TrackWriter</code>, with the same gap rule and the same fill. MYCARTRAW (10-19) kept my cart raw
+(<code>fill = false</code>); MYCARTSNAP (11-19) switched my cart to <code>fill = true</code> to get its track onto the trails -- which gave
+my cart the LEAD's estimator. There is no separate &ldquo;fix my point to the trail&rdquo; step anywhere in the code: a normal point is
+written where GPS put it (rule DIRECT); only a GAP is drawn along a line. The 13:10 drive shows the result: loop 1 real (52 points, 3 s),
+loop 2 invented by the fill while Fred stood at home (50 points, 15&ndash;17-decimal coordinates, 0.4&ndash;1.8 mph in the log) -- the
+5 m rule dropped his standing fixes, the writer saw 78 s between written points, called it a gap, and filled along his own loop.</p>
+
+<h2>Method 1 -- MY CART</h2>
+<table>
+<tr><th style="width:22%">Step</th><th style="width:39%">The code today</th><th>Fred's rule (12-05)</th></tr>
+<tr><td>Input</td><td>The tablet's GPS: Android fused, high accuracy, every 3 s (<code>TabletPosition</code>); iPad Core Location, best accuracy.
+A tablet with no GPS uses its radio's fixes (Android <code>useRadioGps</code>; iPad hard-coded off).</td>
+<td class="want">My cart always has GPS. (The no-GPS radio fallback: <b>open</b>, see below.)</td></tr>
+<tr><td>Fix gates (recorder)</td><td>Android: a fix worse than 30 m is dropped; a fix under 5 m from the last recorded is dropped; only while
+RECORDING; 25 min within 50 ft = sleep; distance summed. iPad: NONE of these (RECAUDIT 1, 2, 8, 9) -- the 13:05 zigzag.</td>
+<td class="want">Same rules on both (process, shared). No reason for one device to record good positions and the other not.</td></tr>
+<tr><td>Gap</td><td class="bad">R2: more than 4 s AND more than 5 m since the last WRITTEN point = a gap. Written, not received: points the
+5 m rule dropped do not count, so standing still makes a &ldquo;gap&rdquo;.</td>
+<td class="want">No gap concept for my cart: it is always heard (its own GPS).</td></tr>
+<tr><td>Fill (estimate)</td><td class="bad">Since MYCARTSNAP 11-19: the lead's fill -- along the displayed route (if it is the only one), else the
+known track / trail he was on, a junction WAIT (R5), believed when drivable at 50 mph in the gap's time (GAPFILL), filled points get
+interpolated times.</td><td class="want">NEVER. My cart never estimates.</td></tr>
+<tr><td>Fixed to known tracks</td><td class="bad">Not in the code. A normal point is written raw (DIRECT).</td>
+<td class="want">ALWAYS: each point fixed to the known track it is on.</td></tr>
+<tr><td>Written</td><td>Android: the GPX, point by point, flushed (crash-safe), with time and elevation; the screen draws the same points.
+iPad: held in memory until END, saved from WKT -- no time, no elevation (RECAUDIT 3, 4).</td>
+<td class="want">One recorder, shared: the GPX written point by point on both.</td></tr>
+</table>
+<h3 class="open">My cart -- decisions to make</h3>
+<table>
+<tr class="open"><td style="width:4%">M1</td><td>REACH: how far from a known line a point may be and still be fixed onto it. Proposed: 50 m (the reach R4 and
+the polyline pins use). Beyond it: the point stays where GPS put it.</td></tr>
+<tr class="open"><td>M2</td><td>WHICH LINES ARE &ldquo;KNOWN&rdquo;: trails (OSM / imported), saved tracks, the rider trails written by
+RiderTrailWriter, the displayed route? And the order when several are within reach (today's fill order: displayed route, then known
+tracks, then trails).</td></tr>
+<tr class="open"><td>M3</td><td>FORKS: two lines within reach -- stay on the line the previous point was on (no branch guessed), as ESTGUIDE does
+for the estimate? Or the nearest?</td></tr>
+<tr class="open"><td>M4</td><td>BETWEEN TWO FIXED POINTS on the same line: the GPX gets the two points only (straight between them on screen), or the
+line's own vertices between them (drawn ON the trail, no invented position -- only the line's shape)?</td></tr>
+<tr class="open"><td>M5</td><td>TIME AND ELEVATION of a fixed point: the fix's own (only the position moves). Also: the GPX writes local time
+labelled Z today (13:10 written 13:10Z) -- fix to true UTC.</td></tr>
+<tr class="open"><td>M6</td><td>A TABLET WITHOUT GPS (radio fixes, every 6&ndash;30 s): same rules as above, or treated as a lead-style report stream?</td></tr>
+</table>
+
+<h2>Method 2 -- LEAD CART</h2>
+<table>
+<tr><th style="width:22%">Step</th><th style="width:39%">The code today</th><th>Fred's rule (12-05)</th></tr>
+<tr><td>Input</td><td>The lead's radio reports received while REC is on (into GtRide's queue, newest-first order kept: TRACKORDER -- an
+older report never draws the track backwards). The lead's GAP POLYLINE (its own real points across its radio dead air, port 78).</td>
+<td class="want">The lead track is its own path with its own rules.</td></tr>
+<tr><td>Gap</td><td>R2: more than 4 s AND more than 5 m between written points. NOTE: the lead reports every 6&ndash;30 s, so almost every
+pair of reports is a &ldquo;gap&rdquo; -- the lead track is mostly fill.</td><td class="open">Open: L1.</td></tr>
+<tr><td>Fill</td><td>Along the displayed route when it is the only route on the map; else the known track / trail the lead was on; WAIT at a
+junction until the next report decides (R5); believed when drivable at 50 mph in the gap's time; a lead moving over its last 30 s
+(&ge; 3 mph) must fill at least 3 mph &times; the silence (MOVINGFILL); else a straight line.</td>
+<td class="want">&ldquo;Fill is fine&rdquo; (14:05) -- this is where it belongs.</td></tr>
+<tr><td>Correction</td><td>The gap polyline PINS the track: inferred points in its window are replaced by the lead's real points; a pin
+more than 50 m from every known line near it is shown as a DOT, never joined.</td><td>Unchanged.</td></tr>
+<tr><td>Trim</td><td>The display is cut where MY CART has reached the lead's line (within 50 m, searching forward, no further than I have
+driven + 150 m). The written lead track stays whole.</td><td>Unchanged.</td></tr>
+<tr><td>Off-track</td><td>Metres from a cart to the lead track, against the off-track setting.</td><td>Unchanged.</td></tr>
+<tr><td>Estimated position (silent lead)</td><td>SILENT = nothing for 2.5 &times; its usual report gap, at least 12 s. The lead blinks; the
+estimate moves along the displayed route (only route on the map) or the track / trail it was on, at its average moving speed, and stops at
+the next junction, when it was slower than 3 mph, at the route's end, or after 10 minutes. Heard again: the estimate ends, its error goes to
+the ride statistics.</td><td class="want">OFF for now (ESTOFF v2, ready to apply): &ldquo;estimating positions is the issue&rdquo;.</td></tr>
+</table>
+<h3 class="open">Lead cart -- decisions to make</h3>
+<table>
+<tr class="open"><td style="width:4%">L1</td><td>THE GAP for the lead: 4 s / 5 m makes nearly every report a gap (reports are 6&ndash;30 s apart).
+Should the lead's gap be tied to its own reporting interval (e.g. a missed report), with consecutive on-time reports joined along the line
+they are on?</td></tr>
+<tr class="open"><td>L2</td><td>THE ESTIMATED POSITION: back on when, and with which of its rules (silent threshold, junction stop, 10-minute hold)?</td></tr>
+<tr class="open"><td>L3</td><td>A LEAD THAT IS ME (the lead tablet): its own lead track is its MY CART track (method 1) -- it must never run the lead
+fill on itself. Confirm that the lead tablet draws only its my-cart track.</td></tr>
+</table>
+
+<h2>What follows from the two methods</h2>
+<ul>
+<li>MY CART gets its own writer rule: fix each point to the known line (M1&ndash;M5), never a fill. The lead's <code>TrackWriter</code> fill is
+taken off my cart.</li>
+<li>LEAD CART keeps the fill, pins, trim and off-track; its estimated position stays OFF until L2 is settled.</li>
+<li>The recorder (RECORDERSHARE) moves to shared code so both devices run method 1 the same way: gates, the GPX written point by point,
+sleep, distance; the iPad gets the trails source (TrackGrounds) so it has known lines to fix to.</li>
+</ul>
+</body></html>

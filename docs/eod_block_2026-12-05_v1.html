@@ -1,0 +1,100 @@
+<h2 id="eod1205">&#11088;&#11088;&#11088;&#11088;&#11088; EOD 2026-12-05 (evening 18:46&ndash;23:13) &mdash; START HERE 12-06: THE CHECK-IN / RECORD CHAIN AND THE MAP HOST MOVED TO SHARED CODE; iPAD STEP 5 STARTED</h2>
+
+<p><b>You are a new employee walking into a complex problem. Read all of this section before the first tool call.</b> It replaces the evening's working notes (project docs <code>claude/GroupTrack_2.8b_record_chain_move_2026-12-05.md</code> and <code>claude/GroupTrack_2.8b_step4_groupTrackScreen_design_2026-12-05.md</code>) &mdash; everything in them is here.</p>
+
+<h3>1. Fred's governing objectives (stated 12-05 19:31 &mdash; do not reinterpret)</h3>
+<ol>
+<li><b>Minimize process code changes.</b> Move running Android code as is, warts and all (19:06: &ldquo;the objective is to move the running code between platforms, not clean it up and rewrite. minimize the variables for troubleshooting&rdquo;).</li>
+<li><b>Share the screens.</b></li>
+<li><b>Share primitives that have no process rules.</b> A seam is a device fact or action only (GPS feed, clock, keep-alive, database handle, map call, toast). No distance / time / file rules in a seam. No new seam without a discussion.</li>
+<li><b>Share the process code from a common source.</b> Android is the gold standard: its code is what moves.</li>
+<li><b>Every feature and process called end to end must be available on each platform.</b> Cradle to grave &mdash; everything a process calls moves with it; no arbitrary borders, no half processes.</li>
+</ol>
+<p>Fred does not want to inspect the work (19:32): &ldquo;my level of abstraction is solved by your insuring we have worked within those simple rules. your job is to execute that.&rdquo; Order agreed: Android first (whole files, primitives only), then the iPad onto the same shared files (step 5).</p>
+<p><b>Do not move code that can no longer run</b> (Fred 22:29&ndash;22:30, MapSourceManager): leave dead structure in place, list it for retirement, never port it.</p>
+
+<h3>2. Why the afternoon was rolled back (lesson)</h3>
+<p>MYCARTREC1/2/2C/2B/4 wrote a NEW recorder (GtMyCartRecorder) and a separate iPad record path instead of moving Android's &mdash; the same mistake that caused the bug (two processes conflated). Reverted in <b>03a7a5445</b>. The my-cart double loop is <b>MYCARTSNAP 0ede261c9 (11-19)</b>: MyCartProcess TrackWriter <code>fill = true</code> (the lead cart's gap fill on my cart). It is still in the code ON PURPOSE (moved as is); fix it as its own patch.</p>
+
+<h3>3. Commits tonight (all tested on Droid 1; log checked for app errors each time)</h3>
+<table><tr><th>Commit</th><th>Step</th><th>What moved</th><th>Tested</th></tr>
+<tr><td>03a7a5445</td><td>rollback</td><td>revert of 6ee7ed9ec 274d02e90 789dbacea 2632197c2 b29925716</td><td>&mdash;</td></tr>
+<tr><td>4d28e6ef2</td><td>1</td><td>Android's check-in screen (ConvoyCheckIn.kt) &rarr; shared; Android draws it. Fixes CHECKINSHAREFIX (cross-module smart cast) + CHECKINENV (GtRidesAndroid.ready() before CheckInSheet)</td><td>Droid 1</td></tr>
+<tr><td>591768479</td><td>2</td><td>ConvoyGpsService's record code &rarr; shared ConvoyRecorder (431 lines, verbatim); the service is Android's shell (ConvoyRecorderHost)</td><td>REC/END/save; full GPS walk pending daylight</td></tr>
+<tr><td>04d67697c</td><td>3a</td><td>ConvoyConfig &rarr; shared; TILE_DIR / TILE_SOURCES / ACTIVE_TILE_SOURCE stay Android as extension properties (ConvoyConfigAndroid.kt)</td><td>Droid 1</td></tr>
+<tr><td>4b44bb42a</td><td>3c</td><td>GrpAwarenessLauncher + grpAwarenessColor &rarr; shared (3b GroupMode was already shared, GtGroupMode)</td><td>Droid 1</td></tr>
+<tr><td>7a7499492</td><td>3d</td><td>lifecycle-viewmodel 2.10.0 in commonMain; ConvoyViewModel body &rarr; shared ConvoyViewModelShared (~992 lines); Android ConvoyViewModel = Hilt subclass + AndroidVmPlatform</td><td>start-up, board, check-in, roles, REC/PAUSE/CONTINUE/END, discard, save, radio config, settings, map download</td></tr>
+<tr><td>3fe6f94eb</td><td>4a</td><td>GroupTrackScreen: every JS call into the map page outside the map host &rarr; one <code>mapJs(js, done?)</code> primitive (48 calls)</td><td>8 checks; select-list order is not from this (see &sect;7)</td></tr>
+<tr><td>4b01caa2b</td><td>4b-1</td><td>The page's calls into the app: both bridge objects implement shared <code>ConvoyMapBridge</code> (14 methods, bodies unchanged); Android's @JavascriptInterface face is ConvoyMapBridgeJs</td><td>all taps, long-press, pan, Route+, area select, reused page</td></tr>
+<tr><td>c6ac9f9a4</td><td>4b-2</td><td>MapStateStore &rarr; shared (MAPSTATESHARE); SpatialDisplayManager &rarr; shared (SPATIALSHARE); onPageFinished on primitives (MAPLOAD: mapHasInternet, lastKnownFix, mainPost, mainPostDelayed)</td><td>cold start, online restore, offline centre, layers, land, fit, offline toggle, HTML version</td></tr>
+<tr><td>f3f347f7b</td><td>5 (iPad 1+2)</td><td>iPad draws the SHARED CheckInSheet (real nodeNum + heldBy &mdash; closes H3); iPad map layers drawn by the SHARED SpatialDisplayManager (IosSpatialHost); MapStateStore gets the iPad's IosFiles/IosImportPaths</td><td>compiled both, iOS app built + launched 23:08; <b>iPad checks NOT yet reported</b> (&sect;6)</td></tr>
+</table>
+
+<h3>4. Primitives &mdash; the complete table (check it BEFORE claiming anything is missing)</h3>
+<p>From the 11-30 EOD (&ldquo;ALL OF THESE EXIST. Create nothing.&rdquo;) plus tonight's. Fred 22:07: &ldquo;always check for existing primitives. we are in the home stretch and no usage is new.&rdquo;</p>
+<table><tr><th>Need</th><th>Primitive</th><th>Where</th></tr>
+<tr><td>String.format "%.2f" / "%,d"</td><td>GtFmt.f(x, n), GtFmt.d(v)</td><td>shared/text/GtFmt.kt (certified vs Java, 4.3M values)</td></tr>
+<tr><td>java.lang.Math</td><td>GtMath</td><td>shared/text</td></tr>
+<tr><td>SimpleDateFormat / Date</td><td>GtTime.local(clock.localNow(), pattern), GtTime.formatUtcSeconds</td><td>shared/text/GtTime.kt</td></tr>
+<tr><td>System.currentTimeMillis</td><td>GtClock.epochMs(); com.grouptrack.shared.nodes.nowMillis</td><td>shared</td></tr>
+<tr><td>Double.toString in text/WKT</td><td>GtJava.jd</td><td>THE HASH TRAP</td></tr>
+<tr><td>@Volatile / synchronized</td><td>kotlin.concurrent.Volatile, GtLock</td><td>shared/concurrent</td></tr>
+<tr><td>@JvmField</td><td>import kotlin.jvm.JvmField</td><td></td></tr>
+<tr><td>Throwable stack text</td><td>Throwable().stackTraceToString() (common Kotlin)</td><td></td></tr>
+<tr><td>all of org.json</td><td>GtOrgJson (byte-exact org.json on kotlinx); GtOsmLedger.Obj = mutable JSONObject; OrgJsonNames.kt = public org.json READ names over kotlinx JsonObject/JsonArray</td><td>shared/json, shared/osm, convoy/OrgJsonNames.kt</td></tr>
+<tr><td>java.io.File</td><td>okio Path + GtFiles (fs, setLastModified, lastModified, list)</td><td>shared/imports/GtImportEnv.kt</td></tr>
+<tr><td>folders</td><td>GtImportPaths (groupTrackRoot, tracksDir, dir, cacheDir, filesDir); GtStorage / GtStorageBase (rootReady = GroupTrackStorage.rootReady)</td><td>shared/imports, shared/storage</td></tr>
+<tr><td>bundled assets</td><td>GtImportPlatform.readAsset (Android: GtAssetsAndroid.text)</td><td>SEAM2ASSETS</td></tr>
+<tr><td>network</td><td>GtHttp.get, GtHttpBytes.getBytes, GtHttpFile.getToFile, GtTrailImport.fetchSourceToFile, findPlaces</td><td>shared/imports</td></tr>
+<tr><td>spatial / schema / DB handles</td><td>GtRead, GtWrite, GtSchema.ensure, GtHkEnv, gtOpenDatabase(path, readOnly)</td><td>shared/spatial, shared/db, shared/startup</td></tr>
+<tr><td>settings</td><td>GtSettings.store(name), GtSettingsAndroid, IosSettings</td><td></td></tr>
+<tr><td>panel chrome / help / toast</td><td>GtPanel(helpId), GtHelpLinks, the screen-message channel</td><td>&ldquo;resolved systematically &mdash; do not touch&rdquo;</td></tr>
+<tr><td>build facts</td><td>GtBuildInfo (appVersion, device) &mdash; GtBuildInfoAndroid / IosBuildInfo</td><td>shared/platform</td></tr>
+<tr><td colspan="3"><b>Added tonight</b></td></tr>
+<tr><td>run JS on the map page</td><td>mapJs(js, done?) (GroupTrackScreen local; iPad: WKWebView.evaluateJavaScript)</td><td>4a</td></tr>
+<tr><td>the page's calls into the app</td><td>ConvoyMapBridge (14 methods) + Android ConvoyMapBridgeJs; iPad: GtVecMap SHIM posts name\u0001[args] &rarr; to dispatch in step 5</td><td>4b-1</td></tr>
+<tr><td>map-load device facts</td><td>mapHasInternet(), lastKnownFix(): LatLngPoint?, mainPost, mainPostDelayed (GroupTrackScreen locals)</td><td>4b-2d</td></tr>
+<tr><td>MapStateStore device pieces</td><td>MapStateStore.files / .paths (lateinit), installed by installMapStateStore() in MeshUtilApplication.onCreate; iPad installIosMapShared()</td><td>4b-2a</td></tr>
+<tr><td>SpatialDisplayManager device pieces</td><td>SpatialDisplayHost (ensureOpen, spatialDb(): SpatialDbRef?, extensionDbPath, createLandTables, post, background) + SpatialMapJs; Android installSpatialDisplay(this); iPad IosSpatialHost</td><td>4b-2b</td></tr>
+<tr><td>recorder device pieces</td><td>ConvoyRecorderHost (clock, tracksDir, hasGps, startFeed(onFix), stopFeed, keepAlive(state))</td><td>2</td></tr>
+<tr><td>view model device pieces</td><td>ConvoyViewModelPlatform (~25 members, see AndroidVmPlatform) + ConvoyVmSettings (9)</td><td>3d</td></tr>
+<tr><td>check-in device values</td><td>CheckInSheet params: radioOn, nodeNum, config: CommConfig, loadProfile, onOpenGrpAwareness, help, heldBy</td><td>1</td></tr>
+</table>
+<p><b>Method 2a (11-30), proved again tonight:</b> do not port a file's API calls one by one &mdash; provide the original names ONCE at the bottom of the moved file (private extensions / typealiases over the shared primitive), and the body compiles unchanged. Precedents: HomeStateImportController (JSONObject = GtOsmLedger.Obj, File = okio Path), GtRides, GtTrailCheck.</p>
+
+<h3>5. Traps hit tonight (read before the next patch)</h3>
+<ul>
+<li><b>Hidden init side effects.</b> ConvoyRideStore's init installed GtRideStore.env; calling the shared store directly crashed (&ldquo;lateinit property env&rdquo;). Look for front doors whose init does work. Device pieces needed by workers go in <b>MeshUtilApplication.onCreate</b> (workers can start the process with no screen), never only in MainActivity or after housekeeping.</li>
+<li><b>Smart casts across modules</b> fail &mdash; convert to Android's type at the first line of the block.</li>
+<li><b>Guard checks must ignore comments</b> (four patch self-checks matched their own comments tonight). Code-only, whole-word.</li>
+<li><b>Async stop:</b> ConvoyRecorder.stopTrack(done) returns the file on its worker; ConvoyGpsService waits 5 s (latch); the shared VM uses stopInFlight / afterStop.</li>
+<li><b>Large moves:</b> stage the file, transform in the cloud by script, diff, then the patch (hash-checks every file it changes). 3d-2 and every patch after compiled first time.</li>
+<li><b>Patch defaults to ~/Projects/Meshtastic-Android</b>; dry-run it yourself with <code>--repo $HOME/mnt/Meshtastic-Android</code> before handing it over.</li>
+<li><b>The field cross-reference does not index every field</b> (e.g. <code>verified</code>) &mdash; say so and read the code.</li>
+</ul>
+
+<h3>6. NEXT &mdash; in order</h3>
+<ol>
+<li><b>iPad checks for f3f347f7b</b> (not yet reported): CHECK IN opens the shared screen with the profile's callsign + default role; a role another cart holds shows as held; CHECK IN &rarr; REC; HELP/ISSUE on the sheet. Map: trails/tracks/waypoints/routes draw on pan/zoom; FILTER off/on/selected changes what draws; land areas when ticked (z&ge;9); next launch opens at the last frame; log shows <code>SpatialDisplay: VIEWPORT</code> and <code>TRAILDRAW &hellip; page ok N</code>.</li>
+<li><b>iPad 3 &mdash; recording + view model (next patch to build).</b> The iPad still records through its own MyCartProcess copy + a WKT string (GtIosPanels ~1937&ndash;2030, recFlowHost). It switches to the shared ConvoyRecorder and ConvoyViewModelShared TOGETHER (the VM saves the file the recorder writes): an iPad ConvoyRecorderHost (GtIosLocation feed, IosClock, tracks folder, keep-alive), ConvoyViewModelPlatform (~25) + ConvoyVmSettings (9), the GtIosComm* actuals. ~40 primitives; check each against &sect;4 first. Fred 23:10: &ldquo;my cart looked better until device lost gps. the android recorded.&rdquo;</li>
+<li><b>Step 4c/4d &mdash; GroupTrackScreen to shared is SEVERAL SESSIONS, not one patch.</b> Measured 22:55 after 4b-2: 45 Android-only names with ~10,000 lines behind them. (a) Android faces over shared code &rarr; use the shared name: ConvoyRideStore&rarr;GtRideStore, GroupMode&rarr;GtGroupMode, ConvoyProfileStore, GtRidesAndroid, GtSettingsAndroid, GtBuildInfoAndroid. (b) Device primitives &rarr; one platform object: CommAccess, GtGeocoderAndroid, GtArtifactSinkAndroid, GtRideStatsAndroid, GtStartupAndroid, VecMapServer/VecOnline, ConvoyMapBridgeJs, ChannelViewModel, the WebView host + its tile server (stays Android's). (c) <b>Android-only process the screen calls &mdash; each moves first, cradle to grave:</b> SpatialDbManager (18 refs / 2,257 lines), DownloadQueueManager (4 / 965), RouteDraftStore (945), RouteModule/GtRouteHost (712), ConvoyArtifactOps (8 / 391), ConvoyTrackOps (486), MBTilesStore (359), ConvoyTileCalculator (354), RiderTrailWriter (310), GtMapConversion (279), ConvoySettingsScreen (517), GtIssue, GtRecipes, RidePreview, DownloadQueuePanel/ConvoyDownloadConfirm, GtHelpButton, GpsIntervalDialog/GpsLocationRow/GpsReconnectTiming (in GTS), convoyParseGpx/Kml (in GTS). Then the move itself (&sect;2c method: whole file, names provided once, platform object, compile errors are the worklist). The screen has ONE caller: ConvoyNavigation.kt:89 (route ConvoyRoutes.Convoy) with its nav exits; the iPad's GtGroupTrackScreen (GtIosPanels:966, Swift entry gtGroupTrackController) is the probe copy that retires.</li>
+<li><b>Morning test (Fred 23:43):</b> re-test the shared check-in and record chain on Droid 1 outdoors, in open sky, with logging over Wi-Fi (adb tcpip 5555 + adb connect) so the log survives unplugging; Droid 2 logging too for the lead track. Tonight's walk track &ldquo;demo&rdquo; (23:07:37&ndash;23:09:01, 4 points, 143 m) fits the rules: the feed keeps fixes within 30 m accuracy and 5 m apart (ConvoyRecorder ONEFEED; tablet GPS every 3 s &mdash; the radio's 6 s position is used only on a device with no GPS), and the cart rules keep a point every 15 m. Indoors and around the house the GPS gets and loses its fix (no open sky), which explains the cart wandering. Still to look at: REC 23:01:12 &rarr; first point 23:07:37, and a 44 m jump in 6 s at the start. Tracks pulled: ~/Downloads/gt_logs/droid1_tracks_1205/ (135 files, by hash name). The 22:39 log stopped at 23:01:30 when the cable came out.</li>
+<li><b>MapSourceManager stays where it is</b> (Fred 22:30): one raster source left (google-hybrid / SAT); the vector page's setTileUrl / setOverlayLayers are empty functions (vec_ports.js:398&ndash;399). At 4d its 7 GTS lines (no-ops + constant "SAT") travel as plain values. Its live launch: Map &rsaquo; &ldquo;Map source credits&rdquo; (map.sources).</li>
+</ol>
+
+<h3>7. Found tonight, after the move (cards)</h3>
+<ul>
+<li><b>RADIODEFAULTLOOP</b> &mdash; the radio-write screen at EVERY check-in (Fred 21:20, new on this device). Cause (code read 22:50): RadioConfigScreen.saveTitle adds &ldquo; &mdash; for &lt;radio name&gt;&rdquo; when the radio's name differs from the profile callsign (radio &lsquo;fred&amp;June&rsquo; vs callsign &lsquo;fred&amp;June call sign&rsquo;), so a default apply saves &ldquo;GroupTrack default &mdash; for fred&amp;June&rdquo;; ConvoyCheckIn.kt:104 radioOnDefault wants the exact title &ldquo;GroupTrack default&rdquo; &rarr; fails &rarr; screen &rarr; re-apply (verify only) &rarr; same title &rarr; loop. First suffixed save = Fred's manual write 21:06. Logs 10:12&ndash;20:40: 13 check-ins, 0 radio lines. Not a move regression (both rules pre-existing, shared). Workaround: make radio name = callsign. Fix: test rideId null &amp;&amp; title startsWith &ldquo;GroupTrack default&rdquo;.</li>
+<li><b>Check-in &ldquo;change the radio?&rdquo; message appears when radio and device look the same</b> (Fred 23:43) &mdash; the app sees radio name &lsquo;fred&amp;June&rsquo; vs callsign &lsquo;fred&amp;June call sign&rsquo; (log CHECKINAPPLY / RADIONAME), so it is the RADIONAME mismatch prompt; same root as RADIODEFAULTLOOP. Fred also found a check box on the check-in screen involved. Tomorrow, after the rest.</li>
+<li><b>RASTERRETIRE</b> &mdash; retire the raster SAT chain cradle to grave: the onAreaSelected raster fallback (PendingDownload &rarr; startDownload &rarr; ConvoyDownloadQueue.enqueue, the ONE download path with no isVector redirect), the convoy:// tile server, the SAT coverage outline (onMapBoundsReady), GtDownloadAreaScreen (no callers), GtRemoveTrackScreen (retired CORRRETIRE), GtRefreshSourceScreen (row commented out), MapSourceManager and the map-source screen &mdash; after moving the CREDITS to read map_sources.json through GtMapSpec (shared; the iPad needs credits too). Vector paths never call MapSourceManager (only its TileLayer data class).</li>
+<li><b>MYCARTSNAP</b> fill fix; <b>lead-cart post-mortem</b> (the lead track needs the iPad to send it &mdash; test at step 5).</li>
+<li><b>Page errors at map entry</b> (&ldquo;map is not defined&rdquo;, clearAreaBoundary, showAimRing, renderPins, clearMarkers) &mdash; pre-existing in every log tonight; calls made before the page loads.</li>
+<li><b>Select list order</b> (Fred 21:36: &ldquo;used to show alphabetically&rdquo;): GtRead.queryArtifactList is <code>ORDER BY name</code> (case-sensitive) since V2.5; nothing tonight touched it. Capitals sort before lower case.</li>
+<li><b>GRP Awareness panel exists twice</b> (Android GrpAwareness.kt, iPad GtIosGrpAwareness); only its launcher moved (3c).</li>
+<li><b>GtCheckInSheet</b> (commonMain/grouptrack, the iPad's old transcription) is unused since f3f347f7b &mdash; remove with the probe.</li>
+<li>Raster download bridge in Android's ConvoyViewModel subclass; the .convoy start-up import (scanImportDirectory) &mdash; move with ride import.</li>
+<li>Daylight GPS walk to confirm full tracks (ONEFEED 30 m / 5 m rules keep ~1 point indoors).</li>
+</ul>
+
+<h3>8. Method per patch (Fred's process &mdash; unchanged)</h3>
+<p>Patch script in ~/Downloads, dated _vN, dry run default, --apply, marker, backups to _patch_backups, prints CREATED first and the number of declarations it creates, aborts with no write, hash-checks every file it changes. Never reuse a filename; superseded &rarr; _SUPERSEDED_DO_NOT_RUN (tonight: gt_recordshare v1 v2, gt_checkinshare v1, gt_configshare v1, gt_mapjs v1, gt_buildcode v1, gt_mapsourceshare v1). One command at a time. Compile both (<code>./gradlew :grouptrack-shared:compileKotlinIosSimulatorArm64 :app:compileGoogleDebugKotlin</code>) after each patch; one build + test per agreed group; read the deploy log for app errors; commit code only, no attribution lines, docs separately. Fred 23:12: keep the turns short &mdash; one next step, one command.</p>
