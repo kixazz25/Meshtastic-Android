@@ -464,12 +464,13 @@ private fun StateListPanel(
     val filtered = if (searchText.isBlank()) states
         else states.filter { it.displayName.contains(searchText, ignoreCase = true) }
 
+    val cursorSearch = com.geeksville.mesh.grouptrack.gtCursorField(searchText, onSearchChange)   // CURSORFIELD-2026-12-06
     Row(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         // Left: search + list
         Column(modifier = Modifier.weight(1f)) {
             OutlinedTextField(
-                value = searchText,
-                onValueChange = onSearchChange,
+                value = cursorSearch.first,
+                onValueChange = cursorSearch.second,
                 placeholder = { Text("Search states...", color = txtDim) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,

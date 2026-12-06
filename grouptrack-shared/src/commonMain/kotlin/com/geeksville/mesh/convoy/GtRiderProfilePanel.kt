@@ -255,9 +255,10 @@ private fun Field(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(label, color = if (highlight) AMBER else MUTED, fontSize = 13.sp)
         Spacer(Modifier.height(4.dp))
+        val cf = com.geeksville.mesh.grouptrack.gtCursorField(value, onChange)   // CURSORFIELD-2026-12-06
         OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
+            value = cf.first,
+            onValueChange = cf.second,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(

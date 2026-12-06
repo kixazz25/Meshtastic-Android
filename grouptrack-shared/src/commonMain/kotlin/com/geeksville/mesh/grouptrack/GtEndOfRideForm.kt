@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +62,10 @@ fun GtEndOfRideForm(
     val rideId = checkIn?.rideId
     val rideName = checkIn?.rideName
     LaunchedEffect(rideId) { if (rideId != null && rideName != null) onNameChange(rideName) }
+    // ENDNAMEFIELD-2026-12-06: the name field keeps its OWN text and cursor (the iPad's text field lost the cursor on the String round trip, so
+    // letters went in backwards). It still reports every change; an outside change (the ride's name) is taken with the cursor at the end.
+    var nameField by remember { mutableStateOf(TextFieldValue(name, TextRange(name.length))) }
+    val nameShown = if (nameField.text == name) nameField else TextFieldValue(name, TextRange(name.length))
     // ENDWARN-2026-11-22: ONE SOURCE for "does the survey apply", so neither the safe call nor the
     // re-test at the SAVE button is redundant. Android writes the predicate twice -- once here and
     // once as `survey && rideId != null` at the button, the second time only to smart-cast rideId --
@@ -128,7 +134,7 @@ fun GtEndOfRideForm(
                     Spacer(Modifier.height(10.dp))
                 }
                 OutlinedTextField(
-                    value = name, onValueChange = { if (rideId == null) onNameChange(it) },
+                    value = nameShown, onValueChange = { v -> if (rideId == null) { nameField = v; onNameChange(v.text) } },   // ENDNAMEFIELD-2026-12-06
                     readOnly = rideId != null, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text(if (rideId != null) "Track name (the ride's name)" else "Track name") },
                 )

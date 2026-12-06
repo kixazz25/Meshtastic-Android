@@ -685,8 +685,9 @@ private fun RideLabel(label: String) {
 
 @Composable
 private fun RideField(label: String, value: String, placeholder: String, onChange: (String) -> Unit) {
+    val cf = com.geeksville.mesh.grouptrack.gtCursorField(value, onChange)   // CURSORFIELD-2026-12-06
     OutlinedTextField(
-        value = value, onValueChange = onChange,
+        value = cf.first, onValueChange = cf.second,
         label = { Text(label, fontSize = 12.sp) },
         placeholder = { Text(placeholder, color = Gt.text, fontSize = 12.sp) },
         modifier = Modifier.fillMaxWidth(), singleLine = true,

@@ -299,6 +299,19 @@ fun GtPanel(
 }
 
 /**
+ * CURSORFIELD-2026-12-06: a text field whose text lives OUTSIDE it (value in, onChange out) keeps its own TEXT AND CURSOR here. Without it,
+ * Compose's iOS text field puts the cursor back at the start on every keystroke round trip, so letters go in backwards (Fred 12-06 12:50,
+ * the END form). Every change is still reported; a change from outside is taken with the cursor at the end. Android behaves the same.
+ */
+@Composable
+fun gtCursorField(value: String, onChange: (String) -> Unit): Pair<androidx.compose.ui.text.input.TextFieldValue, (androidx.compose.ui.text.input.TextFieldValue) -> Unit> {
+    val held = remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+    val shown = if (held.value.text == value) held.value
+        else androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
+    return Pair(shown) { v -> held.value = v; onChange(v.text) }
+}
+
+/**
  * TEXTFIELD-2026-12-01 (Fred 15:02): THE text field of the common screen framework -- its colours read from the current scheme by
  * ROLE (STD1-2026-10-24), as GtButton's do, so it follows light / dark and the map type. Screens use this, never a raw
  * OutlinedTextField: Material's own colours came out blue on blue on the export screen (12-01 14:59).
@@ -308,8 +321,9 @@ fun GtPanel(
 fun GtTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
                 placeholder: String = "", suffix: String = "", enabled: Boolean = true) {
     val s = GtScheme.current.value
+    val cf = gtCursorField(value, onValueChange)   // CURSORFIELD-2026-12-06
     androidx.compose.material3.OutlinedTextField(
-        value = value, onValueChange = onValueChange, singleLine = true, enabled = enabled,
+        value = cf.first, onValueChange = cf.second, singleLine = true, enabled = enabled,
         placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder, color = s.panelDim, fontSize = 14.sp) }),
         suffix = if (suffix.isEmpty()) null else ({ Text(suffix, color = s.panelDim, fontSize = 14.sp) }),
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),

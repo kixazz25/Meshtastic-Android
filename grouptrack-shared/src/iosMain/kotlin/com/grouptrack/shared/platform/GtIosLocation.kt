@@ -89,6 +89,10 @@ internal object GtIosLocation {
     /** [lat, lon], or null when there is no fix yet -- the caller must say so, never guess one. */
     fun here(): DoubleArray? = del?.let { if (it.fixed) doubleArrayOf(it.lat, it.lon) else null }
 
+    /** IOSVM-2026-12-06: the last fix's horizontal accuracy, metres -- read by the shared recorder's ONEFEED rule (Android: Location.accuracy).
+     *  A primitive read beside here(). CODE RULE 1: null = no fix yet, or CoreLocation said invalid (negative) -- Android's hasAccuracy() false. */
+    fun accuracyM(): Double? = del?.let { if (it.fixed && it.accuracy >= 0.0) it.accuracy else null }
+
     /**
      * BOARDB1-2026-12-03: the fix the shared board reads (GtBoardFix = android.location.Location's fields, ONEFEED-2026-10-19).
      * NOT A NEW SERVICE: the same CLLocation this object already owns. CODE RULE 1: null = no fix yet, exactly as [here].

@@ -102,7 +102,7 @@ fun CheckInSheet(onDone: (GtRideStore.CheckIn, Boolean) -> Unit, onCancel: () ->
     // NORIDEDEFAULT-2026-10-10 (Fred): "No scheduled ride" uses the GroupTrack default config unless the rider asks
     // otherwise. The radio is on the default if it was never applied (install) or last got the default / a default ride.
     val radioOnDefault = last == null || lastNet == GtRideStore.env.defaultChannel ||
-        (last.first == null && last.second == "GroupTrack default")
+        (last.first == null && (last.second == "GroupTrack default" || last.second.startsWith("GroupTrack default \u2014 for ")))   // CHECKINRADIO2-2026-12-06: the default given under a " — for <radio>" title is the default
     var keepRadioAsIs by remember { mutableStateOf(false) }
     val noRideNeedsDefault = picked && chosen == null && radioOn && !radioOnDefault && !keepRadioAsIs
     val dim = Gt.dim

@@ -131,7 +131,13 @@ fun RadioConfigScreen(
     val myDev by device.collectAsState()
     val nodeNum = myDev?.id?.toIntOrNull()
     val nodeId = nodeNum?.let { gtNodeId(it) }
-    val callsign = remember { GtRideStore.env.profile()?.callsign?.trim().orEmpty() }
+    // CHECKINRADIO2-2026-12-06 (Fred 07:56): during CHECK IN the radio is compared with the callsign ELECTED FOR THIS RIDE (the check-in's),
+    // not the profile's -- else a radio named as the rider checked in was held on this screen and saved " — for <radio>" (RADIODEFAULTLOOP).
+    // CODE RULE 1: pending null / blank = not a check-in -> the profile's, as before.
+    val callsign = remember {
+        (if (RadioConfigLauncher.autoRideId != null) CheckInLauncher.pending?.callsign?.trim()?.takeIf { it.isNotEmpty() } else null)
+            ?: GtRideStore.env.profile()?.callsign?.trim().orEmpty()
+    }
     // CALLSIGNOVR-2026-09-26 (Fred): the callsign THIS radio gets -- defaults to the profile's; type another rider's to
     // set up their radio. The profile never changes. Written to the radio's owner name and verified like the rest.
     var radioCallsign by remember { mutableStateOf("") }   // RADIONAME-2026-10-31 (Fred 16:03): blank = the radio keeps its own name

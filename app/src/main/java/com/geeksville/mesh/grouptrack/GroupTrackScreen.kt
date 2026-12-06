@@ -370,21 +370,8 @@ fun GroupTrackScreen(
     var tracksLoaded by remember { mutableStateOf(false) }
     var scanningDownloaded by remember { mutableStateOf(false) }
     val autoPan by viewModel.autoPan.collectAsStateWithLifecycle()
-    // ATTACH4-2026-10-22 (Fred 12:55): CENTRE ON ME re-centres on its own while recording -- 15 s after the last touch of the map.
-    var gtLastTouch by remember { mutableStateOf(0L) }
-    // PLANNOFOLLOW-2026-11-03 (Fred 18:05): planning a route stops following -- every radio position report re-centred the map on my cart
-    //  (NH, z18) while the rider was panning an AI route in Utah
-    LaunchedEffect(com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) { if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) viewModel.setAutoPan(false) }
-    // CENTREME-2026-11-03 (Fred 18:13): following belongs to a recording -- when it is not recording, following is off
-    LaunchedEffect(recordingState) { if (recordingState != RecordingState.RECORDING && recordingState != RecordingState.PAUSED) viewModel.setAutoPan(false) }
-    // SEARCHHOLD-2026-11-03 (Fred 18:10 "if we execute a search, centre on me has to be turned off"): a search turns following off AND
-    //  holds it off -- the 15 s re-centre while recording does not bring it back; only CENTRE ON ME does.
-    var gtSearchHold by remember { mutableStateOf(false) }
-    LaunchedEffect(autoPan, gtLastTouch, recordingState, gtSearchHold) {
-        if (autoPan || gtSearchHold || recordingState != RecordingState.RECORDING) return@LaunchedEffect
-        kotlinx.coroutines.delay(15_000)
-        viewModel.setAutoPan(true)
-    }
+    // RECFOLLOW-2026-12-06: following's rules (ATTACH4 / PLANNOFOLLOW / CENTREME / SEARCHHOLD) MOVED AS IS to shared -- GtRecFollow below;
+    //  gtLastTouch / gtSearchHold are GtFollow.lastTouchMs / GtFollow.searchHold
     // "?" help: which bundled doc is open ("manual" | "notes" | null = chooser/closed)
     var docsView by remember { mutableStateOf<String?>(null) }
     // LAUNCHSHARE-2026-12-01: showDocsChooser retired -- DocsLauncher
@@ -492,83 +479,16 @@ fun GroupTrackScreen(
         wv.post { GtBoardDraw.draw(convoyState.nodes, offTrackIds, est, { c -> mapJs(c) }, { m -> gtLogger("LEADEST").i { m } }) }
     }
 
-    // ── Map zoom/center based on HUD mode ─────────────────────────────────
-    // CLASSIC4B-2026-10-25: the classic first-fit of the map on the carts removed -- ONE MAP positions itself (NOJUMP).
-    // FT-03 BOUNCE FIX: when recording starts, immediately center on user's cart
-    // Eliminates the 1-3 second gap between RECORD press and next tick painting the cart
-    LaunchedEffect(recordingState) {
-        if (recordingState == RecordingState.RECORDING) {
-            CartPickerLauncher.close()   // CARTLIST2-2026-09-28 (Fred): the ride has started
-            val wv = webViewRef.value ?: return@LaunchedEffect
-            val myCartId = viewModel.myCartId.value
-            val myCart = convoyState.nodes.firstOrNull { it.nodeId == myCartId }
-            myCart?.let {
-                if (it.latitude != 0.0 && it.longitude != 0.0) {
-                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
-                }
-            }
-        }
-    }
-
-    // LEADVIS-2026-10-20 (Fred 10-20): the GROUP view frames the lead track too -- refit as it grows (only while auto-pan is on).
+    // ── Map zoom/center based on HUD mode ── RECFOLLOW-2026-12-06: FT-03 (REC-start centre), the follow (LEADVIS / ESTVIEW /
+    //  GROUPFIT70) and HUDFIT MOVED AS IS to shared (GtRecFollow) -- the iPad runs the same. Android hands in its values and its page.
     val leadForPan by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
-    LaunchedEffect(hudMode, selectedNode, mapReady, autoPan, if (autoPan) convoyState else null, if (autoPan && showLeadTrack) leadForPan else null,
-            if (autoPan) leadEstimate else null) {   // ESTVIEW-2026-10-20: + the silent lead's estimate
-        val wv = webViewRef.value ?: return@LaunchedEffect
-        if (!autoPan) return@LaunchedEffect
-        if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) return@LaunchedEffect   // PLANNOFOLLOW-2026-11-03: planning is not following
-        if (recordingState != RecordingState.RECORDING) return@LaunchedEffect   // CENTREME-2026-11-03: only a recording drives the view
-        val nodes = convoyState.nodes
-        when (hudMode) {
-            HudMode.MY_CART -> {
-                val myCart = nodes.firstOrNull { it.isMyCart }
-                myCart?.let {
-                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
-                }
-            }
-            HudMode.NODE -> {
-                selectedNode?.let {
-                    mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})")
-                }
-            }
-            else -> {
-                // GROUP / COLLAPSED — fit all nodes with valid GPS only
-                val validNodes = nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-                // LEADVIS-2026-10-20: + the lead track's corners (its bounding box), so the whole route stays in view
-                val lead = if (showLeadTrack) leadForPan else emptyList()
-                val latL = ArrayList<Double>(); val lonL = ArrayList<Double>()
-                validNodes.forEach { latL.add(it.latitude); lonL.add(it.longitude) }
-                if (lead.isNotEmpty()) {
-                    val la = lead.flatMap { listOf(it.startLat, it.endLat) }; val lo = lead.flatMap { listOf(it.startLon, it.endLon) }
-                    latL.add(la.min()); lonL.add(lo.min()); latL.add(la.max()); lonL.add(lo.max())
-                }
-                // ESTVIEW-2026-10-20 (Fred 13:20): the silent lead's ESTIMATE is in the frame too -- it moves along the route off the last known spot
-                leadEstimate?.let { latL.add(it.lat); lonL.add(it.lon) }
-                if (latL.isNotEmpty()) {
-                    val lats = latL.joinToString(",")
-                    val lons = lonL.joinToString(",")
-                    mapJs("fitBounds([$lats], [$lons], 0, 0.15)")   // GROUPFIT70-2026-11-20 (Fred 10:52): the middle 70% -- 15% clear at each end so the trail ahead shows (was 0.1 / 80%, GROUPFIT-2026-10-26)
-                }
-            }
-        }
-    }
-
-    // HUDFIT-2026-11-03 (Fred 18:14 "fit fix for each selection"): choosing a view FITS once, recording or not -- MY CART: my cart;
-    //  a tapped cart: that cart; GROUP: every cart with a position. (Following -- refitting as they move -- is the recording's job.)
-    //  Not at start: the first value of the view is not a selection.
-    var gtHudFitArmed by remember { mutableStateOf(false) }
-    LaunchedEffect(hudMode, selectedNode?.nodeId) {
-        if (!gtHudFitArmed) { gtHudFitArmed = true; return@LaunchedEffect }
-        val wv = webViewRef.value ?: return@LaunchedEffect
-        val nodes = convoyState.nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-        when (hudMode) {
-            HudMode.MY_CART -> nodes.firstOrNull { it.isMyCart }?.let { mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})") }
-            HudMode.NODE -> selectedNode?.let { if (it.latitude != 0.0) mapJs("setView(${it.latitude}, ${it.longitude}, ${ConvoyConfig.MAP_CART_ZOOM})") }
-            HudMode.GROUP -> if (nodes.isNotEmpty()) mapJs("fitBounds([" + nodes.joinToString(",") { "${it.latitude}" } + "], [" + nodes.joinToString(",") { "${it.longitude}" } + "], 0, 0.15)")
-            else -> {}
-        }
-        gtLogger("ConvoyMap").i { "HUDFIT $hudMode -> fitted (${nodes.size} cart(s) with a position)" }
-    }
+    com.geeksville.mesh.grouptrack.GtRecFollow(
+        recordingState = recordingState, autoPan = autoPan, setAutoPan = { v -> viewModel.setAutoPan(v) },
+        hudMode = hudMode, selectedNode = selectedNode, convoyState = convoyState,
+        myCartId = viewModel.myCartId.collectAsStateWithLifecycle().value,
+        showLeadTrack = showLeadTrack, leadForPan = leadForPan, leadEstimate = leadEstimate, mapReady = mapReady,
+        pageReady = { webViewRef.value != null }, mapJs = { c -> mapJs(c) },
+    )
 
     // ── Push convoy data to renderer on each state change ─────────────────
     // RIDESHARE-2026-12-05: the lead track, the gap-polyline dots and my track are the SHARED GtRideLayer (moved verbatim from here)
@@ -763,24 +683,14 @@ fun GroupTrackScreen(
         )
     }
     if (showConfirmDelete) {
-        AlertDialog(
-            // HARDENED: non-cancelable.
-            onDismissRequest = { },
-            title = { Text("No name given") },
-            text = { Text("Delete this track? This cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showConfirmDelete = false
-                    showNameDialog = false
-                    viewModel.deleteTempTrack()
-                }) { Text("YES, DELETE") }
+        // RECOVERLAYS-2026-12-06: the confirm MOVED AS IS to shared (GtTrackDeleteConfirm) -- the iPad runs the same
+        com.geeksville.mesh.grouptrack.GtTrackDeleteConfirm(
+            onYes = {
+                showConfirmDelete = false
+                showNameDialog = false
+                viewModel.deleteTempTrack()
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    // Back to naming — track is NOT deleted.
-                    showConfirmDelete = false
-                }) { Text("NO, GO BACK") }
-            }
+            onNo = { showConfirmDelete = false },   // Back to naming -- track is NOT deleted.
         )
     }
     LaunchedEffect(downloadState) {
@@ -1358,7 +1268,7 @@ fun GroupTrackScreen(
                     }
                     if (event.action == android.view.MotionEvent.ACTION_MOVE ||
                         event.action == android.view.MotionEvent.ACTION_POINTER_DOWN ||
-                        event.action == android.view.MotionEvent.ACTION_UP) { viewModel.setAutoPan(false); gtLastTouch = System.currentTimeMillis() }   // ATTACH4: the idle clock restarts
+                        event.action == android.view.MotionEvent.ACTION_UP) { viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.lastTouchMs.value = System.currentTimeMillis() }   // ATTACH4: the idle clock restarts
                     if (event.action == android.view.MotionEvent.ACTION_UP) {
                         val x = event.x.toInt()
                         val y = event.y.toInt()
@@ -1633,69 +1543,20 @@ fun GroupTrackScreen(
         // NODE mode RETURN is inside NodeDetailHud panel
 
 
-          // ── Distance odometer -- bottom right, only when recording ─────
-          val distanceMiles by viewModel.distanceMiles.collectAsStateWithLifecycle()
-          if (recordingState != RecordingState.IDLE && recordingState != RecordingState.CHECK_IN) {   // CHECKIN-2026-09-27
-              Column(
-                  modifier = Modifier
-                      .align(Alignment.BottomEnd)
-                      .padding(end = 16.dp, bottom = 64.dp),
-                  horizontalAlignment = androidx.compose.ui.Alignment.End
-              ) {
-                  Text("Distance", color = Color(0xFFFF0000).copy(alpha = 0.75f), fontSize = 12.sp,
-                      fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                      letterSpacing = 1.sp)
-                  Row(verticalAlignment = Alignment.Bottom) {
-                      Text("%.2f".format(distanceMiles), color = Color(0xFFFF0000).copy(alpha = 0.75f),
-                          fontSize = 48.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                          lineHeight = 48.sp)
-                      Text(" mi", color = Color(0xFFFF0000).copy(alpha = 0.75f), fontSize = 16.sp,
-                          fontFamily = FontFamily.Monospace,
-                          modifier = Modifier.padding(bottom = 6.dp))
-                  }
-              }
-          }
-
-          // -- SLEEPING overlay -- BLE disconnect on sleep, reconnect on wake --
+          // RECOVERLAYS-2026-12-06: the distance odometer and the SLEEPING overlay MOVED AS IS to shared (GtRecOverlays.kt) -- the iPad runs the same.
           // SLEEPCOMM-2026-10-14 (P5.3): the radio is dropped on sleep and put back on wake through the comm side (ConvoyViewModel).
-          LaunchedEffect(recordingState) {
-              if (recordingState == RecordingState.SLEEPING) viewModel.sleepRadio()
-          }
-
-          if (recordingState == RecordingState.SLEEPING) {
-              val infiniteTransition = rememberInfiniteTransition(label = "sleep")
-              val alpha by infiniteTransition.animateFloat(
-                  initialValue = 0.3f, targetValue = 1.0f,
-                  animationSpec = infiniteRepeatable(
-                      animation = tween(800), repeatMode = RepeatMode.Reverse
-                  ), label = "sleepAlpha"
-              )
-              Surface(
-                  modifier = Modifier.align(Alignment.Center)
-                      .clickable {
-                          coroutineScope.launch {
-                              viewModel.wakeRadio()   // SLEEPCOMM-2026-10-14
-                              viewModel.wakeFromSleep(context)
-                              recordingState = RecordingState.RECORDING
-                          }
-                      },
-                  shape = RoundedCornerShape(16.dp),
-                  color = Color(0xFFCC8800).copy(alpha = alpha),
-                  shadowElevation = 8.dp
-              ) {
-                  Column(
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp)
-                  ) {
-                      Text("Sleeping",   // ZZZ25-2026-10-16: was "Track Recording Asleep"
-                          color = Color.White, fontSize = 18.sp,
-                          fontWeight = FontWeight.Bold)
-                      Spacer(modifier = Modifier.height(8.dp))
-                      Text("Recording paused, radio disconnected. Tap to wake.",   // ZZZ25-2026-10-16: was "Press to Resume"
-                          color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+          val distanceMiles by viewModel.distanceMiles.collectAsStateWithLifecycle()
+          GtRecDistance(   // RECOVERLAYSFIX-2026-12-06: same package, plain name (BoxScope extension)
+             recordingState, distanceMiles)
+          GtRecSleeping(recordingState,
+              onSleep = { viewModel.sleepRadio() },
+              onWake = {
+                  coroutineScope.launch {
+                      viewModel.wakeRadio()   // SLEEPCOMM-2026-10-14
+                      viewModel.wakeFromSleep(context)
+                      recordingState = RecordingState.RECORDING
                   }
-              }
-          }
+              })
         // ── Task 5.3: Show Lead Track toggle + Task 5.4: Route Recorder ──
         // -- FIXED SOURCE BAR --
         // RELEASEF-2026-10-08 PLANPOS (Fred): Ride Planning waits for a position -- my cart's, or Android's own (GPS or
@@ -2537,7 +2398,7 @@ fun GroupTrackScreen(
                 openArtifact = { r ->
                     val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
                     if (s0 != null && n0 != null && w0 != null && e0 != null) {
-                        viewModel.setAutoPan(false); gtSearchHold = true   // SEARCHHOLD-2026-11-03
+                        viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHHOLD-2026-11-03
                         // SEARCHSHOW-2026-11-03 (Fred 18:09): the found item's type is turned ON in FILTER (ALL), so the fit shows it
                         // the TABLE the id is in (r.type is not always the table -- a waypoint row carries its waypoint type)
                         val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()
@@ -2562,7 +2423,7 @@ fun GroupTrackScreen(
                 states = { com.geeksville.mesh.convoy.GeofabrikCatalog.load(context) },
                 findPlaces = { t, st -> com.grouptrack.shared.platform.GtGeo.places(GtGeocoderAndroid(context), t, st) },   // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder
                 goToPlace = { la, lo ->
-                    viewModel.setAutoPan(false); gtSearchHold = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
+                    viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
                     val wv = webViewRef.value
                     mapJs("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")")   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
                     mapJs("try{showSearchCenter($la, $lo)}catch(e){}")
@@ -2705,7 +2566,7 @@ fun GroupTrackScreen(
                 "view.heading" to { GtMapActions.heading() },   // MAPACTIONS-2026-12-02
                 // MAPMOVE-2026-10-23: "map.planner" (Open the planning map) came off the Map menu -- the planner is removed next.
                 "centre.me" to {   // CENTREME-2026-11-03 (Fred 18:13): "centre on me, period" -- back to where I am now
-                    gtSearchHold = false   // SEARCHHOLD-2026-11-03: CENTRE ON ME ends the hold
+                    com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = false   // SEARCHHOLD-2026-11-03: CENTRE ON ME ends the hold
                     val me = convoyState.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
                     val here = if (me != null) Pair(me.latitude, me.longitude) else try {
                         val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
