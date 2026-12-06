@@ -1,5 +1,6 @@
 package com.geeksville.mesh.grouptrack
 
+import com.geeksville.mesh.convoy.ACTIVE_TILE_SOURCE   // CONFIGSHARE-2026-12-05: Android's member, same name
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll   // GTRECIPES-2026-10-23

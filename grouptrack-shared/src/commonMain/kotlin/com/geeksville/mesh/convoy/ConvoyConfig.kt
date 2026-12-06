@@ -1,5 +1,12 @@
 package com.geeksville.mesh.convoy
 
+import kotlin.concurrent.Volatile   // CONFIGSHARE-2026-12-05
+import kotlin.jvm.JvmField   // CONFIGSHARE-2026-12-05
+
+/** CONFIGSHARE-2026-12-05 (Fred 12-05 19:31 "share the process code from a common source"): MOVED AS IS from app/.../convoy/ConvoyConfig.kt.
+ *  Every value is unchanged. Three members read Android's own stores (the tile folder in Android storage, the map sources in
+ *  MapSourceManager) and stay Android's, under the same names, as extension properties in app/.../convoy/ConvoyConfigAndroid.kt --
+ *  every caller reads ConvoyConfig.TILE_DIR / TILE_SOURCES / ACTIVE_TILE_SOURCE exactly as before. */
 object ConvoyConfig {
     // Three-state display: 0=OFF, 1=ON, 2=SELECTED
     @Volatile var trailDisplayState: Int = 1  // ON by default
@@ -14,13 +21,8 @@ object ConvoyConfig {
     const val MAP_DEFAULT_ZOOM = com.grouptrack.shared.settings.GtConfig.MAP_DEFAULT_ZOOM   // SWITCH17G2B1-2026-11-12 -- was: 18.0
     // TILE_SOURCES — reads from MapSourceManager (map_sources.json)
     // No hardcoded URLs. Single source of truth.
-    val TILE_SOURCES: Map<String, String>
-        get() = MapSourceManager.getSlotSources()
-            .associate { (key, _, url) -> key to url }
-            .plus("SAT_LOCAL" to LOCAL_TILE_BASE + "SAT/{z}/{x}/{y}.png")
-    var ACTIVE_TILE_SOURCE: String
-        get() = MapSourceManager.activeSourceKey
-        set(value) { MapSourceManager.setActive(value) }
+    // CONFIGSHARE-2026-12-05: TILE_SOURCES stays Android's (it reads Android's own store) -- app/.../convoy/ConvoyConfigAndroid.kt, the same name
+    // CONFIGSHARE-2026-12-05: ACTIVE_TILE_SOURCE stays Android's (it reads Android's own store) -- app/.../convoy/ConvoyConfigAndroid.kt, the same name
     // ESRI_LABELS_URL / ESRI_TRANSPORT_URL removed.
     // Overlay URLs now come from MapSourceManager.getOverlayLayers().
     // HTMLVER-2026-08-13B: what the bundled map HTML reported when it last loaded.
@@ -53,12 +55,7 @@ object ConvoyConfig {
     // ⚠ internalBase() is getExternalFilesDir(null), which Android DELETES ON UNINSTALL. The old
     // header's "survives app reinstall/rename" was true only of public storage and is false now;
     // uninstalling Droid 2 on 11-11 lost its data and needed a restore from backup files.
-    val TILE_DIR: java.io.File
-        get() {
-            val dir = java.io.File(GroupTrackStorage.tileRoot(), "maps/tiles")
-            if (!dir.exists()) dir.mkdirs()
-            return dir
-        }
+    // CONFIGSHARE-2026-12-05: TILE_DIR stays Android's (it reads Android's own store) -- app/.../convoy/ConvoyConfigAndroid.kt, the same name
 
     // LASTPATHS-2026-09-12: ⛔ migrateTiles() DELETED. It moved tiles
     // from getExternalFilesDir()/tiles to TILE_DIR -- app-private OUT to

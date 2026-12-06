@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geeksville.mesh.convoy.ConvoyConfig
+import com.geeksville.mesh.convoy.TILE_DIR   // CONFIGSHARE-2026-12-05: Android's member, same name
 import com.geeksville.mesh.convoy.ConvoyMapRecipe
 import com.geeksville.mesh.convoy.ElevationTiles
 import com.geeksville.mesh.convoy.GroupTrackStorage

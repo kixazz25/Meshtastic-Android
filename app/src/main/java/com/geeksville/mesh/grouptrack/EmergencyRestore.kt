@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geeksville.mesh.convoy.ConvoyConfig
+import com.geeksville.mesh.convoy.TILE_DIR   // CONFIGSHARE-2026-12-05: Android's member, same name
 import com.geeksville.mesh.convoy.ConvoyMapRecipe
 import com.geeksville.mesh.convoy.DownloadQueueManager
 import com.geeksville.mesh.convoy.ElevationTiles

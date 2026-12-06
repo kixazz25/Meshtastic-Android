@@ -2,6 +2,7 @@ package com.geeksville.mesh.grouptrack
 
 import android.content.Context
 import com.geeksville.mesh.convoy.ConvoyConfig
+import com.geeksville.mesh.convoy.TILE_DIR   // CONFIGSHARE-2026-12-05: Android's member, same name
 import com.geeksville.mesh.convoy.GroupTrackStorage
 import com.geeksville.mesh.convoy.ImportConverter
 import com.grouptrack.shared.log.gtLogger
