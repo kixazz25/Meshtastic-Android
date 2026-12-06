@@ -926,7 +926,18 @@ internal fun IosDocView(key: String, onClose: () -> Unit) {   // STARTUPSTD-2026
                 //   IOSHELP-2026-11-19 -- so HELP opened the manual at its top.)
                 val asset = docsAssetFor(key.substringBefore("#"))
                 val path = if (asset == null) null else iosBundleAssetPath(asset)
-                Box(Modifier.fillMaxSize().background(Gt.panel)) {
+                // IOSDOCCLOSE-2026-12-06: CLOSE ABOVE the page, not over it -- a UIKitView is native and paints above Compose on iOS,
+                // so a CLOSE row drawn over the WKWebView was hidden under it (the release notes opened with no way out).
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(Gt.panel)) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                    ) {
+                        // DOCSCHOOSER-2026-09-02's lesson: a document must have a visible way out.
+                        TextButton(onClick = onClose) {
+                            Text("CLOSE", color = Gt.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (path == null) {
                         // CODE RULE 1: a build made before gt_iosres_2026-11-19_v2.py ran has no
                         // documents in its bundle. Say so; do not pretend and do not throw.
@@ -949,17 +960,8 @@ internal fun IosDocView(key: String, onClose: () -> Unit) {   // STARTUPSTD-2026
                                 web.loadFileURL(at, allowingReadAccessToURL = u)   // read access is the FILE, the URL carries the section
                                 web
                             },
-                            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                            modifier = Modifier.fillMaxWidth().weight(1f),   // IOSDOCCLOSE-2026-12-06: the rest of the height, under CLOSE
                         )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-                    ) {
-                        // DOCSCHOOSER-2026-09-02's lesson: a document must have a visible way out.
-                        TextButton(onClick = onClose) {
-                            Text("CLOSE", color = Gt.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
 }
