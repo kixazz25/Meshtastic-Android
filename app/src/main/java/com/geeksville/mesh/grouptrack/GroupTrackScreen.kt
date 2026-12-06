@@ -782,30 +782,26 @@ fun GroupTrackScreen(
             factory = { ctx ->
                 val existing = viewModel.persistentWebView
                 if (existing != null) {
-                    existing.addJavascriptInterface(object : Any() {
-                        @android.webkit.JavascriptInterface
-                        fun onMapTap(lat: Double, lon: Double) {
+                    existing.addJavascriptInterface(ConvoyMapBridgeJs(object : ConvoyMapBridge {   // MAPBRIDGE-2026-12-05 (step 4b): the page's calls, one shared interface
+                        override fun onMapTap(lat: Double, lon: Double) {
                             if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) { com.geeksville.mesh.grouptrack.GtRoute.onTap(context, lat, lon); return }   // GTROUTE1-2026-10-23
                             // LEGACYTAP-2026-12-02 (C28-26441): route mode OFF -- nothing. The old addVertex + drawBuildLine fall-through is
                             //  deleted: the vector page sends onMapTap only while __routeMode (vec_spatial.js).
                         }
                         // GTAI3-2026-10-23: AI pins -- the page sends a tap here only while __pinSelect (ONE MAP's AI route design).
-                        @android.webkit.JavascriptInterface
-                        fun onProximityTap(lat: Double, lon: Double) {
+                        override fun onProximityTap(lat: Double, lon: Double) {
                             com.geeksville.mesh.grouptrack.GtRoute.onPinTap(context, lat, lon)
                         }
-                        @android.webkit.JavascriptInterface
-                        fun onMapLongPress(lat: Double, lon: Double) {
+                        override fun onMapLongPress(lat: Double, lon: Double) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 // WAYPOINT-TRACE-2026-07-31
                                 gtLogger("ConvoyTap").d { "onMapLongPress [UPDATE :571] lat=$lat lon=$lon" }
                                 pendingWaypoint = Pair(lat, lon)
                             }
                         }
-                        @android.webkit.JavascriptInterface   // VECCOMPASS-2026-10-30: the map's bearing for the compass
-                        fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
-                        @android.webkit.JavascriptInterface
-                        fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
+                        // VECCOMPASS-2026-10-30: the map's bearing for the compass
+                        override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
+                        override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
                             com.geeksville.mesh.grouptrack.GtRoute.vp = doubleArrayOf(south, west, north, east, zoom)   // GTROUTE1-2026-10-23
                             lastViewportSouth = south; lastViewportWest = west; lastViewportNorth = north; lastViewportEast = east
                             viewportSaveHandler.removeCallbacks(viewportSaveRunnable); viewportSaveHandler.postDelayed(viewportSaveRunnable, 400)
@@ -827,14 +823,12 @@ fun GroupTrackScreen(
                                 SpatialDisplayManager.processViewport(south, west, north, east, zoom.toInt(), states, selectLists, wv, context)
                             }.start()
                         }
-                        @android.webkit.JavascriptInterface
-                        fun onMarkerTapped(nodeId: String) {
+                        override fun onMarkerTapped(nodeId: String) {
                             val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
                             if (node != null) viewModel.onMarkerTapped(node)
                         }
 
-                        @android.webkit.JavascriptInterface
-                        fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
+                        override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
                             if (com.geeksville.mesh.grouptrack.GtArea.take(north, south, east, west) { r -> android.os.Handler(android.os.Looper.getMainLooper()).post { r() } }) return   /* AREADL-2026-11-25 */   // GTAREA2-2026-10-23: a function was waiting
                             gtLogger("ConvoyDownload").i { "onAreaSelected N=$north S=$south E=$east W=$west zoom=${ConvoyConfig.DOWNLOAD_ZOOM_MIN}-${ConvoyConfig.DOWNLOAD_ZOOM}" }
                             val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
@@ -860,15 +854,13 @@ fun GroupTrackScreen(
                         // detail panel, exactly as tracks and trails do.
                         // ⚠ No addPointMode test: there is no route building on this
                         // screen, so there is no flag to suppress against.
-                        @android.webkit.JavascriptInterface
-                        fun onRouteModeOffRequested() {
+                        override fun onRouteModeOffRequested() {
                             // RMBADGE-2026-10-01 (Fred): the red ROUTE+ badge was tapped -- the ride map is never in route mode.
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                webViewRef.value?.evaluateJavascript("window.__routeMode=false;setRouteMode(false)", null)
+                                mapJs("window.__routeMode=false;setRouteMode(false)")
                             }
                         }
-                        @android.webkit.JavascriptInterface
-                        fun onRouteTap(id: String) {
+                        override fun onRouteTap(id: String) {
                             gtLogger("RouteTap").d { "CONVOY bridge id=$id" }
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 // HOME1C-2026-10-23 (Fred 21:32): ONE MAP -- a route WITH a narrative opens it first (description, BUILD FROM RECIPE,
@@ -884,15 +876,13 @@ fun GroupTrackScreen(
                         // STYLEONREADY-2026-09-11: the rider's palette, at the
                         // one moment the map can take it. \u26a0 On BOTH interface
                         // objects -- a method on one is invisible to the other.
-                        @android.webkit.JavascriptInterface
-                        fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
+                        override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                webViewRef.value?.evaluateJavascript(
-                                    "setTrailStyles(" + TrailFilterState.styleJson() + ")", null)
+                                mapJs(
+                                    "setTrailStyles(" + TrailFilterState.styleJson() + ")")
                             }
                         }
-                        @android.webkit.JavascriptInterface
-                        fun onWaypointTap(id: String) {
+                        override fun onWaypointTap(id: String) {
                             // WPTTAP-2026-09-30 (Fred): mirrors onTrailTap. There are TWO bridge objects in this file
                             // (reuse and create); this method is on both, or it is invisible to one of them.
                             gtLogger("WaypointTap").d { "CONVOY bridge id=$id" }
@@ -901,8 +891,7 @@ fun GroupTrackScreen(
                                 pendingDetailId = id
                             }
                         }
-                        @android.webkit.JavascriptInterface
-                        fun onTrailTap(id: String) {
+                        override fun onTrailTap(id: String) {
                             // CONVOYTRAILTAP-2026-09-03: mirrors onTrackTap. ⚠ There
                             // are TWO bridge objects in this file -- reuse and create
                             // -- and a method on one is invisible to the other.
@@ -915,8 +904,7 @@ fun GroupTrackScreen(
                         // TRACKTAPANNO-2026-09-10: ⛔ THIS WAS MISSING and the
                         // method was therefore invisible to JavaScript -- the tap
                         // was made, nothing happened, nothing was logged.
-                        @android.webkit.JavascriptInterface
-                        fun onTrackTap(id: String) {
+                        override fun onTrackTap(id: String) {
                             // [2026-07-02] track tap -> open the shared ArtifactDetailPanel (metrics + SAVE MAPS).
                             gtLogger("TrackTap").d { "CONVOY(reuse :652) bridge id=$id" }
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -925,7 +913,7 @@ fun GroupTrackScreen(
                                 pendingDetailId = id
                             }
                         }
-                    }, "Android")
+                    }), "Android")
                     gtLogger("LEADDRAW").i { "LEADVIS-2026-10-20 map page REUSED " + System.identityHashCode(existing) + " vm " + System.identityHashCode(viewModel) }   // diagnostic
                     webViewRef.value = existing
                     existing
@@ -1122,36 +1110,31 @@ fun GroupTrackScreen(
                         // VECSWITCH-2026-10-30: the engine chosen in Map Sources decides the page, at startup
                         // LEGACYTAP-2026-12-02 (C28-26441, Fred 07:51): vector is the only engine -- the Leaflet page branch is deleted
                         loadUrl("https://${VecMapServer.HOST}/a/vecmap_main.html")
-                        addJavascriptInterface(object : Any() {
-                            @android.webkit.JavascriptInterface
-                            fun onMapTap(lat: Double, lon: Double) {
+                        addJavascriptInterface(ConvoyMapBridgeJs(object : ConvoyMapBridge {   // MAPBRIDGE-2026-12-05 (step 4b): the page's calls, one shared interface
+                            override fun onMapTap(lat: Double, lon: Double) {
                                 if (com.geeksville.mesh.grouptrack.GtRoute.routeMode.value) { com.geeksville.mesh.grouptrack.GtRoute.onTap(context, lat, lon); return }   // GTROUTE1-2026-10-23
                                 // LEGACYTAP-2026-12-02 (C28-26441): route mode OFF -- nothing. The old addVertex + drawBuildLine fall-through is
                                 //  deleted: the vector page sends onMapTap only while __routeMode (vec_spatial.js).
                             }
                             // GTAI3-2026-10-23: AI pins -- the page sends a tap here only while __pinSelect (ONE MAP's AI route design).
-                            @android.webkit.JavascriptInterface
-                            fun onProximityTap(lat: Double, lon: Double) {
+                            override fun onProximityTap(lat: Double, lon: Double) {
                                 com.geeksville.mesh.grouptrack.GtRoute.onPinTap(context, lat, lon)
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onMapLongPress(lat: Double, lon: Double) {
+                            override fun onMapLongPress(lat: Double, lon: Double) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     // WAYPOINT-TRACE-2026-07-31
                                     gtLogger("ConvoyTap").d { "onMapLongPress [FACTORY :788] lat=$lat lon=$lon" }
                                     pendingWaypoint = Pair(lat, lon)
                                 }
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onMarkerTapped(nodeId: String) {
+                            override fun onMarkerTapped(nodeId: String) {
                                 val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
                                 if (node != null) viewModel.onMarkerTapped(node)
                             }
 
-                            @android.webkit.JavascriptInterface   // VECCOMPASS-2026-10-30: the map's bearing for the compass
-                            fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
-                            @android.webkit.JavascriptInterface
-                            fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
+                            // VECCOMPASS-2026-10-30: the map's bearing for the compass
+                            override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
+                            override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
                                 com.geeksville.mesh.grouptrack.GtRoute.vp = doubleArrayOf(south, west, north, east, zoom)   // GTROUTE1-2026-10-23
                                 lastViewportSouth = south; lastViewportWest = west; lastViewportNorth = north; lastViewportEast = east
                                 viewportSaveHandler.removeCallbacks(viewportSaveRunnable); viewportSaveHandler.postDelayed(viewportSaveRunnable, 400)
@@ -1193,8 +1176,7 @@ fun GroupTrackScreen(
                                 }.start()
                             }
 
-                            @android.webkit.JavascriptInterface
-                            fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
+                            override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
                                 if (com.geeksville.mesh.grouptrack.GtArea.take(north, south, east, west) { r -> android.os.Handler(android.os.Looper.getMainLooper()).post { r() } }) return   /* AREADL-2026-11-25 */   // GTAREA2-2026-10-23: a function was waiting
                                 gtLogger("ConvoyDownload").i { "onAreaSelected N=$north S=$south E=$east W=$west zoom=${ConvoyConfig.DOWNLOAD_ZOOM_MIN}-${ConvoyConfig.DOWNLOAD_ZOOM}" }
                             val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
@@ -1214,8 +1196,7 @@ fun GroupTrackScreen(
                                     viewModel.setPendingDownload(pending)
                                 }
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onMapBoundsReady(north: Double, south: Double, east: Double, west: Double) {
+                            override fun onMapBoundsReady(north: Double, south: Double, east: Double, west: Double) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     val wv = webViewRef.value ?: return@post
                                     if (!ConvoyConfig.SHOW_DOWNLOADED_ON_OPEN) return@post
@@ -1242,7 +1223,7 @@ fun GroupTrackScreen(
                                         }
                                         val json = "[${bounds.joinToString(",")}]"
                                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                            wv.evaluateJavascript("showDownloadedAreas($json)", null)
+                                            mapJs("showDownloadedAreas($json)")
                                         }
                                     }.start()
                                 }
@@ -1250,15 +1231,13 @@ fun GroupTrackScreen(
                             // RIDEROUTETAP-2026-09-08: the SECOND interface object.
                             // ⛔ Both get it or the tap works on one WebView and not
                             // the other -- the failure this codebase keeps recording.
-                            @android.webkit.JavascriptInterface
-                            fun onRouteModeOffRequested() {
+                            override fun onRouteModeOffRequested() {
                                 // RMBADGE-2026-10-01 (Fred): the red ROUTE+ badge was tapped -- the ride map is never in route mode.
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    webViewRef.value?.evaluateJavascript("window.__routeMode=false;setRouteMode(false)", null)
+                                    mapJs("window.__routeMode=false;setRouteMode(false)")
                                 }
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onRouteTap(id: String) {
+                            override fun onRouteTap(id: String) {
                                 gtLogger("RouteTap").d { "CONVOY bridge id=$id" }
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     // HOME1C-2026-10-23 (Fred 21:32): ONE MAP -- a route WITH a narrative opens it first (description, BUILD FROM RECIPE,
@@ -1272,15 +1251,13 @@ fun GroupTrackScreen(
                                 }
                             }
                             // STYLEONREADY-2026-09-11: the second interface object.
-                            @android.webkit.JavascriptInterface
-                            fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
+                            override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    webViewRef.value?.evaluateJavascript(
-                                        "setTrailStyles(" + TrailFilterState.styleJson() + ")", null)
+                                    mapJs(
+                                        "setTrailStyles(" + TrailFilterState.styleJson() + ")")
                                 }
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onWaypointTap(id: String) {
+                            override fun onWaypointTap(id: String) {
                                 // WPTTAP-2026-09-30 (Fred): mirrors onTrailTap. There are TWO bridge objects in this file
                                 // (reuse and create); this method is on both, or it is invisible to one of them.
                                 gtLogger("WaypointTap").d { "CONVOY bridge id=$id" }
@@ -1289,8 +1266,7 @@ fun GroupTrackScreen(
                                     pendingDetailId = id
                                 }
                             }
-                            @android.webkit.JavascriptInterface
-                            fun onTrailTap(id: String) {
+                            override fun onTrailTap(id: String) {
                                 // CONVOYTRAILTAP-2026-09-03: the create-path bridge.
                                 gtLogger("TrailTap").d { "CONVOY(create) bridge id=$id" }
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -1301,8 +1277,7 @@ fun GroupTrackScreen(
                             // TRACKTAPANNO-2026-09-10: ⚠ THE SECOND OBJECT. Both
                             // get it or the tap works on one WebView and not the
                             // other -- the failure this codebase keeps recording.
-                            @android.webkit.JavascriptInterface
-                            fun onTrackTap(id: String) {
+                            override fun onTrackTap(id: String) {
                                 // [2026-07-02] track tap -> open the shared ArtifactDetailPanel (metrics + SAVE MAPS).
                                 gtLogger("TrackTap").d { "CONVOY(create :916) bridge id=$id" }
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -1311,7 +1286,7 @@ fun GroupTrackScreen(
                                     pendingDetailId = id
                                 }
                             }
-                        }, "Android")
+                        }), "Android")
                     }.also {
                         gtLogger("LEADDRAW").i { "LEADVIS-2026-10-20 map page CREATED " + System.identityHashCode(it) + " vm " + System.identityHashCode(viewModel) }   // diagnostic
                         viewModel.persistentWebView = it
