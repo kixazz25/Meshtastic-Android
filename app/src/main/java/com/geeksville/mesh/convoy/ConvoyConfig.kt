@@ -99,7 +99,7 @@ object ConvoyConfig {
     const val V3_FEATURES_ENABLED = com.grouptrack.shared.settings.GtConfig.V3_FEATURES_ENABLED   // SWITCH17G2B1-2026-11-12 -- was: false
     const val PAYWALL_ENABLED = com.grouptrack.shared.settings.GtConfig.PAYWALL_ENABLED   // SWITCH17G2B1-2026-11-12 -- was: false              // Flip to true when growth warrants paywall                  // Flip to true to expose V3 to testers
     const val IS_STANDALONE_BUILD = com.grouptrack.shared.settings.GtConfig.IS_STANDALONE_BUILD   // SWITCH17G2B1-2026-11-12 -- was: true  // true = beta APK, false = Google Play build
-    var TRACK_EXPORT_FORMAT = "GPX"  // GPX = default (Garmin/Strava/AllTrails), KML = Google Earth/route donation
+    var TRACK_EXPORT_FORMAT: String get() = ConvoyRecorder.TRACK_EXPORT_FORMAT; set(x) { ConvoyRecorder.TRACK_EXPORT_FORMAT = x }   // RECORDERSHARE-2026-12-05: the one copy is the recorder's, "GPX" as before. GPX = default (Garmin/Strava/AllTrails), KML = Google Earth/route donation
     var DOWNLOAD_ZOOM = 18
     var SEARCH_FLY_ZOOM = 10
     // ZOOMFLOOR-2026-08-11E: floor lowered from the old value so a rider who

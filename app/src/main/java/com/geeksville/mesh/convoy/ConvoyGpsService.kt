@@ -40,7 +40,7 @@ import com.grouptrack.shared.log.gtLogger
  * Communication: bound service pattern. ConvoyViewModel binds and calls
  * startTrack / pauseTrack / resumeTrack / stopTrack directly.
  */
-class ConvoyGpsService : Service() {
+class ConvoyGpsService : Service(), ConvoyRecorderHost {   // RECORDERSHARE-2026-12-05
 
     // ── Binder ───────────────────────────────────────────────────────────────
     inner class LocalBinder : Binder() {
@@ -50,64 +50,63 @@ class ConvoyGpsService : Service() {
     override fun onBind(intent: Intent): IBinder = binder
 
     // ── State ────────────────────────────────────────────────────────────────
+    // RECORDERSHARE-2026-12-05: the record code (state, fixes, sleep, distance, the track rules, the KML / GPX files) MOVED AS IS to the shared
+    // ConvoyRecorder -- the code both platforms run. This service is Android's shell: binder, notification, wake lock, the position feed,
+    // and the values ConvoyViewModel reads, each read from the recorder. ConvoyViewModel is unchanged.
     enum class State { IDLE, RECORDING, PAUSED }
-    var state: State = State.IDLE
-        private set
+    val state: State get() = State.valueOf(ConvoyRecorder.state.name)
 
-    var currentTempFile: File? = null
-        private set
+    val currentTempFile: File? get() = ConvoyRecorder.currentTempFile?.let { File(it.toString()) }
 
     // Callback to ViewModel for location updates (trail rendering on map)
-    var onLocationUpdate: ((lat: Double, lon: Double, alt: Double) -> Unit)? = null
-    // TRACKRULES-2026-10-19 (Fred 10-19): MY CART routine (TrackRules.kt) -- every point goes through the track rules; the points it WRITES are the
-    // GPX and my track (onTrackWritten). One worker thread, in order: the rules read the trail database, never on the main thread.
-    private val myCart = MyCartProcess(updateFrequency = 1)   // the update frequency: 1 = the whole written segment, one update
-    var onTrackWritten: ((List<WPoint>) -> Unit)? = null
-    private val trackExec = java.util.concurrent.Executors.newSingleThreadExecutor()
-    /** On the track worker, in order. After the service is destroyed nothing is queued (a late radio position is dropped, logged). */
-    private fun onTrackThread(block: () -> Unit) {
-        try { trackExec.execute(block) } catch (e: java.util.concurrent.RejectedExecutionException) { log.w { "TRACKRULES-2026-10-19 dropped: the recorder has stopped" } }
-    }
+    var onLocationUpdate: ((lat: Double, lon: Double, alt: Double) -> Unit)?
+        get() = ConvoyRecorder.onLocationUpdate
+        set(v) { ConvoyRecorder.onLocationUpdate = v }
+    // TRACKRULES-2026-10-19 (Fred 10-19): MY CART routine -- the points the recorder WRITES are the GPX and my track (onTrackWritten).
+    var onTrackWritten: ((List<WPoint>) -> Unit)?
+        get() = ConvoyRecorder.onTrackWritten
+        set(v) { ConvoyRecorder.onTrackWritten = v }
+    var onSleepTriggered: (() -> Unit)?
+        get() = ConvoyRecorder.onSleepTriggered
+        set(v) { ConvoyRecorder.onSleepTriggered = v }
 
-    var totalDistanceMiles: Double = 0.0
-        private set
+    val totalDistanceMiles: Double get() = ConvoyRecorder.totalDistanceMiles
+    val lastLat: Double? get() = ConvoyRecorder.lastLat
+    val lastLon: Double? get() = ConvoyRecorder.lastLon
+    // Set to true when device has no GPS — ViewModel will feed radio position instead
+    val useRadioGps: Boolean get() = ConvoyRecorder.useRadioGps
 
-    private fun haversineMiles(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val R = 3958.8
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(Math.toRadians(lat1))*Math.cos(Math.toRadians(lat2))*Math.sin(dLon/2)*Math.sin(dLon/2)
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
-    }
-    private fun haversineFeet(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        return haversineMiles(lat1, lon1, lat2, lon2) * 5280.0
-    }
-
-    // ── Internal ─────────────────────────────────────────────────────────────
+    // ── Android's primitives for the shared recorder (ConvoyRecorderHost): device facts and actions, no rules ──
     private var wakeLock: PowerManager.WakeLock? = null
-    private var locationManager: LocationManager? = null
-    private var feedListener: TabletPosition.Listener? = null   // ONEFEED-2026-10-19: the recorder listens to the ONE feed (no request of its own)
-    private var recLat = 0.0   // ONEFEED-2026-10-19: the last recorded feed position (0 = none) -- the 5 m rule
-    private var recLon = 0.0
-    private var kmlWriter: BufferedWriter? = null
-    var lastLat: Double? = null
-    // ── Sleep detection ──────────────────────────────────────────────────
-    private var lastMovementMs: Long = System.currentTimeMillis()
-    private var lastMoveLat: Double = 0.0
-    private var lastMoveLon: Double = 0.0
-    private var isSleeping: Boolean = false
-    var onSleepTriggered: (() -> Unit)? = null
-    private val SLEEP_THRESHOLD_MS = 1_500_000L  // 25 minutes -- ZZZ25-2026-10-16 (was 10; Fred 10-15: auto-reconnection now exists)
-    private val MOVE_THRESHOLD_FEET = 50.0
-    /** RECSLEEP-2026-10-19: REC and RESUME start the sleep clock fresh (it was only set when the service was created). */
-    private fun restartSleepClock(why: String) {
-        isSleeping = false
-        lastMovementMs = System.currentTimeMillis()
-        lastMoveLat = 0.0
-        lastMoveLon = 0.0
-        log.i { "RECSLEEP-2026-10-19: sleep clock restarted at " + why }
+    override val clock: com.grouptrack.shared.imports.GtClock = object : com.grouptrack.shared.imports.GtClock {   // GtImportAndroid's clock, as is
+        override fun nowInstant(): String = java.time.Instant.now().toString()
+        override fun localNow(): com.grouptrack.shared.text.GtLocalTime {
+            val t = java.time.LocalDateTime.now()
+            return com.grouptrack.shared.text.GtLocalTime(t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute, t.second)
+        }
+        override fun epochMs(): Long = System.currentTimeMillis()
     }
-    var lastLon: Double? = null
+    // MYTRACKS-2026-09-12: ⚠ recording writes here.
+    override fun tracksDir(): okio.Path = with(okio.Path.Companion) { ConvoyTrackOps.tracksDir().toOkioPath() }
+    // Check if GPS hardware exists on this device (the old startLocationUpdates' check)
+    override fun hasGps(): Boolean = try {
+        (getSystemService(Context.LOCATION_SERVICE) as LocationManager).allProviders.contains(LocationManager.GPS_PROVIDER)
+    } catch (e: SecurityException) { log.e { "GPS permission not granted: ${e.message}" }; false }
+    private var feedListener: TabletPosition.Listener? = null   // ONEFEED-2026-10-19: the recorder listens to the ONE feed (no request of its own)
+    override fun startFeed(onFix: (Double, Double, Double, Float?) -> Unit): Boolean = try {
+        val listener = TabletPosition.Listener { loc -> onFix(loc.latitude, loc.longitude, loc.altitude, if (loc.hasAccuracy()) loc.accuracy else null) }
+        feedListener = listener
+        TabletPosition.add(this, listener)
+    } catch (e: SecurityException) { log.e { "GPS permission not granted: ${e.message}" }; false }
+    override fun stopFeed() {
+        feedListener?.let { TabletPosition.remove(this, it) }   // ONEFEED-2026-10-19
+        feedListener = null
+    }
+    // the wake lock and the notification follow the state, as startTrack / pauseTrack / resumeTrack / stopTrack did them
+    override fun keepAlive(state: ConvoyRecorder.State) {
+        if (state == ConvoyRecorder.State.RECORDING) acquireWakeLock() else releaseWakeLock()
+        updateNotification()
+    }
 
     companion object {
         private const val TAG = "ConvoyGpsService"
@@ -133,6 +132,7 @@ class ConvoyGpsService : Service() {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
     override fun onCreate() {
         super.onCreate()
+        ConvoyRecorder.host = this   // RECORDERSHARE-2026-12-05: the shared recorder's primitives are this service's
         createNotificationChannel()
         log.i { "ConvoyGpsService created" }
     }
@@ -151,305 +151,48 @@ class ConvoyGpsService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         releaseWakeLock()
-        stopLocationUpdates()
-        val isGpxEnd = ConvoyConfig.TRACK_EXPORT_FORMAT.uppercase() == "GPX"
-        onTrackThread { if (isGpxEnd) closeGpx() else closeKml() }   // TRACKRULES-2026-10-19: in order, after any queued point
-        trackExec.shutdown()
+        ConvoyRecorder.onKeepAliveDestroyed()   // RECORDERSHARE-2026-12-05: the feed stops, the file closes in order, nothing queued after (moved as is)
         log.i { "ConvoyGpsService destroyed" }
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
+    // RECORDERSHARE-2026-12-05: unchanged for ConvoyViewModel -- each hands off to the shared ConvoyRecorder.
+
+    /** Start a new GPS track recording. Creates the temp file. GPS updates begin immediately. */
+    fun startTrack() = ConvoyRecorder.startTrack()
+
+    /** Pause recording. GPS updates stop. File stays open. */
+    fun pauseTrack() = ConvoyRecorder.pauseTrack()
+
+    /** Resume recording after pause. */
+    fun resumeTrack() = ConvoyRecorder.resumeTrack()
+    fun wakeSleep() = ConvoyRecorder.wakeSleep()
 
     /**
-     * Start a new GPS track recording.
-     * Creates temp KML file. GPS updates begin immediately.
-     */
-    fun startTrack() {
-        // TRACKGROUNDS-2026-11-19 (Fred 11-19 10:52 "shouldn't the start recording button set track grounds?"): it ASSERTS,
-        // it does not set -- CODE RULE 2, checked at the point of contact. MYCARTSNAP-2026-11-19 made my cart take the rules,
-        // so an unset source now means the recorded track is written with every route / trail rule OFF while still looking
-        // like a good ride. That must be loud at the moment recording starts, not discovered in the GPX afterwards.
-        TrackGrounds.assertSet("ConvoyGpsService.startTrack")
-        if (state != State.IDLE) return
-        val isGpx = ConvoyConfig.TRACK_EXPORT_FORMAT.uppercase() == "GPX"
-        val tempFile = if (isGpx) createTempGpxFile() else createTempKmlFile()
-        currentTempFile = tempFile
-        if (isGpx) openGpxWriter(tempFile) else openKmlWriter(tempFile)
-        onTrackThread { myCart.reset() }   // TRACKRULES-2026-10-19: a new recording, a new track
-        restartSleepClock("REC")   // RECSLEEP-2026-10-19
-        acquireWakeLock()
-        startLocationUpdates()
-        state = State.RECORDING
-        updateNotification()
-        log.i { "Track recording started: ${tempFile.name}" }
-    }
-
-    /**
-     * Pause recording. GPS updates stop. File stays open.
-     */
-    fun pauseTrack() {
-        if (state != State.RECORDING) return
-        stopLocationUpdates()
-        releaseWakeLock()
-        state = State.PAUSED
-        updateNotification()
-        log.i { "Track recording paused" }
-    }
-
-    /**
-     * Resume recording after pause.
-     */
-    fun resumeTrack() {
-        if (state != State.PAUSED) return
-        restartSleepClock("RESUME")   // RECSLEEP-2026-10-19
-        acquireWakeLock()
-        startLocationUpdates()
-        state = State.RECORDING
-        updateNotification()
-        log.i { "Track recording resumed" }
-    }
-    fun wakeSleep() {
-        isSleeping = false
-        lastMovementMs = System.currentTimeMillis()
-        lastMoveLat = 0.0
-        lastMoveLon = 0.0
-        log.i { "WAKE: sleep reset — resuming track on next GPS update" }
-    }
-
-    /**
-     * Stop recording and finalize KML file.
-     * Returns the completed temp file — caller is responsible for renaming.
+     * Stop recording and finalize the file.
+     * Returns the completed temp file — caller is responsible for renaming. Waits up to 5 s, as before.
      * After this call, state returns to IDLE.
      */
     fun stopTrack(): File? {
-        if (state == State.IDLE) return null
-        stopLocationUpdates()
-        releaseWakeLock()
-        // TRACKRULES-2026-10-19: after every queued point -- a point held at an intersection is written (its nearest place), then the file closes
-        val isGpxStop = ConvoyConfig.TRACK_EXPORT_FORMAT.uppercase() == "GPX"
-        try {
-            trackExec.submit { writeTrackPoints(myCart.stop(System.currentTimeMillis())); if (isGpxStop) closeGpx() else closeKml() }
-                .get(5, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (e: Exception) {
-            log.e { "TRACKRULES-2026-10-19 stop: " + e.message }; if (isGpxStop) closeGpx() else closeKml()
-        }
-        val file = currentTempFile
-        currentTempFile = null
-        lastLat = null
-        lastLon = null
-        totalDistanceMiles = 0.0
-        state = State.IDLE
-        updateNotification()
-        log.i { "Track recording stopped. File: ${file?.name}" }
-        return file
+        val out = java.util.concurrent.atomic.AtomicReference<okio.Path?>(null)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        ConvoyRecorder.stopTrack { f -> out.set(f); latch.countDown() }
+        if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) log.e { "TRACKRULES-2026-10-19 stop: the file was not closed within 5 s" }
+        return out.get()?.let { File(it.toString()) }
     }
 
     /**
      * Rename the completed temp file to the user-provided name.
      * Called after stopTrack() once user has entered a name.
      */
-    fun finalizeTrack(tempFile: File, trackName: String): File? {
-        return try {
-            val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-            val safeName = trackName.trim().replace(Regex("[^a-zA-Z0-9_\\- ]"), "").replace(" ", "_")
-            val ext = "gpx"  // GroupTrack writes GPX only (KML eliminated as a write option)
-            val finalName = "${safeName}.$ext"  // clean name; hash-rename happens in ViewModel.finalizeTrack
-            val finalFile = File(tempFile.parent, finalName)
-            val success = tempFile.renameTo(finalFile)
-            if (success) {
-                log.i { "Track finalized: $finalName" }
-                finalFile
-            } else {
-                log.e { "Failed to rename temp file to $finalName" }
-                tempFile // Return temp file if rename fails
-            }
-        } catch (e: Exception) {
-            log.e { "finalizeTrack error: ${e.message}" }
-            tempFile
-        }
-    }
-
-    // ── GPS ───────────────────────────────────────────────────────────────────
-
-    // Set to true when device has no GPS — ViewModel will feed radio position instead
-    var useRadioGps: Boolean = false
-        private set
+    fun finalizeTrack(tempFile: File, trackName: String): File? =
+        File(ConvoyRecorder.finalizeTrack(with(okio.Path.Companion) { tempFile.toOkioPath() }, trackName).toString())
 
     /**
      * Called by ViewModel on each tick when useRadioGps is true.
      * Feeds radio node position into the track recorder.
      */
-    fun onRadioPosition(lat: Double, lon: Double, alt: Double) {
-        if (state == State.RECORDING && useRadioGps) {
-            onGpsUpdate(lat, lon, alt)
-        }
-    }
-
-    private fun startLocationUpdates() {
-        try {
-            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            locationManager = lm
-            // Check if GPS hardware exists on this device
-            if (!lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-                log.w { "No GPS hardware — will use radio position from mesh" }
-                useRadioGps = true
-                return
-            }
-            useRadioGps = false
-            // ONEFEED-2026-10-19 (Fred 10-19): the app's ONE position feed (TabletPosition: Google fused, 3 s). Recorded: accuracy within 30 m (a
-            // worse one is a Wi-Fi/cell guess) and at least 5 m from the last recorded point (a parked cart adds nothing to the GPX).
-            val listener = TabletPosition.Listener { loc ->
-                if (state != State.RECORDING) return@Listener
-                if (loc.hasAccuracy() && loc.accuracy > 30f) return@Listener   // ONEFEED-2026-10-19: worse than 30 m = a Wi-Fi/cell guess, not recorded
-                if (recLat != 0.0 && haversineFeet(recLat, recLon, loc.latitude, loc.longitude) < 16.4) return@Listener   // under 5 m
-                recLat = loc.latitude; recLon = loc.longitude
-                onGpsUpdate(loc.latitude, loc.longitude, loc.altitude)
-            }
-            feedListener = listener
-            if (!TabletPosition.add(this, listener)) log.e { "ONEFEED-2026-10-19 the position feed did not start (permission?)" }
-            log.i { "GPS updates started" }
-        } catch (e: SecurityException) {
-            log.e { "GPS permission not granted: ${e.message}" }
-        }
-    }
-
-    private fun stopLocationUpdates() {
-        try {
-            feedListener?.let { TabletPosition.remove(this, it) }   // ONEFEED-2026-10-19
-        } catch (e: Exception) {
-            log.e { "stopLocationUpdates error: ${e.message}" }
-        }
-        feedListener = null; recLat = 0.0; recLon = 0.0   // ONEFEED-2026-10-19
-        locationManager = null
-    }
-
-    private fun onGpsUpdate(lat: Double, lon: Double, alt: Double) {
-        // ── Sleep detection: no movement for 25 min → trigger sleep ────   ZZZ25-2026-10-16
-        if (isSleeping) return
-        val distFeet = if (lastMoveLat != 0.0) haversineFeet(lastMoveLat, lastMoveLon, lat, lon) else 999.0
-        if (distFeet > MOVE_THRESHOLD_FEET) {
-            lastMovementMs = System.currentTimeMillis()
-            lastMoveLat = lat
-            lastMoveLon = lon
-        } else if (System.currentTimeMillis() - lastMovementMs > SLEEP_THRESHOLD_MS) {
-            isSleeping = true
-            pauseTrack()
-            log.i { "SLEEP: no movement for 25 min — pausing track" }   // ZZZ25-2026-10-16
-            onSleepTriggered?.invoke()
-            return
-        }
-        // Accumulate distance regardless of export format
-        val prevLat = lastLat
-        val prevLon = lastLon
-        lastLat = lat
-        lastLon = lon
-        if (prevLat != null && prevLon != null) {
-            totalDistanceMiles += haversineMiles(prevLat, prevLon, lat, lon)
-        }
-
-        // TRACKRULES-2026-10-19: the point goes through the track rules; what they WRITE (a gap filled along the route / trail) goes to the file
-        val tMs = System.currentTimeMillis()
-        onTrackThread { writeTrackPoints(myCart.onPosition(TrackPoint(lat, lon), tMs, alt)) }
-        onLocationUpdate?.invoke(lat, lon, alt)
-    }
-
-    /** TRACKRULES-2026-10-19: the written points -> the file (each with its own time) -> my track on the screen. On trackExec only. */
-    private fun writeTrackPoints(written: List<WPoint>) {
-        if (written.isEmpty()) return
-        val gpx = ConvoyConfig.TRACK_EXPORT_FORMAT.uppercase() == "GPX"
-        for (w in written) if (gpx) writeGpxPoint(w.lat, w.lon, w.alt, w.tMs) else writeKmlPoint(w.lat, w.lon, w.alt)
-        onTrackWritten?.invoke(written)
-    }
-
-    // ── KML ───────────────────────────────────────────────────────────────────
-
-    private fun createTempKmlFile(): File {
-        // MYTRACKS-2026-09-12: ⚠ recording writes here.
-        val dir = ConvoyTrackOps.tracksDir()
-        val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-        return File(dir, "convoy_track_temp_${sdf.format(Date())}.kml")
-    }
-
-    private fun openKmlWriter(file: File) {
-        try {
-            val writer = BufferedWriter(FileWriter(file))
-            kmlWriter = writer
-            writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-            writer.write("<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n")
-            writer.write("<Document>\n")
-            writer.write("<name>Convoy Track</name>\n")
-            writer.write("<Placemark><name>Track</name><LineString><coordinates>\n")
-            writer.flush()
-        } catch (e: Exception) {
-            log.e { "Failed to open KML writer: ${e.message}" }
-        }
-    }
-
-    private fun writeKmlPoint(lat: Double, lon: Double, alt: Double) {
-        try {
-            kmlWriter?.write("$lon,$lat,$alt\n")
-            kmlWriter?.flush()
-        } catch (e: Exception) {
-            log.e { "KML write error: ${e.message}" }
-        }
-    }
-
-    private fun closeKml() {
-        try {
-            kmlWriter?.write("</coordinates></LineString></Placemark>\n")
-            kmlWriter?.write("</Document>\n</kml>\n")
-            kmlWriter?.flush()
-            kmlWriter?.close()
-        } catch (e: Exception) {
-            log.e { "KML close error: ${e.message}" }
-        }
-        kmlWriter = null
-    }
-
-    // ── GPX ───────────────────────────────────────────────────────────────────
-    private var gpxWriter: java.io.BufferedWriter? = null
-
-    private fun createTempGpxFile(): java.io.File {
-        // MYTRACKS-2026-09-12: ⚠ recording writes here.
-        val dir = ConvoyTrackOps.tracksDir()
-        val sdf = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
-        return java.io.File(dir, "convoy_track_temp_${sdf.format(java.util.Date())}.gpx")
-    }
-
-    private fun openGpxWriter(file: java.io.File) {
-        try {
-            val writer = java.io.BufferedWriter(java.io.FileWriter(file))
-            gpxWriter = writer
-            writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-            writer.write("<gpx version=\"1.1\" creator=\"GroupTrack\"\n")
-            writer.write("  xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
-            writer.write("<trk><name>Convoy Track</name><trkseg>\n")
-            writer.flush()
-        } catch (e: Exception) {
-            log.e { "Failed to open GPX writer: ${e.message}" }
-        }
-    }
-
-    private fun writeGpxPoint(lat: Double, lon: Double, alt: Double, tMs: Long) {   // TRACKRULES-2026-10-19: the point's own time (a road point's is interpolated)
-        try {
-            val ts = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date(tMs))
-            gpxWriter?.write("<trkpt lat=\"$lat\" lon=\"$lon\"><ele>$alt</ele><time>$ts</time></trkpt>\n")
-            gpxWriter?.flush()
-        } catch (e: Exception) {
-            log.e { "GPX write error: ${e.message}" }
-        }
-    }
-
-    private fun closeGpx() {
-        try {
-            gpxWriter?.write("</trkseg></trk>\n</gpx>\n")
-            gpxWriter?.flush()
-            gpxWriter?.close()
-        } catch (e: Exception) {
-            log.e { "GPX close error: ${e.message}" }
-        }
-        gpxWriter = null
-    }
+    fun onRadioPosition(lat: Double, lon: Double, alt: Double) = ConvoyRecorder.onRadioPosition(lat, lon, alt)
 
     // ── Wake Lock ─────────────────────────────────────────────────────────────
 

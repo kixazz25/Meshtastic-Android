@@ -6,7 +6,7 @@ import com.grouptrack.shared.log.gtLogger
  * ONEFEED-2026-10-19 (Fred 10-19 12:20-12:21): THE ONE ANDROID POSITION FEED -- Google's fused location (as onX), HIGH_ACCURACY, every 3 s.
  * No other GPS request in the app. Listeners:
  *   - my cart (ConvoyViewModel.startPhoneGps): every position -> my cart's CoT message on the board, RECORD on or off;
- *   - the recorder (ConvoyGpsService, RECORD on): records it (accuracy within 30 m, at least 5 m from the last recorded point).
+ *   - the recorder (ConvoyGpsService -> the shared ConvoyRecorder, RECORD on): records it (accuracy within 30 m, at least 5 m from the last recorded point).
  * Process-wide, not the screen's ViewModel: while RECORD is on the recorder's foreground service keeps the app allowed to receive it with
  * the screen off. The feed starts with the first listener and stops with the last. Google Play only (Fred 10-19 11:33).
  * Evidence for fused (10-19): Droid 1's chip reported "no fix" for minutes with 13 satellites in view; fused kept giving 10-25 m positions
