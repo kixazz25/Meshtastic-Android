@@ -1,0 +1,19 @@
+iPad 3: check-in + record on the shared view model; record screens shared; radio-name loop fix
+
+Check-in / record chain (certified 12-06: smoke test, then a drive on a GPS-less iPad recording from the radio):
+- IOSVM: the iPad runs ConvoyViewModelShared (board, riding layer, REC, ConvoyRecorder, save/discard).
+  iPad process code removed from GtIosPanels; iOS primitives only in GtIosVmPlatform.kt
+  (IosPositionFeed, IosVmPlatform, IosVmSettings, IosRecorderHost). GtIosLocation.accuracyM().
+  Check-in / GRP Awareness on the shared CheckInLauncher / GrpAwarenessLauncher
+  (fixes: reopen after failed radio setup; check-in after connect; GRP closes on mode off).
+  GtCheckInSheet.kt retired (.REPLACED_BY_SHARED_2026-12-06).
+- RECOVERLAYS: distance odometer, SLEEPING overlay, delete confirm moved from GroupTrackScreen to shared.
+- RECFOLLOW: record-screen camera (follow, 15 s re-centre, REC-start centre, HUDFIT) moved to shared;
+  iPad HUD / follow / cart tap / map touch on the view model.
+- CHECKINRADIO2: check-in compares the radio with the callsign chosen at check-in; a default saved
+  as "GroupTrack default - for <radio>" counts as the default (RADIODEFAULTLOOP).
+- IOSGPS: the iPad's "has GPS" asks the device (cellular modem) instead of a hard-coded true;
+  a GPS-less iPad records the radio's position, as a GPS-less Droid does.
+- ENDNAMEFIELD / CURSORFIELD: text fields keep their own cursor (iPad typed letters backwards).
+- RECOVERLAYSFIX: BoxScope extensions called by plain name.
+Gate: gt_iosdupcheck_2026-12-06_v1.py CLEAN.

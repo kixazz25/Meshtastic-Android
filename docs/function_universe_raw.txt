@@ -8520,305 +8520,286 @@ grouptrack/GroupTrackScreen.kt:369:    var tracksVisible by remember { mutableSt
 grouptrack/GroupTrackScreen.kt:370:    var tracksLoaded by remember { mutableStateOf(false) }
 grouptrack/GroupTrackScreen.kt:371:    var scanningDownloaded by remember { mutableStateOf(false) }
 grouptrack/GroupTrackScreen.kt:372:    val autoPan by viewModel.autoPan.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:374:    var gtLastTouch by remember { mutableStateOf(0L) }
-grouptrack/GroupTrackScreen.kt:382:    var gtSearchHold by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:389:    var docsView by remember { mutableStateOf<String?>(null) }
-grouptrack/GroupTrackScreen.kt:398:    val docsStack = remember { mutableStateListOf<String>() }
-grouptrack/GroupTrackScreen.kt:399:    fun docsOpen(name: String) {
-grouptrack/GroupTrackScreen.kt:403:    fun docsBack() {
-grouptrack/GroupTrackScreen.kt:428:    var mapInitialized by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:429:    var showRecMenu by viewModel.showRecMenu
-grouptrack/GroupTrackScreen.kt:432:    val lifecycle = LocalLifecycleOwner.current.lifecycle
-grouptrack/GroupTrackScreen.kt:435:    val renderer = remember { ConvoyMarkerRenderer(context, onNodeTapped = viewModel::onMarkerTapped) }
-grouptrack/GroupTrackScreen.kt:436:    val webViewRef = remember { androidx.compose.runtime.mutableStateOf<android.webkit.WebView?>(null) }
-grouptrack/GroupTrackScreen.kt:440:    fun mapJs(js: String, done: ((String) -> Unit)? = null) {
-grouptrack/GroupTrackScreen.kt:445:    fun mapHasInternet(): Boolean {
-grouptrack/GroupTrackScreen.kt:446:        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-grouptrack/GroupTrackScreen.kt:452:    fun lastKnownFix(): LatLngPoint? {
-grouptrack/GroupTrackScreen.kt:453:        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-grouptrack/GroupTrackScreen.kt:454:        val loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
-grouptrack/GroupTrackScreen.kt:458:    fun mainPost(block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post { block() } }
-grouptrack/GroupTrackScreen.kt:459:    fun mainPostDelayed(ms: Long, block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ block() }, ms) }
-grouptrack/GroupTrackScreen.kt:465:        mapJs("try{['openmaptiles','gt-dem','gt-dem-shade'].forEach(function(s){var x=map.getSource(s); if(x){ if(x.setTiles&&x.tiles) x.setTiles(x.tiles.slice()); else if(x.reload) x.reload(); }}); console.log('ONLINEFILL tiles asked again')}catch(e){console.log('ONLINEFILL '+e)}")
-grouptrack/GroupTrackScreen.kt:473:            val localUrl = ConvoyConfig.LOCAL_TILE_BASE + ConvoyConfig.ACTIVE_TILE_SOURCE + "/{z}/{x}/{y}.png"
-grouptrack/GroupTrackScreen.kt:480:        val wv = webViewRef.value ?: return@LaunchedEffect
-grouptrack/GroupTrackScreen.kt:489:        val wv = webViewRef.value ?: return@LaunchedEffect
-grouptrack/GroupTrackScreen.kt:502:            val wv = webViewRef.value ?: return@LaunchedEffect
-grouptrack/GroupTrackScreen.kt:503:            val myCartId = viewModel.myCartId.value
-grouptrack/GroupTrackScreen.kt:504:            val myCart = convoyState.nodes.firstOrNull { it.nodeId == myCartId }
-grouptrack/GroupTrackScreen.kt:514:    val leadForPan by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:517:        val wv = webViewRef.value ?: return@LaunchedEffect
-grouptrack/GroupTrackScreen.kt:521:        val nodes = convoyState.nodes
-grouptrack/GroupTrackScreen.kt:524:                val myCart = nodes.firstOrNull { it.isMyCart }
-grouptrack/GroupTrackScreen.kt:536:                val validNodes = nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-grouptrack/GroupTrackScreen.kt:538:                val lead = if (showLeadTrack) leadForPan else emptyList()
-grouptrack/GroupTrackScreen.kt:539:                val latL = ArrayList<Double>(); val lonL = ArrayList<Double>()
-grouptrack/GroupTrackScreen.kt:542:                    val la = lead.flatMap { listOf(it.startLat, it.endLat) }; val lo = lead.flatMap { listOf(it.startLon, it.endLon) }
-grouptrack/GroupTrackScreen.kt:548:                    val lats = latL.joinToString(",")
-grouptrack/GroupTrackScreen.kt:549:                    val lons = lonL.joinToString(",")
-grouptrack/GroupTrackScreen.kt:559:    var gtHudFitArmed by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:562:        val wv = webViewRef.value ?: return@LaunchedEffect
-grouptrack/GroupTrackScreen.kt:563:        val nodes = convoyState.nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-grouptrack/GroupTrackScreen.kt:575:    val rawSegments by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:576:    val gpsTrail by viewModel.gpsTrailSegments.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:577:    val leadDots by viewModel.leadDots.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:595:                        val intent = android.content.Intent(
-grouptrack/GroupTrackScreen.kt:601:                        val intent = android.content.Intent(
-grouptrack/GroupTrackScreen.kt:640:                        val widthMi = run {
-grouptrack/GroupTrackScreen.kt:641:                            val dLon = Math.toRadians(pending.east - pending.west)
-grouptrack/GroupTrackScreen.kt:642:                            val lat = Math.toRadians((pending.north + pending.south) / 2.0)
-grouptrack/GroupTrackScreen.kt:645:                        val heightMi = 3958.8 * Math.toRadians(pending.north - pending.south)
-grouptrack/GroupTrackScreen.kt:710:                val ci = ConvoyRideStore.CheckIn(shared.rideId, shared.rideName, shared.isPublic, shared.callsign, shared.role)
-grouptrack/GroupTrackScreen.kt:718:                    val rid = ConvoyRideStore.rideForEdit(ci.rideId)?.routeId?.takeIf { it.isNotBlank() }
-grouptrack/GroupTrackScreen.kt:726:                            val a = RidePreview.anchorOf(rid)
-grouptrack/GroupTrackScreen.kt:727:                            val s = minOf(bb[0], a?.first ?: bb[0]); val w = minOf(bb[1], a?.second ?: bb[1])
-grouptrack/GroupTrackScreen.kt:728:                            val n = maxOf(bb[2], a?.first ?: bb[2]); val e = maxOf(bb[3], a?.second ?: bb[3])
-grouptrack/GroupTrackScreen.kt:729:                            val latPad = (n - s).let { if (it > 0.0) it * 0.10 else 0.01 }
-grouptrack/GroupTrackScreen.kt:730:                            val lonPad = (e - w).let { if (it > 0.0) it * 0.10 else 0.01 }
-grouptrack/GroupTrackScreen.kt:737:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:788:            val summary = (downloadState as ConvoyViewModel.DownloadState.Complete).summary
-grouptrack/GroupTrackScreen.kt:800:                val existing = viewModel.persistentWebView
-grouptrack/GroupTrackScreen.kt:803:                        override fun onMapTap(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:809:                        override fun onProximityTap(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:812:                        override fun onMapLongPress(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:820:                        override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
-grouptrack/GroupTrackScreen.kt:821:                        override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
-grouptrack/GroupTrackScreen.kt:825:                            val wv = webViewRef.value
-grouptrack/GroupTrackScreen.kt:827:                                val rs = MapStateStore.readMap(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:828:                                val states = mapOf(
-grouptrack/GroupTrackScreen.kt:834:                                val selectLists = mapOf(
-grouptrack/GroupTrackScreen.kt:843:                        override fun onMarkerTapped(nodeId: String) {
-grouptrack/GroupTrackScreen.kt:844:                            val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
-grouptrack/GroupTrackScreen.kt:848:                        override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
-grouptrack/GroupTrackScreen.kt:851:                            val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
-grouptrack/GroupTrackScreen.kt:853:                            val pending = ConvoyViewModel.PendingDownload(
-grouptrack/GroupTrackScreen.kt:874:                        override fun onRouteModeOffRequested() {
-grouptrack/GroupTrackScreen.kt:880:                        override fun onRouteTap(id: String) {
-grouptrack/GroupTrackScreen.kt:896:                        override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
-grouptrack/GroupTrackScreen.kt:902:                        override fun onWaypointTap(id: String) {
-grouptrack/GroupTrackScreen.kt:911:                        override fun onTrailTap(id: String) {
-grouptrack/GroupTrackScreen.kt:924:                        override fun onTrackTap(id: String) {
-grouptrack/GroupTrackScreen.kt:950:                        webViewClient = object : android.webkit.WebViewClient() {
-grouptrack/GroupTrackScreen.kt:951:                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-grouptrack/GroupTrackScreen.kt:955:                                val clean = v?.trim('"') ?: ""
-grouptrack/GroupTrackScreen.kt:971:                                val savedView = MapStateStore.readView(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:974:                                val goLocal = !hasInternet || savedView.offline
-grouptrack/GroupTrackScreen.kt:975:                                val shownType = ConvoyConfig.ACTIVE_TILE_SOURCE
-grouptrack/GroupTrackScreen.kt:977:                                val tileUrl = if (!goLocal) {
-grouptrack/GroupTrackScreen.kt:992:                                    val overlayJson = MapSourceManager.getOverlayJson(ConvoyConfig.ACTIVE_TILE_SOURCE)
-grouptrack/GroupTrackScreen.kt:999:                                    val rsEntry = MapStateStore.readMap(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:1000:                                    val bbEntry = rsEntry.bbox
-grouptrack/GroupTrackScreen.kt:1003:                                    val frameUse = bbEntry != null && hasInternet && mapFrameOk(bbEntry.south, bbEntry.west, bbEntry.north, bbEntry.east)
-grouptrack/GroupTrackScreen.kt:1021:                                            val meNow = viewModel.convoyState.value.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
-grouptrack/GroupTrackScreen.kt:1030:                                                fun centreOnFirstFix(triesLeft: Int) {
-grouptrack/GroupTrackScreen.kt:1032:                                                        val m = viewModel.convoyState.value.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
-grouptrack/GroupTrackScreen.kt:1050:                            override fun shouldInterceptRequest(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
-grouptrack/GroupTrackScreen.kt:1051:                                val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
-grouptrack/GroupTrackScreen.kt:1065:                                    val seg = tilePath.split("/")
-grouptrack/GroupTrackScreen.kt:1067:                                        val y = seg[seg.size - 1].substringBefore('.').toIntOrNull()
-grouptrack/GroupTrackScreen.kt:1068:                                        val x = seg[seg.size - 2].toIntOrNull()
-grouptrack/GroupTrackScreen.kt:1069:                                        val z = seg[seg.size - 3].toIntOrNull()
-grouptrack/GroupTrackScreen.kt:1070:                                        val type = seg.subList(0, seg.size - 3).joinToString("/")
-grouptrack/GroupTrackScreen.kt:1072:                                            val bytes = MBTilesStore.readTile(type, z, x, y)
-grouptrack/GroupTrackScreen.kt:1082:                                    val parts = url.split("/tile/").lastOrNull()?.split("/")
-grouptrack/GroupTrackScreen.kt:1084:                                        val z = parts[0].toIntOrNull(); val y = parts[1].toIntOrNull(); val x = parts[2].substringBefore('.').toIntOrNull()
-grouptrack/GroupTrackScreen.kt:1086:                                            val bytes = MBTilesStore.readTile("SAT_LABELS_TRANSPORT", z, x, y)
-grouptrack/GroupTrackScreen.kt:1095:                                    val parts = url.split("/tile/").lastOrNull()?.split("/")
-grouptrack/GroupTrackScreen.kt:1097:                                        val z = parts[0].toIntOrNull(); val y = parts[1].toIntOrNull(); val x = parts[2].substringBefore('.').toIntOrNull()
-grouptrack/GroupTrackScreen.kt:1099:                                            val bytes = MBTilesStore.readTile("SAT_LABELS_PLACES", z, x, y)
-grouptrack/GroupTrackScreen.kt:1109:                        webChromeClient = object : android.webkit.WebChromeClient() {
-grouptrack/GroupTrackScreen.kt:1110:                            override fun onConsoleMessage(msg: android.webkit.ConsoleMessage): Boolean {
-grouptrack/GroupTrackScreen.kt:1125:                            override fun onMapTap(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:1131:                            override fun onProximityTap(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:1134:                            override fun onMapLongPress(lat: Double, lon: Double) {
-grouptrack/GroupTrackScreen.kt:1141:                            override fun onMarkerTapped(nodeId: String) {
-grouptrack/GroupTrackScreen.kt:1142:                                val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
-grouptrack/GroupTrackScreen.kt:1147:                            override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
-grouptrack/GroupTrackScreen.kt:1148:                            override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
-grouptrack/GroupTrackScreen.kt:1154:                                    val rs = MapStateStore.readMap(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:1169:                                val z = zoom.toInt()
-grouptrack/GroupTrackScreen.kt:1172:                                val states = mapOf(
-grouptrack/GroupTrackScreen.kt:1178:                                val selectLists = mapOf(
-grouptrack/GroupTrackScreen.kt:1190:                            override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
-grouptrack/GroupTrackScreen.kt:1193:                            val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
-grouptrack/GroupTrackScreen.kt:1195:                                val pending = ConvoyViewModel.PendingDownload(
-grouptrack/GroupTrackScreen.kt:1210:                            override fun onMapBoundsReady(north: Double, south: Double, east: Double, west: Double) {
-grouptrack/GroupTrackScreen.kt:1212:                                    val wv = webViewRef.value ?: return@post
-grouptrack/GroupTrackScreen.kt:1214:                                    val tilesDir = java.io.File(ConvoyConfig.TILE_DIR, "SAT/18")
-grouptrack/GroupTrackScreen.kt:1216:                                        val bounds = mutableListOf<String>()
-grouptrack/GroupTrackScreen.kt:1219:                                            val z = 18
-grouptrack/GroupTrackScreen.kt:1220:                                            val n = 1 shl z
-grouptrack/GroupTrackScreen.kt:1221:                                            var xMin = Long.MAX_VALUE; var xMax = Long.MIN_VALUE
-grouptrack/GroupTrackScreen.kt:1222:                                            var yMin = Long.MAX_VALUE; var yMax = Long.MIN_VALUE
-grouptrack/GroupTrackScreen.kt:1228:                                                val tileN = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * yMin / n))))
-grouptrack/GroupTrackScreen.kt:1229:                                                val tileS = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * (yMax + 1) / n))))
-grouptrack/GroupTrackScreen.kt:1230:                                                val tileW = xMin.toDouble() / n * 360.0 - 180.0
-grouptrack/GroupTrackScreen.kt:1231:                                                val tileE = (xMax + 1).toDouble() / n * 360.0 - 180.0
-grouptrack/GroupTrackScreen.kt:1235:                                        val json = "[${bounds.joinToString(",")}]"
-grouptrack/GroupTrackScreen.kt:1245:                            override fun onRouteModeOffRequested() {
-grouptrack/GroupTrackScreen.kt:1251:                            override fun onRouteTap(id: String) {
-grouptrack/GroupTrackScreen.kt:1265:                            override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
-grouptrack/GroupTrackScreen.kt:1271:                            override fun onWaypointTap(id: String) {
-grouptrack/GroupTrackScreen.kt:1280:                            override fun onTrailTap(id: String) {
-grouptrack/GroupTrackScreen.kt:1291:                            override fun onTrackTap(id: String) {
-grouptrack/GroupTrackScreen.kt:1333:                            val lx = event.x.toInt()
-grouptrack/GroupTrackScreen.kt:1334:                            val ly = event.y.toInt()
-grouptrack/GroupTrackScreen.kt:1336:                            val r = Runnable {
-grouptrack/GroupTrackScreen.kt:1363:                        val x = event.x.toInt()
-grouptrack/GroupTrackScreen.kt:1364:                        val y = event.y.toInt()
-grouptrack/GroupTrackScreen.kt:1368:                            val nodeId = result?.trim('"') ?: ""
-grouptrack/GroupTrackScreen.kt:1370:                                val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
-grouptrack/GroupTrackScreen.kt:1381:        val showSplash = !viewModel.hasSeenNodes.value
-grouptrack/GroupTrackScreen.kt:1405:        val noPositionError by viewModel.noPositionError.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:1406:        val networkPositionWarning by viewModel.networkPositionWarning.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:1407:        val nogpsContext = androidx.compose.ui.platform.LocalContext.current
-grouptrack/GroupTrackScreen.kt:1410:        var netPosAck by remember {
-grouptrack/GroupTrackScreen.kt:1418:        var noPosDismissed by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:1422:        val noPosDialogOn = false
-grouptrack/GroupTrackScreen.kt:1515:                                    val nm = if (newWaypointName.isBlank()) (WAYPOINT_TYPES.firstOrNull { it.first == newWaypointType }?.second?.substringAfter(" ") ?: "Waypoint") else newWaypointName
-grouptrack/GroupTrackScreen.kt:1516:                                    val ty = newWaypointType
-grouptrack/GroupTrackScreen.kt:1522:                                                mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1568:        val recHost = object : GtRecFlowHost {
-grouptrack/GroupTrackScreen.kt:1569:            override var recordingState: RecordingState
-grouptrack/GroupTrackScreen.kt:1572:            override var showRecMenu: Boolean
-grouptrack/GroupTrackScreen.kt:1575:            override fun radioConnected(): Boolean = GrpAwarenessLauncher.connected.value
-grouptrack/GroupTrackScreen.kt:1576:            override fun openCheckIn() { showCheckIn = true }
-grouptrack/GroupTrackScreen.kt:1578:            override fun backgroundLocationGranted(): Boolean = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
-grouptrack/GroupTrackScreen.kt:1582:            override fun askLocationPermission() { showLocationPermissionDialog = true }
-grouptrack/GroupTrackScreen.kt:1583:            override fun shownNodes(): List<GtConvoyNode> = viewModel.convoyState.value.nodes
-grouptrack/GroupTrackScreen.kt:1584:            override fun startRecording() = viewModel.startRecording(context)
-grouptrack/GroupTrackScreen.kt:1585:            override fun pauseRecording() = viewModel.pauseRecording()
-grouptrack/GroupTrackScreen.kt:1586:            override fun resumeRecording() = viewModel.resumeRecording(context)
-grouptrack/GroupTrackScreen.kt:1587:            override fun stopRecording() = viewModel.stopRecording()
-grouptrack/GroupTrackScreen.kt:1588:            override fun askTrackName() { pendingTrackName = ""; showNameDialog = true }
-grouptrack/GroupTrackScreen.kt:1589:            override fun toast(msg: String) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
-grouptrack/GroupTrackScreen.kt:1596:        var gtZoom by remember { mutableStateOf(0) }
-grouptrack/GroupTrackScreen.kt:1599:            var gpsLamp by remember { mutableStateOf(viewModel.gpsLamp()) }
-grouptrack/GroupTrackScreen.kt:1601:                mapJs("try{var n=document.getElementById('north'); if(n) n.style.display='" + "none" + "'}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1637:          val distanceMiles by viewModel.distanceMiles.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:1666:              val infiniteTransition = rememberInfiniteTransition(label = "sleep")
-grouptrack/GroupTrackScreen.kt:1667:              val alpha by infiniteTransition.animateFloat(
-grouptrack/GroupTrackScreen.kt:1703:        val planPosKnown = remember(convoyState) {
-grouptrack/GroupTrackScreen.kt:1706:                    val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-grouptrack/GroupTrackScreen.kt:1715:        val offlineToggle: (Boolean) -> Unit = { goOffline ->
-grouptrack/GroupTrackScreen.kt:1719:            val url = if (goOffline)
-grouptrack/GroupTrackScreen.kt:1726:        val gtSetMapType: (String) -> Unit = { label ->
-grouptrack/GroupTrackScreen.kt:1730:            val url = if (isLocalTiles)
-grouptrack/GroupTrackScreen.kt:1736:            val overlayJsonSc = MapSourceManager.getOverlayJson(label)
-grouptrack/GroupTrackScreen.kt:1762:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1806:                val rs = remember { com.grouptrack.shared.settings.GtRideSettings(GtSettingsAndroid(context),
-grouptrack/GroupTrackScreen.kt:1808:                val build = remember { GtBuildInfoAndroid() }
-grouptrack/GroupTrackScreen.kt:1855:            val docKey = docsView!!.substringBefore("#")
-grouptrack/GroupTrackScreen.kt:1856:            val docFrag = docsView!!.substringAfter("#", "")
-grouptrack/GroupTrackScreen.kt:1857:            val assetFile = when (docKey) {
-grouptrack/GroupTrackScreen.kt:1899:                                webViewClient = object : android.webkit.WebViewClient() {
-grouptrack/GroupTrackScreen.kt:1901:                                    override fun shouldOverrideUrlLoading(
-grouptrack/GroupTrackScreen.kt:1904:                                        val u = url ?: return false
-grouptrack/GroupTrackScreen.kt:1907:                                        val f = name.substringAfter("#", "")
-grouptrack/GroupTrackScreen.kt:1908:                                        val target = when {
-grouptrack/GroupTrackScreen.kt:1972:        var gtHideSaved by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-grouptrack/GroupTrackScreen.kt:1975:        val gtFitOne: (String, String) -> Unit = { fittedType, fittedId ->
-grouptrack/GroupTrackScreen.kt:1982:                            val sel = setOf(fittedId)
-grouptrack/GroupTrackScreen.kt:1997:                                val _bb = SpatialDbManager.bboxForArtifact(fittedType, fittedId)
-grouptrack/GroupTrackScreen.kt:1999:                                    val _s=_bb[0]; val _w=_bb[1]; val _n=_bb[2]; val _e=_bb[3]
-grouptrack/GroupTrackScreen.kt:2000:                                    val _latPad=((_n-_s).let{ if(it>0.0) it*0.10 else 0.01 })
-grouptrack/GroupTrackScreen.kt:2001:                                    val _lonPad=((_e-_w).let{ if(it>0.0) it*0.10 else 0.01 })
-grouptrack/GroupTrackScreen.kt:2002:                                    val _fS=_s-_latPad; val _fN=_n+_latPad; val _fW=_w-_lonPad; val _fE=_e+_lonPad
-grouptrack/GroupTrackScreen.kt:2008:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:2011:        val gtSetDisplay: (String, Int) -> Unit = gtSetDisplay@{ typeName, newState ->
-grouptrack/GroupTrackScreen.kt:2019:                        val wv = webViewRef.value ?: return@gtSetDisplay
-grouptrack/GroupTrackScreen.kt:2024:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:2041:            val g = com.geeksville.mesh.grouptrack.GtRoute
-grouptrack/GroupTrackScreen.kt:2044:                val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
-grouptrack/GroupTrackScreen.kt:2048:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
-grouptrack/GroupTrackScreen.kt:2054:            val g = com.geeksville.mesh.grouptrack.GtRoute
-grouptrack/GroupTrackScreen.kt:2056:                val was = gtHideSaved
-grouptrack/GroupTrackScreen.kt:2061:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
-grouptrack/GroupTrackScreen.kt:2069:        val gtEditDisplay: (String) -> Unit = gtEditDisplay@{ typeName ->
-grouptrack/GroupTrackScreen.kt:2077:                        val table = when(typeName) { "Tracks"->"tracks"; "Trails"->"trails"; "Waypoints"->"waypoints"; "Routes"->"routes"; else->return@gtEditDisplay }
-grouptrack/GroupTrackScreen.kt:2080:                        val wvb = webViewRef.value ?: return@gtEditDisplay
-grouptrack/GroupTrackScreen.kt:2082:                            "(function(){try{var b=map.getBounds();return b.getSouth()+','+b.getWest()+','+b.getNorth()+','+b.getEast();}catch(e){return '';}})()"
-grouptrack/GroupTrackScreen.kt:2084:                            val parts = (raw?.trim('"') ?: "").split(",")
-grouptrack/GroupTrackScreen.kt:2086:                            val s = parts[0].toDoubleOrNull(); val w = parts[1].toDoubleOrNull(); val n = parts[2].toDoubleOrNull(); val e = parts[3].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2089:                                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-grouptrack/GroupTrackScreen.kt:2096:                                    val curState = when(typeName) { "Trails"->trailState; "Tracks"->trackState; "Waypoints"->waypointState; "Routes"->routeState; else->DS_OFF }
-grouptrack/GroupTrackScreen.kt:2097:                                    val curChecked = when(typeName) { "Trails"->trailCheckedIds; "Tracks"->trackCheckedIds; "Waypoints"->waypointCheckedIds; "Routes"->routeCheckedIds; else->null }
-grouptrack/GroupTrackScreen.kt:2126:                    fun gtApplyList(checked: Set<String>) {
-grouptrack/GroupTrackScreen.kt:2128:                        val allIds = artifactList.mapNotNull { it["id"] }.toSet()
-grouptrack/GroupTrackScreen.kt:2129:                        val newState = when { checked.isEmpty() -> DS_OFF; checked.containsAll(allIds) && allIds.size == checked.size -> DS_ON; else -> DS_SELECTED }
-grouptrack/GroupTrackScreen.kt:2130:                        val typeName = activeListType ?: return
-grouptrack/GroupTrackScreen.kt:2138:                        val wv = webViewRef.value ?: return
-grouptrack/GroupTrackScreen.kt:2140:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:2159:                    val slotSources = remember { MapSourceManager.getSlotSources() }
-grouptrack/GroupTrackScreen.kt:2160:                    val estimate = remember(downloadBbox) { ConvoyTileCalculator.quickEstimate(
-grouptrack/GroupTrackScreen.kt:2163:                    val slots = remember(slotSources) { slotSources.map { (legacyKey, shortLabel, _) ->
-grouptrack/GroupTrackScreen.kt:2232:                            val corrHash = pendingCorridorHash
-grouptrack/GroupTrackScreen.kt:2289:                            val rid = ConvoyArtifactOps.trackToRoute(context, tid, name, desc, th)
-grouptrack/GroupTrackScreen.kt:2330:                        val capType = pendingDetailType
-grouptrack/GroupTrackScreen.kt:2331:                        if (capType != null) coroutineScope.launch { ConvoyArtifactOps.rename(context, capType, id, newName); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
-grouptrack/GroupTrackScreen.kt:2334:                        val capType = pendingDetailType
-grouptrack/GroupTrackScreen.kt:2339:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:2342:                    onShare = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.share(context, capType, id) } },
-grouptrack/GroupTrackScreen.kt:2343:                    onExport = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.export(context, capType, id) } },
-grouptrack/GroupTrackScreen.kt:2347:                            val bb = SpatialDbManager.getTrackBbox(context, hash)
-grouptrack/GroupTrackScreen.kt:2368:                            val bb = SpatialDbManager.getCorridorBbox(context, hash)
-grouptrack/GroupTrackScreen.kt:2384:                        coroutineScope.launch { ConvoyArtifactOps.changeType(context, id, newType); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
-grouptrack/GroupTrackScreen.kt:2392:                            val rs = MapStateStore.readMap(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:2464:                val removing = !viewModel.removedCarts.value.containsKey(id)
-grouptrack/GroupTrackScreen.kt:2472:        val avgChannelUtil by viewModel.avgChannelUtil.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2473:        val currentIntervalSecs by viewModel.currentIntervalSecs.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2476:        val gpsNowSecs = viewModel.reportingNowSecs.collectAsStateWithLifecycle().value ?: 0
-grouptrack/GroupTrackScreen.kt:2478:        val gpsStatus by viewModel.gpsApply.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2479:        val gpsBusy by viewModel.gpsApplyBusy.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2480:        var showGpsPanel by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:2489:        val hudMapKey = if (GtMapEngine.isVector(context)) "VEC" else mapTypeLabel.uppercase()
-grouptrack/GroupTrackScreen.kt:2490:        val hudDefaultWhite = hudMapKey.let { it.startsWith("SAT") || it.contains("HYB") }
-grouptrack/GroupTrackScreen.kt:2492:        val hudOnDark = viewModel.hudTextWhiteByMap[hudMapKey] ?: hudDefaultWhite
-grouptrack/GroupTrackScreen.kt:2499:                val onRideHud = recordingState != RecordingState.CHECK_IN
-grouptrack/GroupTrackScreen.kt:2538:                    val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
-grouptrack/GroupTrackScreen.kt:2543:                        val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()
-grouptrack/GroupTrackScreen.kt:2544:                        fun inTable(tb: String, col: String) = try { db?.rawQuery("SELECT 1 FROM $tb WHERE $col=? LIMIT 1", arrayOf(r.id))?.use { it.moveToFirst() } == true } catch (e: Exception) { false }
-grouptrack/GroupTrackScreen.kt:2545:                        val typeName = when { inTable("tracks", "track_id") -> "Tracks"; inTable("routes", "route_id") -> "Routes"; inTable("waypoints", "waypoint_id") -> "Waypoints"; inTable("trails", "trail_id") -> "Trails"; else -> "" }
-grouptrack/GroupTrackScreen.kt:2566:                    val wv = webViewRef.value
-grouptrack/GroupTrackScreen.kt:2569:                    wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
-grouptrack/GroupTrackScreen.kt:2593:        val rcvRoute = com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value
-grouptrack/GroupTrackScreen.kt:2709:                    val me = convoyState.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
-grouptrack/GroupTrackScreen.kt:2710:                    val here = if (me != null) Pair(me.latitude, me.longitude) else try {
-grouptrack/GroupTrackScreen.kt:2711:                        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-grouptrack/GroupTrackScreen.kt:2748:                        val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
-grouptrack/GroupTrackScreen.kt:2752:                        val was = gtHideSaved
-grouptrack/GroupTrackScreen.kt:2757:                trailsChanged = { mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") },
-grouptrack/GroupTrackScreen.kt:2791:fun convoyParseKml(text: String): List<Pair<Double, Double>> {
-grouptrack/GroupTrackScreen.kt:2792:    val coords = mutableListOf<Pair<Double, Double>>()
-grouptrack/GroupTrackScreen.kt:2793:    val pattern = Regex("""<coordinates>([\s\S]*?)</coordinates>""")
-grouptrack/GroupTrackScreen.kt:2796:            val parts = line.trim().split(",")
-grouptrack/GroupTrackScreen.kt:2798:                val lon = parts[0].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2799:                val lat = parts[1].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2809:fun convoyParseGpx(text: String): List<Pair<Double, Double>> {
-grouptrack/GroupTrackScreen.kt:2810:    val coords = mutableListOf<Pair<Double, Double>>()
-grouptrack/GroupTrackScreen.kt:2811:    val pattern = Regex("""<trkpt\s+lat="([^"]+)"\s+lon="([^"]+)"""")
-grouptrack/GroupTrackScreen.kt:2813:        val lat = match.groupValues[1].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2814:        val lon = match.groupValues[2].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2824:private fun gpsChColor(util: Float): Color = when {
-grouptrack/GroupTrackScreen.kt:2834:    val c = gpsChColor(channelUtil)
-grouptrack/GroupTrackScreen.kt:2881:fun GpsIntervalDialog(currentSecs: Int, currentPreset: String?, channelUtil: Float, carts: Int, status: String?, busy: Boolean,
-grouptrack/GroupTrackScreen.kt:2883:    var text by remember { mutableStateOf(if (currentSecs in 3..10) currentSecs.toString() else "") }
-grouptrack/GroupTrackScreen.kt:2885:    var preset by remember { mutableStateOf(currentPreset?.takeIf { p -> GpsPresets.choices.any { it.first == p } }) }
-grouptrack/GroupTrackScreen.kt:2888:    var timingOpen by remember { mutableStateOf(false) }
-grouptrack/GroupTrackScreen.kt:2889:    var waitText by remember { mutableStateOf(GpsReconnectTiming.waitSecs.toString()) }
-grouptrack/GroupTrackScreen.kt:2890:    var gapText by remember { mutableStateOf(GpsReconnectTiming.gapSecs.toString()) }
-grouptrack/GroupTrackScreen.kt:2891:    val secs = text.trim().toIntOrNull()
-grouptrack/GroupTrackScreen.kt:2892:    val valid = secs != null && secs in 3..10
-grouptrack/GroupTrackScreen.kt:2893:    val done = status?.startsWith("Done") == true
-grouptrack/GroupTrackScreen.kt:2894:    val c = gpsChColor(channelUtil)
-grouptrack/GroupTrackScreen.kt:2928:                        val on = preset == key
-grouptrack/GroupTrackScreen.kt:2985:object GpsReconnectTiming {
-grouptrack/GroupTrackScreen.kt:2986:    const val DEFAULT_WAIT_SECS = 20
-grouptrack/GroupTrackScreen.kt:2987:    const val DEFAULT_GAP_SECS = 4
-grouptrack/GroupTrackScreen.kt:2988:    var waitSecs by mutableStateOf(DEFAULT_WAIT_SECS)
-grouptrack/GroupTrackScreen.kt:2989:    var gapSecs by mutableStateOf(DEFAULT_GAP_SECS)
-grouptrack/GroupTrackScreen.kt:2995:private fun GpsOutlinedText(text: String, color: Color, sizeSp: Int, weight: FontWeight) {
-grouptrack/GroupTrackScreen.kt:3011:private fun mapFrameOk(s: Double, w: Double, n: Double, e: Double): Boolean =
+grouptrack/GroupTrackScreen.kt:376:    var docsView by remember { mutableStateOf<String?>(null) }
+grouptrack/GroupTrackScreen.kt:385:    val docsStack = remember { mutableStateListOf<String>() }
+grouptrack/GroupTrackScreen.kt:386:    fun docsOpen(name: String) {
+grouptrack/GroupTrackScreen.kt:390:    fun docsBack() {
+grouptrack/GroupTrackScreen.kt:415:    var mapInitialized by remember { mutableStateOf(false) }
+grouptrack/GroupTrackScreen.kt:416:    var showRecMenu by viewModel.showRecMenu
+grouptrack/GroupTrackScreen.kt:419:    val lifecycle = LocalLifecycleOwner.current.lifecycle
+grouptrack/GroupTrackScreen.kt:422:    val renderer = remember { ConvoyMarkerRenderer(context, onNodeTapped = viewModel::onMarkerTapped) }
+grouptrack/GroupTrackScreen.kt:423:    val webViewRef = remember { androidx.compose.runtime.mutableStateOf<android.webkit.WebView?>(null) }
+grouptrack/GroupTrackScreen.kt:427:    fun mapJs(js: String, done: ((String) -> Unit)? = null) {
+grouptrack/GroupTrackScreen.kt:432:    fun mapHasInternet(): Boolean {
+grouptrack/GroupTrackScreen.kt:433:        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+grouptrack/GroupTrackScreen.kt:439:    fun lastKnownFix(): LatLngPoint? {
+grouptrack/GroupTrackScreen.kt:440:        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+grouptrack/GroupTrackScreen.kt:441:        val loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+grouptrack/GroupTrackScreen.kt:445:    fun mainPost(block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post { block() } }
+grouptrack/GroupTrackScreen.kt:446:    fun mainPostDelayed(ms: Long, block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ block() }, ms) }
+grouptrack/GroupTrackScreen.kt:452:        mapJs("try{['openmaptiles','gt-dem','gt-dem-shade'].forEach(function(s){var x=map.getSource(s); if(x){ if(x.setTiles&&x.tiles) x.setTiles(x.tiles.slice()); else if(x.reload) x.reload(); }}); console.log('ONLINEFILL tiles asked again')}catch(e){console.log('ONLINEFILL '+e)}")
+grouptrack/GroupTrackScreen.kt:460:            val localUrl = ConvoyConfig.LOCAL_TILE_BASE + ConvoyConfig.ACTIVE_TILE_SOURCE + "/{z}/{x}/{y}.png"
+grouptrack/GroupTrackScreen.kt:467:        val wv = webViewRef.value ?: return@LaunchedEffect
+grouptrack/GroupTrackScreen.kt:476:        val wv = webViewRef.value ?: return@LaunchedEffect
+grouptrack/GroupTrackScreen.kt:484:    val leadForPan by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:495:    val rawSegments by viewModel.leadTrackSegments.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:496:    val gpsTrail by viewModel.gpsTrailSegments.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:497:    val leadDots by viewModel.leadDots.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:515:                        val intent = android.content.Intent(
+grouptrack/GroupTrackScreen.kt:521:                        val intent = android.content.Intent(
+grouptrack/GroupTrackScreen.kt:560:                        val widthMi = run {
+grouptrack/GroupTrackScreen.kt:561:                            val dLon = Math.toRadians(pending.east - pending.west)
+grouptrack/GroupTrackScreen.kt:562:                            val lat = Math.toRadians((pending.north + pending.south) / 2.0)
+grouptrack/GroupTrackScreen.kt:565:                        val heightMi = 3958.8 * Math.toRadians(pending.north - pending.south)
+grouptrack/GroupTrackScreen.kt:630:                val ci = ConvoyRideStore.CheckIn(shared.rideId, shared.rideName, shared.isPublic, shared.callsign, shared.role)
+grouptrack/GroupTrackScreen.kt:638:                    val rid = ConvoyRideStore.rideForEdit(ci.rideId)?.routeId?.takeIf { it.isNotBlank() }
+grouptrack/GroupTrackScreen.kt:646:                            val a = RidePreview.anchorOf(rid)
+grouptrack/GroupTrackScreen.kt:647:                            val s = minOf(bb[0], a?.first ?: bb[0]); val w = minOf(bb[1], a?.second ?: bb[1])
+grouptrack/GroupTrackScreen.kt:648:                            val n = maxOf(bb[2], a?.first ?: bb[2]); val e = maxOf(bb[3], a?.second ?: bb[3])
+grouptrack/GroupTrackScreen.kt:649:                            val latPad = (n - s).let { if (it > 0.0) it * 0.10 else 0.01 }
+grouptrack/GroupTrackScreen.kt:650:                            val lonPad = (e - w).let { if (it > 0.0) it * 0.10 else 0.01 }
+grouptrack/GroupTrackScreen.kt:657:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:698:            val summary = (downloadState as ConvoyViewModel.DownloadState.Complete).summary
+grouptrack/GroupTrackScreen.kt:710:                val existing = viewModel.persistentWebView
+grouptrack/GroupTrackScreen.kt:713:                        override fun onMapTap(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:719:                        override fun onProximityTap(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:722:                        override fun onMapLongPress(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:730:                        override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
+grouptrack/GroupTrackScreen.kt:731:                        override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
+grouptrack/GroupTrackScreen.kt:735:                            val wv = webViewRef.value
+grouptrack/GroupTrackScreen.kt:737:                                val rs = MapStateStore.readMap(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:738:                                val states = mapOf(
+grouptrack/GroupTrackScreen.kt:744:                                val selectLists = mapOf(
+grouptrack/GroupTrackScreen.kt:753:                        override fun onMarkerTapped(nodeId: String) {
+grouptrack/GroupTrackScreen.kt:754:                            val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
+grouptrack/GroupTrackScreen.kt:758:                        override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
+grouptrack/GroupTrackScreen.kt:761:                            val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
+grouptrack/GroupTrackScreen.kt:763:                            val pending = ConvoyViewModel.PendingDownload(
+grouptrack/GroupTrackScreen.kt:784:                        override fun onRouteModeOffRequested() {
+grouptrack/GroupTrackScreen.kt:790:                        override fun onRouteTap(id: String) {
+grouptrack/GroupTrackScreen.kt:806:                        override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
+grouptrack/GroupTrackScreen.kt:812:                        override fun onWaypointTap(id: String) {
+grouptrack/GroupTrackScreen.kt:821:                        override fun onTrailTap(id: String) {
+grouptrack/GroupTrackScreen.kt:834:                        override fun onTrackTap(id: String) {
+grouptrack/GroupTrackScreen.kt:860:                        webViewClient = object : android.webkit.WebViewClient() {
+grouptrack/GroupTrackScreen.kt:861:                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+grouptrack/GroupTrackScreen.kt:865:                                val clean = v?.trim('"') ?: ""
+grouptrack/GroupTrackScreen.kt:881:                                val savedView = MapStateStore.readView(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:884:                                val goLocal = !hasInternet || savedView.offline
+grouptrack/GroupTrackScreen.kt:885:                                val shownType = ConvoyConfig.ACTIVE_TILE_SOURCE
+grouptrack/GroupTrackScreen.kt:887:                                val tileUrl = if (!goLocal) {
+grouptrack/GroupTrackScreen.kt:902:                                    val overlayJson = MapSourceManager.getOverlayJson(ConvoyConfig.ACTIVE_TILE_SOURCE)
+grouptrack/GroupTrackScreen.kt:909:                                    val rsEntry = MapStateStore.readMap(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:910:                                    val bbEntry = rsEntry.bbox
+grouptrack/GroupTrackScreen.kt:913:                                    val frameUse = bbEntry != null && hasInternet && mapFrameOk(bbEntry.south, bbEntry.west, bbEntry.north, bbEntry.east)
+grouptrack/GroupTrackScreen.kt:931:                                            val meNow = viewModel.convoyState.value.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
+grouptrack/GroupTrackScreen.kt:940:                                                fun centreOnFirstFix(triesLeft: Int) {
+grouptrack/GroupTrackScreen.kt:942:                                                        val m = viewModel.convoyState.value.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
+grouptrack/GroupTrackScreen.kt:960:                            override fun shouldInterceptRequest(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+grouptrack/GroupTrackScreen.kt:961:                                val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+grouptrack/GroupTrackScreen.kt:975:                                    val seg = tilePath.split("/")
+grouptrack/GroupTrackScreen.kt:977:                                        val y = seg[seg.size - 1].substringBefore('.').toIntOrNull()
+grouptrack/GroupTrackScreen.kt:978:                                        val x = seg[seg.size - 2].toIntOrNull()
+grouptrack/GroupTrackScreen.kt:979:                                        val z = seg[seg.size - 3].toIntOrNull()
+grouptrack/GroupTrackScreen.kt:980:                                        val type = seg.subList(0, seg.size - 3).joinToString("/")
+grouptrack/GroupTrackScreen.kt:982:                                            val bytes = MBTilesStore.readTile(type, z, x, y)
+grouptrack/GroupTrackScreen.kt:992:                                    val parts = url.split("/tile/").lastOrNull()?.split("/")
+grouptrack/GroupTrackScreen.kt:994:                                        val z = parts[0].toIntOrNull(); val y = parts[1].toIntOrNull(); val x = parts[2].substringBefore('.').toIntOrNull()
+grouptrack/GroupTrackScreen.kt:996:                                            val bytes = MBTilesStore.readTile("SAT_LABELS_TRANSPORT", z, x, y)
+grouptrack/GroupTrackScreen.kt:1005:                                    val parts = url.split("/tile/").lastOrNull()?.split("/")
+grouptrack/GroupTrackScreen.kt:1007:                                        val z = parts[0].toIntOrNull(); val y = parts[1].toIntOrNull(); val x = parts[2].substringBefore('.').toIntOrNull()
+grouptrack/GroupTrackScreen.kt:1009:                                            val bytes = MBTilesStore.readTile("SAT_LABELS_PLACES", z, x, y)
+grouptrack/GroupTrackScreen.kt:1019:                        webChromeClient = object : android.webkit.WebChromeClient() {
+grouptrack/GroupTrackScreen.kt:1020:                            override fun onConsoleMessage(msg: android.webkit.ConsoleMessage): Boolean {
+grouptrack/GroupTrackScreen.kt:1035:                            override fun onMapTap(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:1041:                            override fun onProximityTap(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:1044:                            override fun onMapLongPress(lat: Double, lon: Double) {
+grouptrack/GroupTrackScreen.kt:1051:                            override fun onMarkerTapped(nodeId: String) {
+grouptrack/GroupTrackScreen.kt:1052:                                val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
+grouptrack/GroupTrackScreen.kt:1057:                            override fun onBearing(b: Double) { GtMapView.bearing.value = b.toFloat() }
+grouptrack/GroupTrackScreen.kt:1058:                            override fun onViewportChanged(north: Double, south: Double, east: Double, west: Double, zoom: Double) {
+grouptrack/GroupTrackScreen.kt:1064:                                    val rs = MapStateStore.readMap(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:1079:                                val z = zoom.toInt()
+grouptrack/GroupTrackScreen.kt:1082:                                val states = mapOf(
+grouptrack/GroupTrackScreen.kt:1088:                                val selectLists = mapOf(
+grouptrack/GroupTrackScreen.kt:1100:                            override fun onAreaSelected(north: Double, south: Double, east: Double, west: Double) {
+grouptrack/GroupTrackScreen.kt:1103:                            val estimate = ConvoyTileCalculator.quickEstimate(north, south, east, west)
+grouptrack/GroupTrackScreen.kt:1105:                                val pending = ConvoyViewModel.PendingDownload(
+grouptrack/GroupTrackScreen.kt:1120:                            override fun onMapBoundsReady(north: Double, south: Double, east: Double, west: Double) {
+grouptrack/GroupTrackScreen.kt:1122:                                    val wv = webViewRef.value ?: return@post
+grouptrack/GroupTrackScreen.kt:1124:                                    val tilesDir = java.io.File(ConvoyConfig.TILE_DIR, "SAT/18")
+grouptrack/GroupTrackScreen.kt:1126:                                        val bounds = mutableListOf<String>()
+grouptrack/GroupTrackScreen.kt:1129:                                            val z = 18
+grouptrack/GroupTrackScreen.kt:1130:                                            val n = 1 shl z
+grouptrack/GroupTrackScreen.kt:1131:                                            var xMin = Long.MAX_VALUE; var xMax = Long.MIN_VALUE
+grouptrack/GroupTrackScreen.kt:1132:                                            var yMin = Long.MAX_VALUE; var yMax = Long.MIN_VALUE
+grouptrack/GroupTrackScreen.kt:1138:                                                val tileN = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * yMin / n))))
+grouptrack/GroupTrackScreen.kt:1139:                                                val tileS = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * (yMax + 1) / n))))
+grouptrack/GroupTrackScreen.kt:1140:                                                val tileW = xMin.toDouble() / n * 360.0 - 180.0
+grouptrack/GroupTrackScreen.kt:1141:                                                val tileE = (xMax + 1).toDouble() / n * 360.0 - 180.0
+grouptrack/GroupTrackScreen.kt:1145:                                        val json = "[${bounds.joinToString(",")}]"
+grouptrack/GroupTrackScreen.kt:1155:                            override fun onRouteModeOffRequested() {
+grouptrack/GroupTrackScreen.kt:1161:                            override fun onRouteTap(id: String) {
+grouptrack/GroupTrackScreen.kt:1175:                            override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
+grouptrack/GroupTrackScreen.kt:1181:                            override fun onWaypointTap(id: String) {
+grouptrack/GroupTrackScreen.kt:1190:                            override fun onTrailTap(id: String) {
+grouptrack/GroupTrackScreen.kt:1201:                            override fun onTrackTap(id: String) {
+grouptrack/GroupTrackScreen.kt:1243:                            val lx = event.x.toInt()
+grouptrack/GroupTrackScreen.kt:1244:                            val ly = event.y.toInt()
+grouptrack/GroupTrackScreen.kt:1246:                            val r = Runnable {
+grouptrack/GroupTrackScreen.kt:1273:                        val x = event.x.toInt()
+grouptrack/GroupTrackScreen.kt:1274:                        val y = event.y.toInt()
+grouptrack/GroupTrackScreen.kt:1278:                            val nodeId = result?.trim('"') ?: ""
+grouptrack/GroupTrackScreen.kt:1280:                                val node = viewModel.convoyState.value.nodes.firstOrNull { it.nodeId == nodeId }
+grouptrack/GroupTrackScreen.kt:1291:        val showSplash = !viewModel.hasSeenNodes.value
+grouptrack/GroupTrackScreen.kt:1315:        val noPositionError by viewModel.noPositionError.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:1316:        val networkPositionWarning by viewModel.networkPositionWarning.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:1317:        val nogpsContext = androidx.compose.ui.platform.LocalContext.current
+grouptrack/GroupTrackScreen.kt:1320:        var netPosAck by remember {
+grouptrack/GroupTrackScreen.kt:1328:        var noPosDismissed by remember { mutableStateOf(false) }
+grouptrack/GroupTrackScreen.kt:1332:        val noPosDialogOn = false
+grouptrack/GroupTrackScreen.kt:1425:                                    val nm = if (newWaypointName.isBlank()) (WAYPOINT_TYPES.firstOrNull { it.first == newWaypointType }?.second?.substringAfter(" ") ?: "Waypoint") else newWaypointName
+grouptrack/GroupTrackScreen.kt:1426:                                    val ty = newWaypointType
+grouptrack/GroupTrackScreen.kt:1432:                                                mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1478:        val recHost = object : GtRecFlowHost {
+grouptrack/GroupTrackScreen.kt:1479:            override var recordingState: RecordingState
+grouptrack/GroupTrackScreen.kt:1482:            override var showRecMenu: Boolean
+grouptrack/GroupTrackScreen.kt:1485:            override fun radioConnected(): Boolean = GrpAwarenessLauncher.connected.value
+grouptrack/GroupTrackScreen.kt:1486:            override fun openCheckIn() { showCheckIn = true }
+grouptrack/GroupTrackScreen.kt:1488:            override fun backgroundLocationGranted(): Boolean = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+grouptrack/GroupTrackScreen.kt:1492:            override fun askLocationPermission() { showLocationPermissionDialog = true }
+grouptrack/GroupTrackScreen.kt:1493:            override fun shownNodes(): List<GtConvoyNode> = viewModel.convoyState.value.nodes
+grouptrack/GroupTrackScreen.kt:1494:            override fun startRecording() = viewModel.startRecording(context)
+grouptrack/GroupTrackScreen.kt:1495:            override fun pauseRecording() = viewModel.pauseRecording()
+grouptrack/GroupTrackScreen.kt:1496:            override fun resumeRecording() = viewModel.resumeRecording(context)
+grouptrack/GroupTrackScreen.kt:1497:            override fun stopRecording() = viewModel.stopRecording()
+grouptrack/GroupTrackScreen.kt:1498:            override fun askTrackName() { pendingTrackName = ""; showNameDialog = true }
+grouptrack/GroupTrackScreen.kt:1499:            override fun toast(msg: String) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
+grouptrack/GroupTrackScreen.kt:1506:        var gtZoom by remember { mutableStateOf(0) }
+grouptrack/GroupTrackScreen.kt:1509:            var gpsLamp by remember { mutableStateOf(viewModel.gpsLamp()) }
+grouptrack/GroupTrackScreen.kt:1511:                mapJs("try{var n=document.getElementById('north'); if(n) n.style.display='" + "none" + "'}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1548:          val distanceMiles by viewModel.distanceMiles.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:1564:        val planPosKnown = remember(convoyState) {
+grouptrack/GroupTrackScreen.kt:1567:                    val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+grouptrack/GroupTrackScreen.kt:1576:        val offlineToggle: (Boolean) -> Unit = { goOffline ->
+grouptrack/GroupTrackScreen.kt:1580:            val url = if (goOffline)
+grouptrack/GroupTrackScreen.kt:1587:        val gtSetMapType: (String) -> Unit = { label ->
+grouptrack/GroupTrackScreen.kt:1591:            val url = if (isLocalTiles)
+grouptrack/GroupTrackScreen.kt:1597:            val overlayJsonSc = MapSourceManager.getOverlayJson(label)
+grouptrack/GroupTrackScreen.kt:1623:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1667:                val rs = remember { com.grouptrack.shared.settings.GtRideSettings(GtSettingsAndroid(context),
+grouptrack/GroupTrackScreen.kt:1669:                val build = remember { GtBuildInfoAndroid() }
+grouptrack/GroupTrackScreen.kt:1716:            val docKey = docsView!!.substringBefore("#")
+grouptrack/GroupTrackScreen.kt:1717:            val docFrag = docsView!!.substringAfter("#", "")
+grouptrack/GroupTrackScreen.kt:1718:            val assetFile = when (docKey) {
+grouptrack/GroupTrackScreen.kt:1760:                                webViewClient = object : android.webkit.WebViewClient() {
+grouptrack/GroupTrackScreen.kt:1762:                                    override fun shouldOverrideUrlLoading(
+grouptrack/GroupTrackScreen.kt:1765:                                        val u = url ?: return false
+grouptrack/GroupTrackScreen.kt:1768:                                        val f = name.substringAfter("#", "")
+grouptrack/GroupTrackScreen.kt:1769:                                        val target = when {
+grouptrack/GroupTrackScreen.kt:1833:        var gtHideSaved by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+grouptrack/GroupTrackScreen.kt:1836:        val gtFitOne: (String, String) -> Unit = { fittedType, fittedId ->
+grouptrack/GroupTrackScreen.kt:1843:                            val sel = setOf(fittedId)
+grouptrack/GroupTrackScreen.kt:1858:                                val _bb = SpatialDbManager.bboxForArtifact(fittedType, fittedId)
+grouptrack/GroupTrackScreen.kt:1860:                                    val _s=_bb[0]; val _w=_bb[1]; val _n=_bb[2]; val _e=_bb[3]
+grouptrack/GroupTrackScreen.kt:1861:                                    val _latPad=((_n-_s).let{ if(it>0.0) it*0.10 else 0.01 })
+grouptrack/GroupTrackScreen.kt:1862:                                    val _lonPad=((_e-_w).let{ if(it>0.0) it*0.10 else 0.01 })
+grouptrack/GroupTrackScreen.kt:1863:                                    val _fS=_s-_latPad; val _fN=_n+_latPad; val _fW=_w-_lonPad; val _fE=_e+_lonPad
+grouptrack/GroupTrackScreen.kt:1869:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1872:        val gtSetDisplay: (String, Int) -> Unit = gtSetDisplay@{ typeName, newState ->
+grouptrack/GroupTrackScreen.kt:1880:                        val wv = webViewRef.value ?: return@gtSetDisplay
+grouptrack/GroupTrackScreen.kt:1885:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1902:            val g = com.geeksville.mesh.grouptrack.GtRoute
+grouptrack/GroupTrackScreen.kt:1905:                val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
+grouptrack/GroupTrackScreen.kt:1909:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
+grouptrack/GroupTrackScreen.kt:1915:            val g = com.geeksville.mesh.grouptrack.GtRoute
+grouptrack/GroupTrackScreen.kt:1917:                val was = gtHideSaved
+grouptrack/GroupTrackScreen.kt:1922:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
+grouptrack/GroupTrackScreen.kt:1930:        val gtEditDisplay: (String) -> Unit = gtEditDisplay@{ typeName ->
+grouptrack/GroupTrackScreen.kt:1938:                        val table = when(typeName) { "Tracks"->"tracks"; "Trails"->"trails"; "Waypoints"->"waypoints"; "Routes"->"routes"; else->return@gtEditDisplay }
+grouptrack/GroupTrackScreen.kt:1941:                        val wvb = webViewRef.value ?: return@gtEditDisplay
+grouptrack/GroupTrackScreen.kt:1943:                            "(function(){try{var b=map.getBounds();return b.getSouth()+','+b.getWest()+','+b.getNorth()+','+b.getEast();}catch(e){return '';}})()"
+grouptrack/GroupTrackScreen.kt:1945:                            val parts = (raw?.trim('"') ?: "").split(",")
+grouptrack/GroupTrackScreen.kt:1947:                            val s = parts[0].toDoubleOrNull(); val w = parts[1].toDoubleOrNull(); val n = parts[2].toDoubleOrNull(); val e = parts[3].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:1950:                                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+grouptrack/GroupTrackScreen.kt:1957:                                    val curState = when(typeName) { "Trails"->trailState; "Tracks"->trackState; "Waypoints"->waypointState; "Routes"->routeState; else->DS_OFF }
+grouptrack/GroupTrackScreen.kt:1958:                                    val curChecked = when(typeName) { "Trails"->trailCheckedIds; "Tracks"->trackCheckedIds; "Waypoints"->waypointCheckedIds; "Routes"->routeCheckedIds; else->null }
+grouptrack/GroupTrackScreen.kt:1987:                    fun gtApplyList(checked: Set<String>) {
+grouptrack/GroupTrackScreen.kt:1989:                        val allIds = artifactList.mapNotNull { it["id"] }.toSet()
+grouptrack/GroupTrackScreen.kt:1990:                        val newState = when { checked.isEmpty() -> DS_OFF; checked.containsAll(allIds) && allIds.size == checked.size -> DS_ON; else -> DS_SELECTED }
+grouptrack/GroupTrackScreen.kt:1991:                        val typeName = activeListType ?: return
+grouptrack/GroupTrackScreen.kt:1999:                        val wv = webViewRef.value ?: return
+grouptrack/GroupTrackScreen.kt:2001:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:2020:                    val slotSources = remember { MapSourceManager.getSlotSources() }
+grouptrack/GroupTrackScreen.kt:2021:                    val estimate = remember(downloadBbox) { ConvoyTileCalculator.quickEstimate(
+grouptrack/GroupTrackScreen.kt:2024:                    val slots = remember(slotSources) { slotSources.map { (legacyKey, shortLabel, _) ->
+grouptrack/GroupTrackScreen.kt:2093:                            val corrHash = pendingCorridorHash
+grouptrack/GroupTrackScreen.kt:2150:                            val rid = ConvoyArtifactOps.trackToRoute(context, tid, name, desc, th)
+grouptrack/GroupTrackScreen.kt:2191:                        val capType = pendingDetailType
+grouptrack/GroupTrackScreen.kt:2192:                        if (capType != null) coroutineScope.launch { ConvoyArtifactOps.rename(context, capType, id, newName); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
+grouptrack/GroupTrackScreen.kt:2195:                        val capType = pendingDetailType
+grouptrack/GroupTrackScreen.kt:2200:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:2203:                    onShare = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.share(context, capType, id) } },
+grouptrack/GroupTrackScreen.kt:2204:                    onExport = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.export(context, capType, id) } },
+grouptrack/GroupTrackScreen.kt:2208:                            val bb = SpatialDbManager.getTrackBbox(context, hash)
+grouptrack/GroupTrackScreen.kt:2229:                            val bb = SpatialDbManager.getCorridorBbox(context, hash)
+grouptrack/GroupTrackScreen.kt:2245:                        coroutineScope.launch { ConvoyArtifactOps.changeType(context, id, newType); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
+grouptrack/GroupTrackScreen.kt:2253:                            val rs = MapStateStore.readMap(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:2325:                val removing = !viewModel.removedCarts.value.containsKey(id)
+grouptrack/GroupTrackScreen.kt:2333:        val avgChannelUtil by viewModel.avgChannelUtil.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2334:        val currentIntervalSecs by viewModel.currentIntervalSecs.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2337:        val gpsNowSecs = viewModel.reportingNowSecs.collectAsStateWithLifecycle().value ?: 0
+grouptrack/GroupTrackScreen.kt:2339:        val gpsStatus by viewModel.gpsApply.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2340:        val gpsBusy by viewModel.gpsApplyBusy.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2341:        var showGpsPanel by remember { mutableStateOf(false) }
+grouptrack/GroupTrackScreen.kt:2350:        val hudMapKey = if (GtMapEngine.isVector(context)) "VEC" else mapTypeLabel.uppercase()
+grouptrack/GroupTrackScreen.kt:2351:        val hudDefaultWhite = hudMapKey.let { it.startsWith("SAT") || it.contains("HYB") }
+grouptrack/GroupTrackScreen.kt:2353:        val hudOnDark = viewModel.hudTextWhiteByMap[hudMapKey] ?: hudDefaultWhite
+grouptrack/GroupTrackScreen.kt:2360:                val onRideHud = recordingState != RecordingState.CHECK_IN
+grouptrack/GroupTrackScreen.kt:2399:                    val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
+grouptrack/GroupTrackScreen.kt:2404:                        val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()
+grouptrack/GroupTrackScreen.kt:2405:                        fun inTable(tb: String, col: String) = try { db?.rawQuery("SELECT 1 FROM $tb WHERE $col=? LIMIT 1", arrayOf(r.id))?.use { it.moveToFirst() } == true } catch (e: Exception) { false }
+grouptrack/GroupTrackScreen.kt:2406:                        val typeName = when { inTable("tracks", "track_id") -> "Tracks"; inTable("routes", "route_id") -> "Routes"; inTable("waypoints", "waypoint_id") -> "Waypoints"; inTable("trails", "trail_id") -> "Trails"; else -> "" }
+grouptrack/GroupTrackScreen.kt:2427:                    val wv = webViewRef.value
+grouptrack/GroupTrackScreen.kt:2430:                    wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
+grouptrack/GroupTrackScreen.kt:2454:        val rcvRoute = com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value
+grouptrack/GroupTrackScreen.kt:2570:                    val me = convoyState.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
+grouptrack/GroupTrackScreen.kt:2571:                    val here = if (me != null) Pair(me.latitude, me.longitude) else try {
+grouptrack/GroupTrackScreen.kt:2572:                        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+grouptrack/GroupTrackScreen.kt:2609:                        val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
+grouptrack/GroupTrackScreen.kt:2613:                        val was = gtHideSaved
+grouptrack/GroupTrackScreen.kt:2618:                trailsChanged = { mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") },
+grouptrack/GroupTrackScreen.kt:2652:fun convoyParseKml(text: String): List<Pair<Double, Double>> {
+grouptrack/GroupTrackScreen.kt:2653:    val coords = mutableListOf<Pair<Double, Double>>()
+grouptrack/GroupTrackScreen.kt:2654:    val pattern = Regex("""<coordinates>([\s\S]*?)</coordinates>""")
+grouptrack/GroupTrackScreen.kt:2657:            val parts = line.trim().split(",")
+grouptrack/GroupTrackScreen.kt:2659:                val lon = parts[0].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2660:                val lat = parts[1].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2670:fun convoyParseGpx(text: String): List<Pair<Double, Double>> {
+grouptrack/GroupTrackScreen.kt:2671:    val coords = mutableListOf<Pair<Double, Double>>()
+grouptrack/GroupTrackScreen.kt:2672:    val pattern = Regex("""<trkpt\s+lat="([^"]+)"\s+lon="([^"]+)"""")
+grouptrack/GroupTrackScreen.kt:2674:        val lat = match.groupValues[1].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2675:        val lon = match.groupValues[2].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2685:private fun gpsChColor(util: Float): Color = when {
+grouptrack/GroupTrackScreen.kt:2695:    val c = gpsChColor(channelUtil)
+grouptrack/GroupTrackScreen.kt:2742:fun GpsIntervalDialog(currentSecs: Int, currentPreset: String?, channelUtil: Float, carts: Int, status: String?, busy: Boolean,
+grouptrack/GroupTrackScreen.kt:2744:    var text by remember { mutableStateOf(if (currentSecs in 3..10) currentSecs.toString() else "") }
+grouptrack/GroupTrackScreen.kt:2746:    var preset by remember { mutableStateOf(currentPreset?.takeIf { p -> GpsPresets.choices.any { it.first == p } }) }
+grouptrack/GroupTrackScreen.kt:2749:    var timingOpen by remember { mutableStateOf(false) }
+grouptrack/GroupTrackScreen.kt:2750:    var waitText by remember { mutableStateOf(GpsReconnectTiming.waitSecs.toString()) }
+grouptrack/GroupTrackScreen.kt:2751:    var gapText by remember { mutableStateOf(GpsReconnectTiming.gapSecs.toString()) }
+grouptrack/GroupTrackScreen.kt:2752:    val secs = text.trim().toIntOrNull()
+grouptrack/GroupTrackScreen.kt:2753:    val valid = secs != null && secs in 3..10
+grouptrack/GroupTrackScreen.kt:2754:    val done = status?.startsWith("Done") == true
+grouptrack/GroupTrackScreen.kt:2755:    val c = gpsChColor(channelUtil)
+grouptrack/GroupTrackScreen.kt:2789:                        val on = preset == key
+grouptrack/GroupTrackScreen.kt:2846:object GpsReconnectTiming {
+grouptrack/GroupTrackScreen.kt:2847:    const val DEFAULT_WAIT_SECS = 20
+grouptrack/GroupTrackScreen.kt:2848:    const val DEFAULT_GAP_SECS = 4
+grouptrack/GroupTrackScreen.kt:2849:    var waitSecs by mutableStateOf(DEFAULT_WAIT_SECS)
+grouptrack/GroupTrackScreen.kt:2850:    var gapSecs by mutableStateOf(DEFAULT_GAP_SECS)
+grouptrack/GroupTrackScreen.kt:2856:private fun GpsOutlinedText(text: String, color: Color, sizeSp: Int, weight: FontWeight) {
+grouptrack/GroupTrackScreen.kt:2872:private fun mapFrameOk(s: Double, w: Double, n: Double, e: Double): Boolean =
 grouptrack/GtHelpViewer.kt:28:object GtHelpView {
 grouptrack/GtHelpViewer.kt:29:    val doc = mutableStateOf("")
 grouptrack/GtHelpViewer.kt:30:    fun open(id: String) { doc.value = GtHelp.linkFor(id) }
@@ -17548,18 +17529,20 @@ SHARED:mapsource/GtVecServe.kt:138:        val t = GtMapSpec.elevationUrlTemplat
 SHARED:mapsource/GtVecServe.kt:145:    private fun gunzipIfNeeded(b: ByteArray): ByteArray {
 SHARED:mapsource/GtVecServe.kt:147:        val s = GzipSource(Buffer().write(b)).buffer()
 SHARED:mapsource/GtVecServe.kt:151:    private fun hex8(b: ByteArray): String =
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:51:fun GtEndOfRideForm(
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:60:    val rideId = checkIn?.rideId
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:61:    val rideName = checkIn?.rideName
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:67:    val surveyRideId = checkIn?.let { if (it.rideId != null && it.isPublic) it.rideId else null }
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:68:    val survey = surveyRideId != null
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:69:    var rating by remember { mutableStateOf(0) }
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:70:    var difficulty by remember { mutableStateOf("") }
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:72:    var notes by remember { mutableStateOf("") }
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:74:    val surveyDone = !survey || (rating in 1..5 && difficulty.isNotEmpty() && recommend != null && share != null)
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:75:    val canSave = surveyDone && name.isNotBlank()
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:76:    val dim = Gt.dim
-SHARED:mesh/grouptrack/GtEndOfRideForm.kt:136:                    val missing = buildList {
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:53:fun GtEndOfRideForm(
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:62:    val rideId = checkIn?.rideId
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:63:    val rideName = checkIn?.rideName
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:67:    var nameField by remember { mutableStateOf(TextFieldValue(name, TextRange(name.length))) }
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:68:    val nameShown = if (nameField.text == name) nameField else TextFieldValue(name, TextRange(name.length))
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:73:    val surveyRideId = checkIn?.let { if (it.rideId != null && it.isPublic) it.rideId else null }
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:74:    val survey = surveyRideId != null
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:75:    var rating by remember { mutableStateOf(0) }
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:76:    var difficulty by remember { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:78:    var notes by remember { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:80:    val surveyDone = !survey || (rating in 1..5 && difficulty.isNotEmpty() && recommend != null && share != null)
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:81:    val canSave = surveyDone && name.isNotBlank()
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:82:    val dim = Gt.dim
+SHARED:mesh/grouptrack/GtEndOfRideForm.kt:142:                    val missing = buildList {
 SHARED:mesh/grouptrack/GtRecipesScreen.kt:35:class GtRecipeRow(val path: String, val label: String, val detail: String)
 SHARED:mesh/grouptrack/GtRecipesScreen.kt:38:object GtRecipeMath {
 SHARED:mesh/grouptrack/GtRecipesScreen.kt:42:    fun tiles(sq: Set<Long>): Long {
@@ -17600,53 +17583,6 @@ SHARED:mesh/grouptrack/GtCompareTable.kt:349:            val v = cell(r)
 SHARED:mesh/grouptrack/GtCompareTable.kt:366:private fun shortName(name: String, batchName: String): String =
 SHARED:mesh/grouptrack/GtCompareTable.kt:370:private fun parseColour(hex: String): Color =
 SHARED:mesh/grouptrack/GtCompareTable.kt:377:private fun TableButton(
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:78:object GtCheckIn {
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:79:    val showing = mutableStateOf(false)
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:89:    var thenCheckIn: Boolean = false
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:92:    var pending: Pending? = null
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:94:    data class Pending(
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:95:        val rideId: String?,
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:96:        val callsign: String,
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:97:        val role: String,
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:98:        val showOnMap: Boolean,
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:99:        val error: String,
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:105:fun GtCheckInSheet(
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:120:    val env = GtRideStore.env
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:121:    val me = remember { env.profile() }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:122:    val rides = remember { GtRideStore.openRecentRides() }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:123:    val today = remember { env.today() }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:124:    val todays = rides.filter { it.date == today }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:125:    val roles = listOf("leader" to "Leader", "rider" to "Rider", "middle" to "Middle", "tail_gunner" to "Tail gunner")
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:128:    fun defaultRole(r: GtRideStore.RideChoice?): String =
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:131:    val kept = remember { GtCheckIn.pending.also { GtCheckIn.pending = null } }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:132:    var chosen by remember {
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:135:    var picked by remember { mutableStateOf(kept != null || todays.size == 1) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:136:    var callsign by remember { mutableStateOf(kept?.callsign ?: me?.callsign ?: "") }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:137:    var role by remember { mutableStateOf(kept?.role ?: defaultRole(chosen)) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:138:    var showOnMap by remember { mutableStateOf(kept?.showOnMap ?: true) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:141:    val last = remember(nodeNum, radioOn) { GtRadioApply.lastAppliedRide(config, nodeNum) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:142:    val chosenNet = remember(chosen?.rideId) { chosen?.rideId?.let { GtRideStore.rideForEdit(it)?.configId } }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:143:    val lastNet = remember(last) { last?.first?.let { GtRideStore.rideForEdit(it)?.configId } }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:145:    val onDefault = chosenNet == env.defaultChannel
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:146:    val needsSetup = chosen != null && radioOn &&
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:149:    val radioOnDefault = last == null || lastNet == env.defaultChannel ||
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:151:    var keepRadioAsIs by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:152:    val noRideNeedsDefault = picked && chosen == null && radioOn && !radioOnDefault && !keepRadioAsIs
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:153:    val dim = Gt.dim
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:154:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:161:    fun applyThenCheckIn(ride: GtRideStore.RideChoice?, fileName: String, failure: String) {
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:162:        val p = GtCheckIn.Pending(ride?.rideId, callsign, role, ride != null && showOnMap, "")
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:165:            val target = GtRadioApply.targetFromFile(
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:171:            val result = if (target == null) null else GtRadioApply.write(config, target)
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:198:                var rideFilter by remember { mutableStateOf("") }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:199:                val organizers = remember(rides) {
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:211:                val shown = rides.filter { r -> rideFilter.isEmpty() || r.organizerName == rideFilter }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:212:                val todayAt = shown.indexOfFirst { it.date <= today }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:214:                val rideList = rememberLazyListState()
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:224:                        val r = shown[i]
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:277:                var heldWarn by remember { mutableStateOf<String?>(null) }
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:282:                    val label = roles.firstOrNull { it.first == w }?.second ?: w
-SHARED:mesh/grouptrack/GtCheckInSheet.kt:361:                        val c = chosen
 SHARED:mesh/grouptrack/StateCounts.kt:37:object GtStateCounts {
 SHARED:mesh/grouptrack/StateCounts.kt:39:    class Source(val name: String, val trails: Int, val points: Int)
 SHARED:mesh/grouptrack/StateCounts.kt:40:    class Import(val whole: Boolean, val date: String, val states: List<String>, val sources: List<Source>)
@@ -17781,6 +17717,11 @@ SHARED:mesh/grouptrack/GtAlertSettingsPanel.kt:320:internal fun gtOneDecimal(x: 
 SHARED:mesh/grouptrack/GtAlertSettingsPanel.kt:321:    val t = (x * 10f).roundToInt()
 SHARED:mesh/grouptrack/GtAlertSettingsPanel.kt:328:private fun GtSettingRow(title: String, supporting: String, onClick: () -> Unit) {
 SHARED:mesh/grouptrack/GtAlertSettingsPanel.kt:339:private fun GtSwitchRow(title: String, supporting: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+SHARED:mesh/grouptrack/GtRecOverlays.kt:40:fun BoxScope.GtRecDistance(recordingState: RecordingState, distanceMiles: Double) {
+SHARED:mesh/grouptrack/GtRecOverlays.kt:65:fun BoxScope.GtRecSleeping(recordingState: RecordingState, onSleep: () -> Unit, onWake: () -> Unit) {
+SHARED:mesh/grouptrack/GtRecOverlays.kt:70:        val infiniteTransition = rememberInfiniteTransition(label = "sleep")
+SHARED:mesh/grouptrack/GtRecOverlays.kt:71:        val alpha by infiniteTransition.animateFloat(
+SHARED:mesh/grouptrack/GtRecOverlays.kt:101:fun GtTrackDeleteConfirm(onYes: () -> Unit, onNo: () -> Unit) {
 SHARED:mesh/grouptrack/SearchModule.kt:53:class GtSearchBridge(
 SHARED:mesh/grouptrack/SearchModule.kt:55:    val mapCenter: () -> DoubleArray,
 SHARED:mesh/grouptrack/SearchModule.kt:56:    val online: Boolean,
@@ -17877,8 +17818,11 @@ SHARED:mesh/grouptrack/GtPanel.kt:250:    var dx by remember(title) { mutableFlo
 SHARED:mesh/grouptrack/GtPanel.kt:251:    var dy by remember(title) { mutableFloatStateOf(0f) }
 SHARED:mesh/grouptrack/GtPanel.kt:252:    var collapsed by remember(title) { mutableStateOf(false) }
 SHARED:mesh/grouptrack/GtPanel.kt:256:    val chrome = LocalGtPanelChrome.current
-SHARED:mesh/grouptrack/GtPanel.kt:308:fun GtTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
-SHARED:mesh/grouptrack/GtPanel.kt:310:    val s = GtScheme.current.value
+SHARED:mesh/grouptrack/GtPanel.kt:307:fun gtCursorField(value: String, onChange: (String) -> Unit): Pair<androidx.compose.ui.text.input.TextFieldValue, (androidx.compose.ui.text.input.TextFieldValue) -> Unit> {
+SHARED:mesh/grouptrack/GtPanel.kt:308:    val held = remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+SHARED:mesh/grouptrack/GtPanel.kt:309:    val shown = if (held.value.text == value) held.value
+SHARED:mesh/grouptrack/GtPanel.kt:321:fun GtTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
+SHARED:mesh/grouptrack/GtPanel.kt:323:    val s = GtScheme.current.value
 SHARED:mesh/grouptrack/GtRouteClear.kt:25:object RouteClearLauncher {
 SHARED:mesh/grouptrack/GtRouteClear.kt:26:    val showing = mutableStateOf(false)
 SHARED:mesh/grouptrack/GtRouteClear.kt:27:    fun open() { showing.value = true }
@@ -17903,6 +17847,23 @@ SHARED:mesh/grouptrack/GtDownloadSettingsScreen.kt:41:    fun saveReplace(settin
 SHARED:mesh/grouptrack/GtDownloadSettingsScreen.kt:47:fun GtDownloadSettingsScreen(replace: Boolean, onSave: (Boolean) -> Unit, onClose: () -> Unit) {
 SHARED:mesh/grouptrack/GtDownloadSettingsScreen.kt:48:    val chrome = LocalGtPanelChrome.current
 SHARED:mesh/grouptrack/GtDownloadSettingsScreen.kt:49:    var rep by remember { mutableStateOf(replace) }
+SHARED:mesh/grouptrack/GtRecFollow.kt:26:object GtFollow {
+SHARED:mesh/grouptrack/GtRecFollow.kt:28:    val lastTouchMs = mutableStateOf(0L)
+SHARED:mesh/grouptrack/GtRecFollow.kt:30:    val searchHold = mutableStateOf(false)
+SHARED:mesh/grouptrack/GtRecFollow.kt:35:fun GtRecFollow(
+SHARED:mesh/grouptrack/GtRecFollow.kt:50:    val gtLastTouch by GtFollow.lastTouchMs
+SHARED:mesh/grouptrack/GtRecFollow.kt:51:    val gtSearchHold by GtFollow.searchHold
+SHARED:mesh/grouptrack/GtRecFollow.kt:72:            val myCart = convoyState.nodes.firstOrNull { it.nodeId == myCartId }
+SHARED:mesh/grouptrack/GtRecFollow.kt:88:        val nodes = convoyState.nodes
+SHARED:mesh/grouptrack/GtRecFollow.kt:91:                val myCart = nodes.firstOrNull { it.isMyCart }
+SHARED:mesh/grouptrack/GtRecFollow.kt:103:                val validNodes = nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
+SHARED:mesh/grouptrack/GtRecFollow.kt:105:                val lead = if (showLeadTrack) leadForPan else emptyList()
+SHARED:mesh/grouptrack/GtRecFollow.kt:106:                val latL = ArrayList<Double>(); val lonL = ArrayList<Double>()
+SHARED:mesh/grouptrack/GtRecFollow.kt:109:                    val la = lead.flatMap { listOf(it.startLat, it.endLat) }; val lo = lead.flatMap { listOf(it.startLon, it.endLon) }
+SHARED:mesh/grouptrack/GtRecFollow.kt:115:                    val lats = latL.joinToString(",")
+SHARED:mesh/grouptrack/GtRecFollow.kt:116:                    val lons = lonL.joinToString(",")
+SHARED:mesh/grouptrack/GtRecFollow.kt:126:    var gtHudFitArmed by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtRecFollow.kt:130:        val nodes = convoyState.nodes.filter { it.latitude != 0.0 && it.longitude != 0.0 }
 SHARED:mesh/grouptrack/AiGuidedPanels.kt:36:private val gpMono  = FontFamily.Monospace
 SHARED:mesh/grouptrack/AiGuidedPanels.kt:48:fun GtGuidedSummaryPanel(
 SHARED:mesh/grouptrack/AiGuidedPanels.kt:140:fun GtAiStepScreen(
@@ -19429,34 +19390,34 @@ SHARED:mesh/convoy/RadioConfigScreen.kt:128:    val report by config.applyReport
 SHARED:mesh/convoy/RadioConfigScreen.kt:131:    val myDev by device.collectAsState()
 SHARED:mesh/convoy/RadioConfigScreen.kt:132:    val nodeNum = myDev?.id?.toIntOrNull()
 SHARED:mesh/convoy/RadioConfigScreen.kt:133:    val nodeId = nodeNum?.let { gtNodeId(it) }
-SHARED:mesh/convoy/RadioConfigScreen.kt:134:    val callsign = remember { GtRideStore.env.profile()?.callsign?.trim().orEmpty() }
-SHARED:mesh/convoy/RadioConfigScreen.kt:139:    val radioName = myDev?.name?.trim().orEmpty()
-SHARED:mesh/convoy/RadioConfigScreen.kt:140:    var nameTouched by remember { mutableStateOf(false) }
-SHARED:mesh/convoy/RadioConfigScreen.kt:142:    val defaultJson = remember {
-SHARED:mesh/convoy/RadioConfigScreen.kt:150:        val list = mutableListOf<RadioTarget>()
-SHARED:mesh/convoy/RadioConfigScreen.kt:153:        val ridesDir = files.ridesDir()
-SHARED:mesh/convoy/RadioConfigScreen.kt:154:        val rideFiles = (files.list(ridesDir) ?: emptyList())
-SHARED:mesh/convoy/RadioConfigScreen.kt:161:                val r = j["ride"] as? JsonObject
-SHARED:mesh/convoy/RadioConfigScreen.kt:162:                val name = GtOrgJson.optString(r, "name").takeIf { it.isNotBlank() && it != "null" } ?: "Unnamed ride"
-SHARED:mesh/convoy/RadioConfigScreen.kt:163:                val rid = GtOrgJson.optString(r, "rideId").takeIf { it.isNotBlank() && it != "null" }
-SHARED:mesh/convoy/RadioConfigScreen.kt:164:                val date = GtOrgJson.optString(r, "date").takeIf { it.isNotBlank() && it != "null" } ?: "no date"
-SHARED:mesh/convoy/RadioConfigScreen.kt:179:    fun saveTitle(t: RadioTarget) =
-SHARED:mesh/convoy/RadioConfigScreen.kt:182:    fun choose(t: RadioTarget) {
-SHARED:mesh/convoy/RadioConfigScreen.kt:186:            val (c, r) = if (t.json != null) config.previewConfig(GtOrgJson.compact(t.json), forThisRadio()) else config.previewSaved(t.savedId!!)
-SHARED:mesh/convoy/RadioConfigScreen.kt:196:        val f = RadioConfigLauncher.preselect ?: return@LaunchedEffect
-SHARED:mesh/convoy/RadioConfigScreen.kt:202:    fun apply() {
-SHARED:mesh/convoy/RadioConfigScreen.kt:203:        val t = chosen ?: return
-SHARED:mesh/convoy/RadioConfigScreen.kt:209:            val r = if (t.json != null) config.applyRide(ApplyRequest(GtOrgJson.compact(t.json), forThisRadio(), t.name, saveTitle(t), t.rideId))
-SHARED:mesh/convoy/RadioConfigScreen.kt:220:        val rid = RadioConfigLauncher.autoRideId ?: return@LaunchedEffect
-SHARED:mesh/convoy/RadioConfigScreen.kt:231:        val t = if (rid == GtNetworkGenerator.DEFAULT_CHANNEL)
-SHARED:mesh/convoy/RadioConfigScreen.kt:236:            val cb = RadioConfigLauncher.onAutoResult
-SHARED:mesh/convoy/RadioConfigScreen.kt:243:        val autoDefault = RadioConfigLauncher.autoRideId == GtNetworkGenerator.DEFAULT_CHANNEL &&
-SHARED:mesh/convoy/RadioConfigScreen.kt:247:            val ok = (applied as? CommResult.Applied)?.verified == true
-SHARED:mesh/convoy/RadioConfigScreen.kt:250:            val cb = RadioConfigLauncher.onAutoResult
-SHARED:mesh/convoy/RadioConfigScreen.kt:290:                    val typed = radioCallsign.trim().ifEmpty { radioName }
-SHARED:mesh/convoy/RadioConfigScreen.kt:307:                    val c = changes.orEmpty()
-SHARED:mesh/convoy/RadioConfigScreen.kt:327:                    val rep = report
-SHARED:mesh/convoy/RadioConfigScreen.kt:354:internal fun gtNodeId(num: Int): String = "!" + num.toUInt().toString(16).padStart(8, '0')
+SHARED:mesh/convoy/RadioConfigScreen.kt:137:    val callsign = remember {
+SHARED:mesh/convoy/RadioConfigScreen.kt:145:    val radioName = myDev?.name?.trim().orEmpty()
+SHARED:mesh/convoy/RadioConfigScreen.kt:146:    var nameTouched by remember { mutableStateOf(false) }
+SHARED:mesh/convoy/RadioConfigScreen.kt:148:    val defaultJson = remember {
+SHARED:mesh/convoy/RadioConfigScreen.kt:156:        val list = mutableListOf<RadioTarget>()
+SHARED:mesh/convoy/RadioConfigScreen.kt:159:        val ridesDir = files.ridesDir()
+SHARED:mesh/convoy/RadioConfigScreen.kt:160:        val rideFiles = (files.list(ridesDir) ?: emptyList())
+SHARED:mesh/convoy/RadioConfigScreen.kt:167:                val r = j["ride"] as? JsonObject
+SHARED:mesh/convoy/RadioConfigScreen.kt:168:                val name = GtOrgJson.optString(r, "name").takeIf { it.isNotBlank() && it != "null" } ?: "Unnamed ride"
+SHARED:mesh/convoy/RadioConfigScreen.kt:169:                val rid = GtOrgJson.optString(r, "rideId").takeIf { it.isNotBlank() && it != "null" }
+SHARED:mesh/convoy/RadioConfigScreen.kt:170:                val date = GtOrgJson.optString(r, "date").takeIf { it.isNotBlank() && it != "null" } ?: "no date"
+SHARED:mesh/convoy/RadioConfigScreen.kt:185:    fun saveTitle(t: RadioTarget) =
+SHARED:mesh/convoy/RadioConfigScreen.kt:188:    fun choose(t: RadioTarget) {
+SHARED:mesh/convoy/RadioConfigScreen.kt:192:            val (c, r) = if (t.json != null) config.previewConfig(GtOrgJson.compact(t.json), forThisRadio()) else config.previewSaved(t.savedId!!)
+SHARED:mesh/convoy/RadioConfigScreen.kt:202:        val f = RadioConfigLauncher.preselect ?: return@LaunchedEffect
+SHARED:mesh/convoy/RadioConfigScreen.kt:208:    fun apply() {
+SHARED:mesh/convoy/RadioConfigScreen.kt:209:        val t = chosen ?: return
+SHARED:mesh/convoy/RadioConfigScreen.kt:215:            val r = if (t.json != null) config.applyRide(ApplyRequest(GtOrgJson.compact(t.json), forThisRadio(), t.name, saveTitle(t), t.rideId))
+SHARED:mesh/convoy/RadioConfigScreen.kt:226:        val rid = RadioConfigLauncher.autoRideId ?: return@LaunchedEffect
+SHARED:mesh/convoy/RadioConfigScreen.kt:237:        val t = if (rid == GtNetworkGenerator.DEFAULT_CHANNEL)
+SHARED:mesh/convoy/RadioConfigScreen.kt:242:            val cb = RadioConfigLauncher.onAutoResult
+SHARED:mesh/convoy/RadioConfigScreen.kt:249:        val autoDefault = RadioConfigLauncher.autoRideId == GtNetworkGenerator.DEFAULT_CHANNEL &&
+SHARED:mesh/convoy/RadioConfigScreen.kt:253:            val ok = (applied as? CommResult.Applied)?.verified == true
+SHARED:mesh/convoy/RadioConfigScreen.kt:256:            val cb = RadioConfigLauncher.onAutoResult
+SHARED:mesh/convoy/RadioConfigScreen.kt:296:                    val typed = radioCallsign.trim().ifEmpty { radioName }
+SHARED:mesh/convoy/RadioConfigScreen.kt:313:                    val c = changes.orEmpty()
+SHARED:mesh/convoy/RadioConfigScreen.kt:333:                    val rep = report
+SHARED:mesh/convoy/RadioConfigScreen.kt:360:internal fun gtNodeId(num: Int): String = "!" + num.toUInt().toString(16).padStart(8, '0')
 SHARED:mesh/convoy/CartPickerLauncher.kt:11:object CartPickerLauncher {
 SHARED:mesh/convoy/CartPickerLauncher.kt:12:    val showing = mutableStateOf(false)
 SHARED:mesh/convoy/CartPickerLauncher.kt:13:    fun open() { showing.value = true }
@@ -19737,43 +19698,43 @@ SHARED:mesh/convoy/HomeStatePickerScreen.kt:382:        val any = picked.isNotEm
 SHARED:mesh/convoy/HomeStatePickerScreen.kt:394:private fun ConfirmPanel(
 SHARED:mesh/convoy/HomeStatePickerScreen.kt:455:private fun StateListPanel(
 SHARED:mesh/convoy/HomeStatePickerScreen.kt:464:    val filtered = if (searchText.isBlank()) states
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:487:                    val isSelected = item.displayName == selectedItem?.displayName
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:598:fun StateImportAccordion(
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:603:    val running = HomeStateImportController.isImporting
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:612:    val progress by HomeStateImportController.progress.collectAsState()
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:613:    val surface = StateImportSurface.surface(running)
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:614:    val expanded = surface == GtJobSurface.Surface.EXPANDED
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:619:    val total = progress?.totalSources ?: 0
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:620:    val raw = progress?.currentSourceIndex ?: -1
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:621:    val step = if (raw < 0) total else (raw + 1).coerceAtMost(if (total > 0) total else 1)
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:625:    val off = if (expanded) Modifier else Modifier.offset {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:701:private fun ProgressPanel(progress: ImportProgress?) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:709:    val dlLive by HomeStateImportController.downloadDetailFlow.collectAsState()
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:713:    val startTimeMs = remember { HomeStateImportController.env().clock.epochMs() }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:714:    var clockTick by remember { mutableStateOf(HomeStateImportController.env().clock.epochMs()) }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:727:        val blink = (clockTick / 800) % 2 == 0L
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:754:            val fileRows = progress.sources.filter { it.processType == "fetch_file" }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:755:            val procRows = progress.sources.filter { it.processType != "fetch_file" }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:762:                val src = procRows[i]
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:763:                val isCurrent = src.status == "in_progress"
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:764:                val isDone = src.status == "completed"
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:765:                val isFailed = src.status == "failed"
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:784:                        val liveDetail = dlLive ?: src.stepDetail
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:808:private fun DataQueueHeader(rows: List<ImportSourceProgress>) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:809:    val max by HomeStateImportController.queueCore.maxAtOnce.collectAsState()
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:810:    val waiting by HomeStateImportController.queueCore.waitingOnRider.collectAsState()
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:811:    val here = rows.count { it.status == "completed" }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:817:                val on = n == max
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:832:private fun DataQueueRow(r: ImportSourceProgress) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:833:    val detail = r.stepDetail?.let { " — $it" } ?: ""
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:834:    val line = when (r.status) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:841:    val c = when (r.status) { "completed" -> green; "in_progress" -> blue; "failed", "stopped" -> Gt.bad; else -> txtDim }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:855:private fun RecapLine(label: String, value: Int) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:872:private fun CompletionPanel(progress: ImportProgress?, onDone: () -> Unit) {
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:894:                    var showDetail by remember(src.id) { mutableStateOf(false) }
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:942:                            val added = progress?.sources?.sumOf { it.imported } ?: 0
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:943:                            val had = progress?.sources?.sumOf { if (it.dupes > 0) it.dupes else 0 } ?: 0
-SHARED:mesh/convoy/HomeStatePickerScreen.kt:953:        val elapsed = (progress?.elapsedMs ?: 0) / 1000
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:488:                    val isSelected = item.displayName == selectedItem?.displayName
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:599:fun StateImportAccordion(
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:604:    val running = HomeStateImportController.isImporting
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:613:    val progress by HomeStateImportController.progress.collectAsState()
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:614:    val surface = StateImportSurface.surface(running)
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:615:    val expanded = surface == GtJobSurface.Surface.EXPANDED
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:620:    val total = progress?.totalSources ?: 0
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:621:    val raw = progress?.currentSourceIndex ?: -1
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:622:    val step = if (raw < 0) total else (raw + 1).coerceAtMost(if (total > 0) total else 1)
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:626:    val off = if (expanded) Modifier else Modifier.offset {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:702:private fun ProgressPanel(progress: ImportProgress?) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:710:    val dlLive by HomeStateImportController.downloadDetailFlow.collectAsState()
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:714:    val startTimeMs = remember { HomeStateImportController.env().clock.epochMs() }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:715:    var clockTick by remember { mutableStateOf(HomeStateImportController.env().clock.epochMs()) }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:728:        val blink = (clockTick / 800) % 2 == 0L
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:755:            val fileRows = progress.sources.filter { it.processType == "fetch_file" }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:756:            val procRows = progress.sources.filter { it.processType != "fetch_file" }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:763:                val src = procRows[i]
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:764:                val isCurrent = src.status == "in_progress"
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:765:                val isDone = src.status == "completed"
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:766:                val isFailed = src.status == "failed"
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:785:                        val liveDetail = dlLive ?: src.stepDetail
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:809:private fun DataQueueHeader(rows: List<ImportSourceProgress>) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:810:    val max by HomeStateImportController.queueCore.maxAtOnce.collectAsState()
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:811:    val waiting by HomeStateImportController.queueCore.waitingOnRider.collectAsState()
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:812:    val here = rows.count { it.status == "completed" }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:818:                val on = n == max
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:833:private fun DataQueueRow(r: ImportSourceProgress) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:834:    val detail = r.stepDetail?.let { " — $it" } ?: ""
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:835:    val line = when (r.status) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:842:    val c = when (r.status) { "completed" -> green; "in_progress" -> blue; "failed", "stopped" -> Gt.bad; else -> txtDim }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:856:private fun RecapLine(label: String, value: Int) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:873:private fun CompletionPanel(progress: ImportProgress?, onDone: () -> Unit) {
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:895:                    var showDetail by remember(src.id) { mutableStateOf(false) }
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:943:                            val added = progress?.sources?.sumOf { it.imported } ?: 0
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:944:                            val had = progress?.sources?.sumOf { if (it.dupes > 0) it.dupes else 0 } ?: 0
+SHARED:mesh/convoy/HomeStatePickerScreen.kt:954:        val elapsed = (progress?.elapsedMs ?: 0) / 1000
 SHARED:mesh/convoy/ConvoyCheckIn.kt:58:object CheckInLauncher {
 SHARED:mesh/convoy/ConvoyCheckIn.kt:59:    val showing = androidx.compose.runtime.mutableStateOf(false)
 SHARED:mesh/convoy/ConvoyCheckIn.kt:61:    var pending: Pending? = null
@@ -21618,10 +21579,10 @@ SHARED:mesh/convoy/GtRiderProfilePanel.kt:154:                    val on = role 
 SHARED:mesh/convoy/GtRiderProfilePanel.kt:173:                    val on = team == name
 SHARED:mesh/convoy/GtRiderProfilePanel.kt:220:                        val id = save(
 SHARED:mesh/convoy/GtRiderProfilePanel.kt:248:private fun Field(
-SHARED:mesh/convoy/GtRiderProfilePanel.kt:279:object ProfileLauncher {
-SHARED:mesh/convoy/GtRiderProfilePanel.kt:280:    val showing = androidx.compose.runtime.mutableStateOf(false)
-SHARED:mesh/convoy/GtRiderProfilePanel.kt:281:    fun open() { showing.value = true }
-SHARED:mesh/convoy/GtRiderProfilePanel.kt:282:    fun close() { showing.value = false }
+SHARED:mesh/convoy/GtRiderProfilePanel.kt:280:object ProfileLauncher {
+SHARED:mesh/convoy/GtRiderProfilePanel.kt:281:    val showing = androidx.compose.runtime.mutableStateOf(false)
+SHARED:mesh/convoy/GtRiderProfilePanel.kt:282:    fun open() { showing.value = true }
+SHARED:mesh/convoy/GtRiderProfilePanel.kt:283:    fun close() { showing.value = false }
 SHARED:mesh/convoy/RecordingState.kt:12:object GpsPresets {
 SHARED:mesh/convoy/RecordingState.kt:13:    val choices = listOf("MEDIUM_FAST" to "Medium Fast", "LONG_FAST" to "Long Fast")
 SHARED:mesh/convoy/RecordingState.kt:15:    fun label(p: String?): String = if (p == null) "preset --" else choices.firstOrNull { it.first == p }?.second ?: p
@@ -21667,389 +21628,317 @@ SHARED-ios:ui/GtIosFileOpen.kt:62:                val fs = okio.FileSystem.SYSTE
 SHARED-ios:ui/GtIosFileOpen.kt:63:                val dir = IosImportPaths().groupTrackRoot() / fam.dirName
 SHARED-ios:ui/GtIosFileOpen.kt:74:fun gtOpenFile(name: String, content: String) = IosFileOpenInbox.receive(name, content)
 SHARED-ios:ui/GtIosFileOpen.kt:77:fun gtOpenGtdr(name: String, path: String) = com.geeksville.mesh.grouptrack.GtDrPack.arrived(path, name)
-SHARED-ios:ui/GtIosPanels.kt:134:object GtPanelChromeIos : GtPanelChrome {
-SHARED-ios:ui/GtIosPanels.kt:136:    private val log = gtLogger("GtChromeIos")
-SHARED-ios:ui/GtIosPanels.kt:145:    var opener: ((String) -> Unit)? = null
-SHARED-ios:ui/GtIosPanels.kt:150:    var queue: GtDownloadQueue? = null
-SHARED-ios:ui/GtIosPanels.kt:169:    override fun openHelp(id: String) {
-SHARED-ios:ui/GtIosPanels.kt:171:        val link = GtHelpLinks.linkFor(id)
-SHARED-ios:ui/GtIosPanels.kt:172:        val open = opener
-SHARED-ios:ui/GtIosPanels.kt:188:    override fun IssueButton(id: String, color: Color) {
-SHARED-ios:ui/GtIosPanels.kt:203:    override fun IssueHost() {
-SHARED-ios:ui/GtIosPanels.kt:270:    override fun QueueSummary(onOpen: () -> Unit, modifier: Modifier) {
-SHARED-ios:ui/GtIosPanels.kt:272:        val q = queue
-SHARED-ios:ui/GtIosPanels.kt:285:    override fun DownloadSettingsPanel() {
-SHARED-ios:ui/GtIosPanels.kt:287:        val s = IosSettings()
-SHARED-ios:ui/GtIosPanels.kt:302:internal fun IosQueuePanel(q: GtDownloadQueue, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
-SHARED-ios:ui/GtIosPanels.kt:318:private val iosQueueDateFmt = platform.Foundation.NSDateFormatter().apply {
-SHARED-ios:ui/GtIosPanels.kt:343:private object IosStates {
-SHARED-ios:ui/GtIosPanels.kt:344:    private val log = gtLogger("IosStates")
-SHARED-ios:ui/GtIosPanels.kt:345:    private var cached: List<GeofabrikState>? = null
-SHARED-ios:ui/GtIosPanels.kt:346:    fun get(): List<GeofabrikState> {
-SHARED-ios:ui/GtIosPanels.kt:348:        val v = try {
-SHARED-ios:ui/GtIosPanels.kt:365:private object IosRouteSeams {
-SHARED-ios:ui/GtIosPanels.kt:367:    private val log = gtLogger("IosRouteSeams")
-SHARED-ios:ui/GtIosPanels.kt:368:    private var opened = false
-SHARED-ios:ui/GtIosPanels.kt:369:    private var sp: com.grouptrack.shared.spatial.GtSpatial? = null
-SHARED-ios:ui/GtIosPanels.kt:370:    private var rd: GtRead? = null
-SHARED-ios:ui/GtIosPanels.kt:373:    private fun open() {
-SHARED-ios:ui/GtIosPanels.kt:377:            val root = iosStorage().root().toString()
-SHARED-ios:ui/GtIosPanels.kt:378:            val data = try { gtOpenDatabase(root + "/grouptrack_data.db", true) } catch (e: Throwable) { null }
-SHARED-ios:ui/GtIosPanels.kt:386:    fun install(js: (String) -> Unit) {
-SHARED-ios:ui/GtIosPanels.kt:405:            val s = sp
-SHARED-ios:ui/GtIosPanels.kt:415:            val s = sp
-SHARED-ios:ui/GtIosPanels.kt:417:                val v = com.geeksville.mesh.grouptrack.GtRouteLaunch.vp
-SHARED-ios:ui/GtIosPanels.kt:430:                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
-SHARED-ios:ui/GtIosPanels.kt:431:                val k = com.grouptrack.shared.mapstate.GtMapState.rideKey()
-SHARED-ios:ui/GtIosPanels.kt:438:                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
-SHARED-ios:ui/GtIosPanels.kt:447:            val nm = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value
-SHARED-ios:ui/GtIosPanels.kt:449:                val m = com.geeksville.mesh.grouptrack.GtRouteLaunch.methodStr()
-SHARED-ios:ui/GtIosPanels.kt:461:private object IosSearchDb {
-SHARED-ios:ui/GtIosPanels.kt:463:    private val log = gtLogger("GtIosSearch")
-SHARED-ios:ui/GtIosPanels.kt:464:    private val lock = Mutex()
-SHARED-ios:ui/GtIosPanels.kt:465:    private var read: GtRead? = null
-SHARED-ios:ui/GtIosPanels.kt:466:    private var opened = false
-SHARED-ios:ui/GtIosPanels.kt:468:    private fun reader(): GtRead? {
-SHARED-ios:ui/GtIosPanels.kt:472:                val root = iosStorage().root().toString()
-SHARED-ios:ui/GtIosPanels.kt:482:                val data = try {
-SHARED-ios:ui/GtIosPanels.kt:513:    fun detail(type: String, id: String): LinkedHashMap<String, String?> =
-SHARED-ios:ui/GtIosPanels.kt:516:    fun aliases(type: String, id: String): List<Map<String, String?>> =
-SHARED-ios:ui/GtIosPanels.kt:521:    fun bbox(type: String, id: String): DoubleArray? = reader()?.bboxForArtifact(type, id)
-SHARED-ios:ui/GtIosPanels.kt:524:    fun typeFor(id: String): String = reader()?.typeNameForId(id) ?: ""
-SHARED-ios:ui/GtIosPanels.kt:534:    fun listInView(table: String, s: Double, w: Double, n: Double, e: Double): List<Map<String, String?>> =
-SHARED-ios:ui/GtIosPanels.kt:538:    fun narrative(routeId: String) = reader()?.routeNarrative(routeId)
-SHARED-ios:ui/GtIosPanels.kt:542:    fun routeNameExists(name: String): Boolean {
-SHARED-ios:ui/GtIosPanels.kt:543:        val n = name.trim()
-SHARED-ios:ui/GtIosPanels.kt:550:    suspend fun searchByName(type: String, term: String): List<Map<String, String?>> =
-SHARED-ios:ui/GtIosPanels.kt:589: * and GtRead.routeUsingTrailhead :173 carries the trailhead guard. This object only opens the
-SHARED-ios:ui/GtIosPanels.kt:602:private object IosAiSearchDb {
-SHARED-ios:ui/GtIosPanels.kt:603:    private var conn: androidx.sqlite.SQLiteConnection? = null
-SHARED-ios:ui/GtIosPanels.kt:604:    fun conn(): androidx.sqlite.SQLiteConnection? {
-SHARED-ios:ui/GtIosPanels.kt:615:private object IosWriteDb {
-SHARED-ios:ui/GtIosPanels.kt:616:    private val log = gtLogger("GtIosWrite")
-SHARED-ios:ui/GtIosPanels.kt:617:    private var spatial: androidx.sqlite.SQLiteConnection? = null
-SHARED-ios:ui/GtIosPanels.kt:618:    private var data: androidx.sqlite.SQLiteConnection? = null
-SHARED-ios:ui/GtIosPanels.kt:619:    private var tried = false
-SHARED-ios:ui/GtIosPanels.kt:621:    private fun open() {
-SHARED-ios:ui/GtIosPanels.kt:625:            val root = iosStorage().root().toString()
-SHARED-ios:ui/GtIosPanels.kt:636:    fun writer(): GtWrite? {
-SHARED-ios:ui/GtIosPanels.kt:638:        val s = spatial ?: return null
-SHARED-ios:ui/GtIosPanels.kt:644:    fun spatialConn(): androidx.sqlite.SQLiteConnection? { open(); return spatial }
-SHARED-ios:ui/GtIosPanels.kt:645:    fun dataConn(): androidx.sqlite.SQLiteConnection? { open(); return data }
-SHARED-ios:ui/GtIosPanels.kt:648:    fun reader(): GtRead? { open(); val s = spatial ?: return null; return GtRead(s, data) }
-SHARED-ios:ui/GtIosPanels.kt:658:    fun tracks(): com.grouptrack.shared.track.GtTracks? {
-SHARED-ios:ui/GtIosPanels.kt:660:        val s = spatial ?: return null
-SHARED-ios:ui/GtIosPanels.kt:661:        val w = writer() ?: return null
-SHARED-ios:ui/GtIosPanels.kt:675:    fun conns(): Pair<androidx.sqlite.SQLiteConnection, androidx.sqlite.SQLiteConnection?>? {
-SHARED-ios:ui/GtIosPanels.kt:677:        val s = spatial ?: return null
-SHARED-ios:ui/GtIosPanels.kt:682:    fun gpxImport(): com.grouptrack.shared.imports.GtGpxImport? {
-SHARED-ios:ui/GtIosPanels.kt:684:        val s = spatial ?: return null
-SHARED-ios:ui/GtIosPanels.kt:685:        val w = writer() ?: return null
-SHARED-ios:ui/GtIosPanels.kt:688:    fun rider(): com.grouptrack.shared.rider.GtRiderTrails? {
-SHARED-ios:ui/GtIosPanels.kt:690:        val s = spatial ?: return null
-SHARED-ios:ui/GtIosPanels.kt:691:        val w = writer() ?: return null
-SHARED-ios:ui/GtIosPanels.kt:695:    val artifacts: GtArtifactFiles? by lazy {
-SHARED-ios:ui/GtIosPanels.kt:696:        val r = reader() ?: return@lazy null
-SHARED-ios:ui/GtIosPanels.kt:705:internal fun installIosStateImportSeams() {
-SHARED-ios:ui/GtIosPanels.kt:706:    val c = com.geeksville.mesh.convoy.HomeStateImportController
-SHARED-ios:ui/GtIosPanels.kt:707:    val env = com.grouptrack.shared.platform.IosImportEnv()
-SHARED-ios:ui/GtIosPanels.kt:708:    val osm = com.grouptrack.shared.platform.IosOsmPlatform()
-SHARED-ios:ui/GtIosPanels.kt:718:        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
-SHARED-ios:ui/GtIosPanels.kt:723:        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
-SHARED-ios:ui/GtIosPanels.kt:735:    val h = com.geeksville.mesh.convoy.GtTrackImportHost
-SHARED-ios:ui/GtIosPanels.kt:743:        val fs = okio.FileSystem.SYSTEM
-SHARED-ios:ui/GtIosPanels.kt:744:        val dir = iosStorage().root() / "gpx_staging"
-SHARED-ios:ui/GtIosPanels.kt:748:            val src = hd.toPath()
-SHARED-ios:ui/GtIosPanels.kt:750:            try { val t = dir / src.name; fs.copy(src, t); t } catch (e: Exception) { null }
-SHARED-ios:ui/GtIosPanels.kt:757:        val dir = iosStorage().root().toString() + "/" + com.geeksville.mesh.convoy.GtFileFamily.RIDES.dirName
-SHARED-ios:ui/GtIosPanels.kt:773:        val d = platform.Foundation.NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0)
-SHARED-ios:ui/GtIosPanels.kt:774:        val p = platform.Foundation.NSCalendar.currentCalendar.components(
-SHARED-ios:ui/GtIosPanels.kt:784: * An OBJECT, like Android's: the chrome that draws the control is an object too, and a report must
-SHARED-ios:ui/GtIosPanels.kt:787:private object IosIssue {
-SHARED-ios:ui/GtIosPanels.kt:788:    private val log = gtLogger("GtIosIssue")
-SHARED-ios:ui/GtIosPanels.kt:789:    private val capture = IosScreenCapture()
-SHARED-ios:ui/GtIosPanels.kt:790:    private val sink = IosArtifactSink()
-SHARED-ios:ui/GtIosPanels.kt:793:    val open = mutableStateOf(false)
-SHARED-ios:ui/GtIosPanels.kt:795:    val nextPending = mutableStateOf(false)
-SHARED-ios:ui/GtIosPanels.kt:796:    val note = mutableStateOf("")
-SHARED-ios:ui/GtIosPanels.kt:797:    var function = ""
-SHARED-ios:ui/GtIosPanels.kt:799:    private var stamp = ""
-SHARED-ios:ui/GtIosPanels.kt:800:    private val shots = ArrayList<String>()
-SHARED-ios:ui/GtIosPanels.kt:802:    fun shotCount(): Int = shots.size
-SHARED-ios:ui/GtIosPanels.kt:805:    private fun stampNow(): String {
-SHARED-ios:ui/GtIosPanels.kt:806:        val t = IosClock.localNow()
-SHARED-ios:ui/GtIosPanels.kt:807:        fun p(n: Int, w: Int = 2): String = n.toString().padStart(w, '0')
-SHARED-ios:ui/GtIosPanels.kt:812:    fun start(fid: String) {
-SHARED-ios:ui/GtIosPanels.kt:822:    fun captureNext() {
-SHARED-ios:ui/GtIosPanels.kt:828:    private fun shoot() {
-SHARED-ios:ui/GtIosPanels.kt:829:        val name = "issue_" + stamp + "_" + (shots.size + 1) + ".jpg"
-SHARED-ios:ui/GtIosPanels.kt:830:        val h = capture.capture(name)
-SHARED-ios:ui/GtIosPanels.kt:836:    private fun details(): String {
-SHARED-ios:ui/GtIosPanels.kt:837:        val b = IosBuildInfo()
-SHARED-ios:ui/GtIosPanels.kt:838:        val mode = if (GtGroupMode.on.value) "Group" else "My device"
-SHARED-ios:ui/GtIosPanels.kt:849:    fun finish() {
-SHARED-ios:ui/GtIosPanels.kt:850:        val text = details()
-SHARED-ios:ui/GtIosPanels.kt:853:        val txt = capture.let { _ ->
-SHARED-ios:ui/GtIosPanels.kt:854:            val p = IosArtifactSink().saveToMapFeatures("issue_" + stamp + ".txt", text)
-SHARED-ios:ui/GtIosPanels.kt:861:            val handles = ArrayList<String>(shots)
-SHARED-ios:ui/GtIosPanels.kt:865:            val subject = "GroupTrack issue \u00b7 " + function + " \u00b7 " + IosBuildInfo().appVersion()
-SHARED-ios:ui/GtIosPanels.kt:866:            val body = subject + "\nTo: " + ISSUE_TO + "\n\n" + text
-SHARED-ios:ui/GtIosPanels.kt:867:            val ok = sink.emailAll(handles, subject, body)
-SHARED-ios:ui/GtIosPanels.kt:876:    fun cancel() {
-SHARED-ios:ui/GtIosPanels.kt:883:private const val ISSUE_TO = "support@grouptrack.org"
-SHARED-ios:ui/GtIosPanels.kt:886:    private val log = gtLogger("GtIosProfile")
-SHARED-ios:ui/GtIosPanels.kt:887:    private var conn: androidx.sqlite.SQLiteConnection? = null
-SHARED-ios:ui/GtIosPanels.kt:888:    private var tried = false
-SHARED-ios:ui/GtIosPanels.kt:890:    private fun db(): androidx.sqlite.SQLiteConnection? {
-SHARED-ios:ui/GtIosPanels.kt:903:    val store = GtProfileStore(
-SHARED-ios:ui/GtIosPanels.kt:925:                val asset = docsAssetFor(key.substringBefore("#"))
-SHARED-ios:ui/GtIosPanels.kt:926:                val path = if (asset == null) null else iosBundleAssetPath(asset)
-SHARED-ios:ui/GtIosPanels.kt:939:                                val web = WKWebView(
-SHARED-ios:ui/GtIosPanels.kt:943:                                val u = NSURL.fileURLWithPath(path)
-SHARED-ios:ui/GtIosPanels.kt:944:                                val frag = key.substringAfter("#", "")
-SHARED-ios:ui/GtIosPanels.kt:945:                                val s = u.absoluteString
-SHARED-ios:ui/GtIosPanels.kt:946:                                val at = if (frag.isEmpty() || s == null) u else (NSURL.URLWithString(s + "#" + frag) ?: u)
-SHARED-ios:ui/GtIosPanels.kt:966:fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
-SHARED-ios:ui/GtIosPanels.kt:968:    val say: (String, String) -> Unit = { ch, m -> onMessage(ch, m); GtIosToast.show(m) }
-SHARED-ios:ui/GtIosPanels.kt:988:    val web = remember { mutableStateOf<WKWebView?>(null) }
-SHARED-ios:ui/GtIosPanels.kt:991:    val offline = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1006:    val viewportJs = "try{var b=map.getBounds();Android.onViewportChanged(" +
-SHARED-ios:ui/GtIosPanels.kt:1010:    val centre = remember { mutableStateOf(doubleArrayOf(0.0, 0.0)) }
-SHARED-ios:ui/GtIosPanels.kt:1015:    val zoom = remember { mutableIntStateOf(0) }
-SHARED-ios:ui/GtIosPanels.kt:1028:    val group = remember {
-SHARED-ios:ui/GtIosPanels.kt:1036:    val commScope = rememberCoroutineScope()
-SHARED-ios:ui/GtIosPanels.kt:1037:    val comm = remember { com.grouptrack.shared.comm.GtIosCommLink(commScope) }
-SHARED-ios:ui/GtIosPanels.kt:1052:    val grpAskActivate = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1055:    val grpPanelOpen = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1064:    val recipePickOpen = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1073:    val grpMenus = remember {
-SHARED-ios:ui/GtIosPanels.kt:1081:    val notesRouteId = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1088:    val bounds = remember { mutableStateOf<DoubleArray?>(null) }
-SHARED-ios:ui/GtIosPanels.kt:1089:    val artifactList = remember { mutableStateOf<List<Map<String, String?>>>(emptyList()) }
-SHARED-ios:ui/GtIosPanels.kt:1090:    val selectedIds = remember { mutableStateOf<Set<String>>(emptySet()) }
-SHARED-ios:ui/GtIosPanels.kt:1091:    val activeListType = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1095:    val checkedIds = remember { mutableStateOf<Map<String, Set<String>?>>(emptyMap()) }
-SHARED-ios:ui/GtIosPanels.kt:1103:    val docView = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1116:    val rideSettings = remember {
-SHARED-ios:ui/GtIosPanels.kt:1118:            val d = IosClock.localNow()
-SHARED-ios:ui/GtIosPanels.kt:1125:    val grpThresholds = {
-SHARED-ios:ui/GtIosPanels.kt:1132:    val dlQueue = remember { com.grouptrack.shared.platform.IosDownloads.init() }
-SHARED-ios:ui/GtIosPanels.kt:1136:    val vecQueue = remember {
-SHARED-ios:ui/GtIosPanels.kt:1141:    val tileStore = remember { com.grouptrack.shared.mbtiles.GtMBTiles(com.grouptrack.shared.platform.IosTileEnv(IosImportPaths())) }
-SHARED-ios:ui/GtIosPanels.kt:1146:    val offGridQueueNow = dlQueue.queue.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:1153:    val creditsOpen = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1158:    val rideStatsNow: () -> String = {
-SHARED-ios:ui/GtIosPanels.kt:1159:        val l = IosClock.localNow()
-SHARED-ios:ui/GtIosPanels.kt:1160:        val localSec = GtTime.gregorianEpochDay(l.year.toLong(), l.month, l.day) * 86_400L +
-SHARED-ios:ui/GtIosPanels.kt:1162:        val nowMs = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1163:        val offMin = ((localSec - nowMs / 1_000L) / 60L).toInt()
-SHARED-ios:ui/GtIosPanels.kt:1174:    val issueEmail = remember {
-SHARED-ios:ui/GtIosPanels.kt:1180:    val showLeadTrack = remember { mutableStateOf(true) }
-SHARED-ios:ui/GtIosPanels.kt:1182:    val recState = remember { mutableStateOf(RecordingState.CHECK_IN) }
-SHARED-ios:ui/GtIosPanels.kt:1183:    val recMenu = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1187:    val detailType = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1188:    val detailId = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1197:    val hudOnDark = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1200:    val hudView = remember { mutableStateOf(com.geeksville.mesh.grouptrack.GtHudView.GROUP) }
-SHARED-ios:ui/GtIosPanels.kt:1203:    val online = remember { mutableStateOf(com.grouptrack.shared.platform.IosReachability.online()) }
-SHARED-ios:ui/GtIosPanels.kt:1210:    val radioConnected = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1211:    val radioTalking = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1238:    val endGeom = remember { mutableStateOf<String?>(null) }
-SHARED-ios:ui/GtIosPanels.kt:1239:    val endCount = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-SHARED-ios:ui/GtIosPanels.kt:1240:    val pendingTrackName = remember { mutableStateOf("") }
-SHARED-ios:ui/GtIosPanels.kt:1243:    val endingCheckIn = remember { mutableStateOf<com.grouptrack.shared.ride.GtRideStore.CheckIn?>(null) }
-SHARED-ios:ui/GtIosPanels.kt:1250:    val identity = remember { com.grouptrack.shared.comm.GtIosCommIdentity(comm) }
-SHARED-ios:ui/GtIosPanels.kt:1253:    val meshHost = remember { com.grouptrack.shared.comm.IosMeshHost(comm, commScope) }
-SHARED-ios:ui/GtIosPanels.kt:1254:    val messaging = remember { com.grouptrack.shared.comm.GtMeshMessaging(meshHost) }
-SHARED-ios:ui/GtIosPanels.kt:1258:    var boardDiagHead = ""
-SHARED-ios:ui/GtIosPanels.kt:1259:    var boardDiagMs = 0L
-SHARED-ios:ui/GtIosPanels.kt:1261:    val cartNodes = remember { mutableStateOf<List<com.geeksville.mesh.convoy.GtConvoyNode>>(emptyList()) }
-SHARED-ios:ui/GtIosPanels.kt:1263:    val convoyState = remember { mutableStateOf(com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState.empty()) }
-SHARED-ios:ui/GtIosPanels.kt:1265:    val rideLeadMark = { com.geeksville.mesh.convoy.GtRide.leadEstimate.value?.let { com.geeksville.mesh.convoy.GtLeadMark(it.leadId, it.lat, it.lon, it.lastLat, it.lastLon, it.silentMs) } }
-SHARED-ios:ui/GtIosPanels.kt:1266:    val boardInstalled = remember {
-SHARED-ios:ui/GtIosPanels.kt:1269:        com.geeksville.mesh.convoy.GtBoard.install(object : com.geeksville.mesh.convoy.GtBoardHost {
-SHARED-ios:ui/GtIosPanels.kt:1270:            override fun nowMs(): Long = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1272:            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
-SHARED-ios:ui/GtIosPanels.kt:1274:            override fun myCartId(): String = myRadioNum()?.let { com.geeksville.mesh.convoy.GtBoard.nodeId(it) } ?: "!phone"
-SHARED-ios:ui/GtIosPanels.kt:1276:            override fun linkTalking(): Boolean = comm.health.value.talking
-SHARED-ios:ui/GtIosPanels.kt:1281:            override fun memberName(num: String): String? = messaging.memberName(num) ?: identity.current()?.takeIf { it.id == num }?.name?.takeIf { it.isNotEmpty() }
-SHARED-ios:ui/GtIosPanels.kt:1284:            override fun rideRole(num: Int): String = com.grouptrack.shared.comm.GtTakRules.rideRoleName(messaging.reportedRole(num.toString()))
-SHARED-ios:ui/GtIosPanels.kt:1285:            override fun checkedIn(): Boolean = endingCheckIn.value != null
-SHARED-ios:ui/GtIosPanels.kt:1286:            override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
-SHARED-ios:ui/GtIosPanels.kt:1288:            override fun callsign(): String =
-SHARED-ios:ui/GtIosPanels.kt:1294:            override fun admissionWindowHours(): Int = rideSettings.admissionWindowHours()
-SHARED-ios:ui/GtIosPanels.kt:1295:            override fun removedCarts(): Map<String, String> = rideSettings.removedCartsForToday()
-SHARED-ios:ui/GtIosPanels.kt:1296:            override fun tabletFix(): com.geeksville.mesh.convoy.GtBoardFix? = GtIosLocation.boardFix()
-SHARED-ios:ui/GtIosPanels.kt:1298:            override fun leadLocked(): Boolean = com.geeksville.mesh.convoy.GtRec.leadLockedFlag
-SHARED-ios:ui/GtIosPanels.kt:1300:            override fun show(state: com.geeksville.mesh.convoy.GtConvoyEngine.ConvoyState) {
-SHARED-ios:ui/GtIosPanels.kt:1308:            override fun logcat(tag: String, msg: String) {
-SHARED-ios:ui/GtIosPanels.kt:1313:                    val head = msg.substringBefore(" in the node db")
-SHARED-ios:ui/GtIosPanels.kt:1314:                    val t = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1319:            override fun onPolyline(num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) = com.geeksville.mesh.convoy.GtRide.onPolyline(num, myNum, msg, nowMs)
-SHARED-ios:ui/GtIosPanels.kt:1320:            override fun onReal(cart: com.geeksville.mesh.convoy.GtConvoyNode?, id: String, num: Int, myNum: Int?, msg: com.grouptrack.comm.CommMessage, nowMs: Long) =
-SHARED-ios:ui/GtIosPanels.kt:1322:            override fun onTabletCart(cart: com.geeksville.mesh.convoy.GtConvoyNode, lat: Double, lon: Double, nowMs: Long) =
-SHARED-ios:ui/GtIosPanels.kt:1327:    val rideScope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main) }
-SHARED-ios:ui/GtIosPanels.kt:1328:    val rideInstalled = remember {
-SHARED-ios:ui/GtIosPanels.kt:1329:        com.geeksville.mesh.convoy.GtRide.install(object : com.geeksville.mesh.convoy.GtRideHost {
-SHARED-ios:ui/GtIosPanels.kt:1330:            override fun nowMs(): Long = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1335:            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
-SHARED-ios:ui/GtIosPanels.kt:1336:            override fun checkInRole(): String = endingCheckIn.value?.role ?: ""
-SHARED-ios:ui/GtIosPanels.kt:1337:            override fun polyCallsign(): String = endingCheckIn.value?.callsign?.trim()?.ifEmpty { null }
-SHARED-ios:ui/GtIosPanels.kt:1340:            override fun offTrackMiles(): Double = (rideSettings.offTrackMilesSaved() ?: 0.028f).toDouble()
-SHARED-ios:ui/GtIosPanels.kt:1342:            override fun radioFixToRecorder(): Boolean = false
-SHARED-ios:ui/GtIosPanels.kt:1343:            override fun onRadioPosition(lat: Double, lon: Double, altM: Double) {}
-SHARED-ios:ui/GtIosPanels.kt:1344:            override suspend fun deliverPolyline(p: com.grouptrack.comm.GapPolyline): com.grouptrack.comm.CommResult = messaging.deliverPolyline(p)
-SHARED-ios:ui/GtIosPanels.kt:1345:            override fun toast(msg: String) { say("toast", msg) }
-SHARED-ios:ui/GtIosPanels.kt:1352:    val recInstalled = remember {
-SHARED-ios:ui/GtIosPanels.kt:1353:        com.geeksville.mesh.convoy.GtRec.install(object : com.geeksville.mesh.convoy.GtRecHost {
-SHARED-ios:ui/GtIosPanels.kt:1354:            override fun nowMs(): Long = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1355:            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
-SHARED-ios:ui/GtIosPanels.kt:1357:            override fun lockMyCartId(id: String) {}
-SHARED-ios:ui/GtIosPanels.kt:1358:            override fun myCartId(): String = com.geeksville.mesh.convoy.GtBoard.h.myCartId()
-SHARED-ios:ui/GtIosPanels.kt:1360:            override fun setAutoPan(on: Boolean) {}
-SHARED-ios:ui/GtIosPanels.kt:1361:            override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
-SHARED-ios:ui/GtIosPanels.kt:1362:            override fun clearRoles() = messaging.clearRoles()
-SHARED-ios:ui/GtIosPanels.kt:1364:            override fun followLog(msg: String) { com.grouptrack.shared.log.gtLogger("ConvoyVM").i { msg } }
-SHARED-ios:ui/GtIosPanels.kt:1368:    val roleHost = remember {
-SHARED-ios:ui/GtIosPanels.kt:1369:        val m = messaging
-SHARED-ios:ui/GtIosPanels.kt:1370:        object : com.geeksville.mesh.convoy.GtRoleReportHost {
-SHARED-ios:ui/GtIosPanels.kt:1371:            override fun myRadioNum(): Int? = identity.current()?.id?.toIntOrNull()
-SHARED-ios:ui/GtIosPanels.kt:1372:            override val messaging: com.grouptrack.comm.CommMessaging get() = m
-SHARED-ios:ui/GtIosPanels.kt:1373:            override fun callsign(): String = endingCheckIn.value?.callsign?.trim()?.ifEmpty { null }
-SHARED-ios:ui/GtIosPanels.kt:1375:            override fun rideId(): String = endingCheckIn.value?.rideId ?: ""
-SHARED-ios:ui/GtIosPanels.kt:1377:            override fun nowMs(): Long = IosClock.epochMs()
-SHARED-ios:ui/GtIosPanels.kt:1378:            override val scope: kotlinx.coroutines.CoroutineScope get() = commScope
-SHARED-ios:ui/GtIosPanels.kt:1381:    val endScope = androidx.compose.runtime.rememberCoroutineScope()
-SHARED-ios:ui/GtIosPanels.kt:1384:    val routeSaveAsk = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1393:    val commConfig = remember { com.grouptrack.shared.comm.GtIosCommConfig(comm) { comm.radioClient() } }
-SHARED-ios:ui/GtIosPanels.kt:1394:    val checkInFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
-SHARED-ios:ui/GtIosPanels.kt:1402:    val radioFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
-SHARED-ios:ui/GtIosPanels.kt:1403:    val radioSheets = remember { com.grouptrack.shared.platform.IosSheetOut() }
-SHARED-ios:ui/GtIosPanels.kt:1406:    val radioDevice = remember {
-SHARED-ios:ui/GtIosPanels.kt:1412:    val trails = remember { mutableIntStateOf(1) }
-SHARED-ios:ui/GtIosPanels.kt:1413:    val tracks = remember { mutableIntStateOf(1) }
-SHARED-ios:ui/GtIosPanels.kt:1414:    val routes = remember { mutableIntStateOf(1) }
-SHARED-ios:ui/GtIosPanels.kt:1415:    val waypoints = remember { mutableIntStateOf(1) }
-SHARED-ios:ui/GtIosPanels.kt:1416:    val hidden = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1420:    val hiddenSaved = remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-SHARED-ios:ui/GtIosPanels.kt:1422:    fun slot(t: String) = when (t) {
-SHARED-ios:ui/GtIosPanels.kt:1444:    val fitArtifact: (String, String, DoubleArray?) -> Unit = { typeIn, artifactId, fallback ->
-SHARED-ios:ui/GtIosPanels.kt:1445:        val type = IosSearchDb.typeFor(artifactId).ifEmpty { typeIn }
-SHARED-ios:ui/GtIosPanels.kt:1452:        val bb = IosSearchDb.bbox(type, artifactId)
-SHARED-ios:ui/GtIosPanels.kt:1453:        val s0 = bb?.get(0) ?: fallback?.get(0)
-SHARED-ios:ui/GtIosPanels.kt:1454:        val w0 = bb?.get(1) ?: fallback?.get(1)
-SHARED-ios:ui/GtIosPanels.kt:1455:        val n0 = bb?.get(2) ?: fallback?.get(2)
-SHARED-ios:ui/GtIosPanels.kt:1456:        val e0 = bb?.get(3) ?: fallback?.get(3)
-SHARED-ios:ui/GtIosPanels.kt:1458:            val latPad = (n0 - s0).let { if (it > 0.0) it * 0.10 else 0.01 }
-SHARED-ios:ui/GtIosPanels.kt:1459:            val lonPad = (e0 - w0).let { if (it > 0.0) it * 0.10 else 0.01 }
-SHARED-ios:ui/GtIosPanels.kt:1472:    val relay: (String, String) -> Unit = { name, args ->
-SHARED-ios:ui/GtIosPanels.kt:1474:            val v = args.trim().removePrefix("[").removeSuffix("]")
-SHARED-ios:ui/GtIosPanels.kt:1496:            val b = args.trim().removePrefix("[").removeSuffix("]").split(",").mapNotNull { it.trim().toDoubleOrNull() }
-SHARED-ios:ui/GtIosPanels.kt:1501:            val c = args.trim().removePrefix("[").removeSuffix("]")
-SHARED-ios:ui/GtIosPanels.kt:1513:            val c = args.trim().removePrefix("[").removeSuffix("]")
-SHARED-ios:ui/GtIosPanels.kt:1554:            val id = args.trim().removePrefix("[").removeSuffix("]").trim().trim('"')
-SHARED-ios:ui/GtIosPanels.kt:1583:    val trailFilterOpen = remember { mutableStateOf(false) }
-SHARED-ios:ui/GtIosPanels.kt:1584:    val filter = GtFilterBridge(
-SHARED-ios:ui/GtIosPanels.kt:1594:                val table = when (typeName) {
-SHARED-ios:ui/GtIosPanels.kt:1597:                val b = bounds.value
-SHARED-ios:ui/GtIosPanels.kt:1601:                    val list = IosSearchDb.listInView(table, b[0], b[1], b[2], b[3])
-SHARED-ios:ui/GtIosPanels.kt:1612:                        val cur = slot(typeName).intValue
-SHARED-ios:ui/GtIosPanels.kt:1613:                        val saved = checkedIds.value[typeName]
-SHARED-ios:ui/GtIosPanels.kt:1657:    val search = GtSearchBridge(
-SHARED-ios:ui/GtIosPanels.kt:1670:            val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
-SHARED-ios:ui/GtIosPanels.kt:1671:            val fallback = if (s0 != null && n0 != null && w0 != null && e0 != null)
-SHARED-ios:ui/GtIosPanels.kt:1705:    val applyMode: (Boolean) -> Unit = { on ->
-SHARED-ios:ui/GtIosPanels.kt:1713:    val actions = mapOf<String, () -> Unit>(
-SHARED-ios:ui/GtIosPanels.kt:1810:            com.geeksville.mesh.grouptrack.GtRideStatsSend.send(object : com.geeksville.mesh.grouptrack.GtRideStatsPlatform {
-SHARED-ios:ui/GtIosPanels.kt:1811:                override fun report() = rideStatsNow()
-SHARED-ios:ui/GtIosPanels.kt:1814:                override fun leadRows() = emptyList<String>()
-SHARED-ios:ui/GtIosPanels.kt:1815:                override fun lastTrackPath(): String = runCatching {
-SHARED-ios:ui/GtIosPanels.kt:1816:                    val tracks = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
-SHARED-ios:ui/GtIosPanels.kt:1820:                override fun workDir() = platform.Foundation.NSTemporaryDirectory() + "ride_stats"
-SHARED-ios:ui/GtIosPanels.kt:1821:                override fun capture(path: String, done: () -> Unit) {
-SHARED-ios:ui/GtIosPanels.kt:1823:                        val shot = com.grouptrack.shared.platform.IosScreenCapture().capture("ride_stats_map.jpg")
-SHARED-ios:ui/GtIosPanels.kt:1828:                override fun version() = com.grouptrack.shared.platform.IosBuildInfo().appVersion()
-SHARED-ios:ui/GtIosPanels.kt:1830:                override fun emailTo(to: String, paths: List<String>, subject: String, body: String) =
-SHARED-ios:ui/GtIosPanels.kt:1894:                val h = comm.health.value
-SHARED-ios:ui/GtIosPanels.kt:1919:            val h = GtIosLocation.here()
-SHARED-ios:ui/GtIosPanels.kt:1943:    val gtMyCart = androidx.compose.runtime.remember { com.grouptrack.shared.track.MyCartProcess(updateFrequency = 1) }
-SHARED-ios:ui/GtIosPanels.kt:1944:    val gtRecPoints = androidx.compose.runtime.remember { mutableListOf<com.grouptrack.shared.track.WPoint>() }
-SHARED-ios:ui/GtIosPanels.kt:1971:        val w = web.value ?: return@LaunchedEffect
-SHARED-ios:ui/GtIosPanels.kt:1978:    val recFlowHost = object : com.geeksville.mesh.grouptrack.GtRecFlowHost {
-SHARED-ios:ui/GtIosPanels.kt:1979:        override var recordingState: RecordingState
-SHARED-ios:ui/GtIosPanels.kt:1982:        override var showRecMenu: Boolean
-SHARED-ios:ui/GtIosPanels.kt:1985:        override fun radioConnected(): Boolean = radioConnected.value
-SHARED-ios:ui/GtIosPanels.kt:1986:        override fun openCheckIn() {
-SHARED-ios:ui/GtIosPanels.kt:1991:        override fun soloCheckIn() {
-SHARED-ios:ui/GtIosPanels.kt:1995:        override fun backgroundLocationGranted(): Boolean = com.grouptrack.shared.platform.GtIosLocation.backgroundGranted()
-SHARED-ios:ui/GtIosPanels.kt:1997:        override fun askLocationPermission() {
-SHARED-ios:ui/GtIosPanels.kt:2001:        override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
-SHARED-ios:ui/GtIosPanels.kt:2003:        override fun startRecording() {
-SHARED-ios:ui/GtIosPanels.kt:2010:        override fun pauseRecording() { onMessage("record", "paused") }
-SHARED-ios:ui/GtIosPanels.kt:2011:        override fun resumeRecording() { onMessage("record", "resumed") }
-SHARED-ios:ui/GtIosPanels.kt:2013:        override fun stopRecording() {
-SHARED-ios:ui/GtIosPanels.kt:2019:        override fun askTrackName() {
-SHARED-ios:ui/GtIosPanels.kt:2031:        override fun toast(msg: String) { say("toast", msg) }
-SHARED-ios:ui/GtIosPanels.kt:2034:    val rideEstNow = com.geeksville.mesh.convoy.GtRide.leadEstimate.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:2036:        val w = web.value ?: return@LaunchedEffect
-SHARED-ios:ui/GtIosPanels.kt:2078:            val lamp = GtIosLocation.lamp()
-SHARED-ios:ui/GtIosPanels.kt:2150:                onOpen = { say("gps", "the GPS interval panel is not built on the iPad yet") },
-SHARED-ios:ui/GtIosPanels.kt:2264:                        val notBuilt: (String, String) -> Unit = { what, why ->
-SHARED-ios:ui/GtIosPanels.kt:2300:                                val ty = detailType.value
-SHARED-ios:ui/GtIosPanels.kt:2301:                                val w = IosWriteDb.writer()
-SHARED-ios:ui/GtIosPanels.kt:2307:                                    val blockedBy = if (ty == "Waypoints") IosWriteDb.reader()?.routeUsingTrailhead(aid) else null
-SHARED-ios:ui/GtIosPanels.kt:2332:                                val w = IosWriteDb.writer()
-SHARED-ios:ui/GtIosPanels.kt:2340:                                val svc = IosWriteDb.artifacts
-SHARED-ios:ui/GtIosPanels.kt:2342:                                else when (val r = svc.share(detailType.value, aid)) {
-SHARED-ios:ui/GtIosPanels.kt:2350:                                val svc = IosWriteDb.artifacts
-SHARED-ios:ui/GtIosPanels.kt:2352:                                else when (val r = svc.export(detailType.value, aid)) {
-SHARED-ios:ui/GtIosPanels.kt:2402:                                    val d = com.geeksville.mesh.grouptrack.GtStartup.takeFirstDocument()
-SHARED-ios:ui/GtIosPanels.kt:2529:                    val rid = notesRouteId.value
-SHARED-ios:ui/GtIosPanels.kt:2532:                            val nm = IosSearchDb.detail("Routes", rid)["name"]
-SHARED-ios:ui/GtIosPanels.kt:2533:                            val also = IosSearchDb.aliases("route", rid).mapNotNull { it["alias"] }.filter { it != nm }
-SHARED-ios:ui/GtIosPanels.kt:2557:                            val gtNm = pendingTrackName.value.trim()
-SHARED-ios:ui/GtIosPanels.kt:2558:                            val gtPts = endCount.intValue
-SHARED-ios:ui/GtIosPanels.kt:2566:                                val gtSaid = withContext(Dispatchers.Default) {
-SHARED-ios:ui/GtIosPanels.kt:2568:                                        val gtText = com.grouptrack.shared.gpx.GtGpx.trail(gtNm, gtEndGeom)
-SHARED-ios:ui/GtIosPanels.kt:2569:                                        val gtDir = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
-SHARED-ios:ui/GtIosPanels.kt:2570:                                        val gtFile = gtDir.resolve(gtNm + ".gpx")
-SHARED-ios:ui/GtIosPanels.kt:2575:                                        val gtAdd = IosWriteDb.tracks()?.resolveTrackAdd(gtNm, gtFile)
-SHARED-ios:ui/GtIosPanels.kt:2585:                                                    val gtTid = IosWriteDb.reader()?.trackIdForGpxText(gtText)
-SHARED-ios:ui/GtIosPanels.kt:2690:                    val formEnvReady = remember {
-SHARED-ios:ui/GtIosPanels.kt:2713:                val cmpPrevLayers = androidx.compose.runtime.remember {
-SHARED-ios:ui/GtIosPanels.kt:2790:                        val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-SHARED-ios:ui/GtIosPanels.kt:2807:                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-SHARED-ios:ui/GtIosPanels.kt:2843:                    val routes = remember(recipePickOpen.value) {
-SHARED-ios:ui/GtIosPanels.kt:2863:                                                val recipe = runCatching {
-SHARED-ios:ui/GtIosPanels.kt:2902:        val pbHealth = comm.health.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:2919:    val removedNow = remember { mutableStateOf(rideSettings.removedCartsForToday()) }
-SHARED-ios:ui/GtIosPanels.kt:2932:            val mine = identity.current()?.id?.toIntOrNull()?.let { com.geeksville.mesh.convoy.GtBoard.nodeId(it) } ?: "!phone"
-SHARED-ios:ui/GtIosPanels.kt:2934:                val removing = !rideSettings.removedCartsForToday().containsKey(id)
-SHARED-ios:ui/GtIosPanels.kt:2955:                    val ridesEnvReady = remember {
-SHARED-ios:ui/GtIosPanels.kt:2981:                    val rideEnvReady = remember {
-SHARED-ios:ui/GtIosPanels.kt:3002:                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-SHARED-ios:ui/GtIosPanels.kt:3035:                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
-SHARED-ios:ui/GtIosPanels.kt:3061:                    val grpLinkNow = comm.link.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3062:                    val grpNet = androidx.compose.runtime.produceState<String?>(null, grpLinkNow) {
-SHARED-ios:ui/GtIosPanels.kt:3073:                    val grpRadios = comm.radios.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3075:                    val grpSelNow = comm.selectedRadioId.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3076:                    val grpMyName = identity.current()?.name?.takeIf { it.isNotBlank() }
-SHARED-ios:ui/GtIosPanels.kt:3077:                    val grpRadiosNamed = grpRadios.let { l ->
-SHARED-ios:ui/GtIosPanels.kt:3080:                    val grpHealth = comm.health.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3081:                    val grpSel = comm.selectedRadioId.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3082:                    val grpProblem = comm.scanProblem.collectAsState().value
-SHARED-ios:ui/GtIosPanels.kt:3083:                    val grpScope = rememberCoroutineScope()
-SHARED-ios:ui/GtIosPanels.kt:3084:                    val grpNum = identity.current()?.id?.toIntOrNull()
-SHARED-ios:ui/GtIosPanels.kt:3085:                    val grpLast = remember(grpNum, grpLinkNow) { com.grouptrack.shared.comm.GtRadioApply.lastAppliedLine(commConfig, grpNum) }
-SHARED-ios:ui/GtIosPanels.kt:3086:                    val iosSettings = { grpMenus.open(com.grouptrack.shared.comm.GtIosCommMenus.BLUETOOTH_SETTINGS); Unit }
-SHARED-ios:ui/GtIosPanels.kt:3098:                                when (val r = comm.connect(id)) {
-SHARED-ios:ui/GtIosPanels.kt:3164:fun gtGroupTrackController(onMessage: (String, String) -> Unit): UIViewController =
-SHARED-ios:ui/GtIosPanels.kt:3177:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
-SHARED-ios:ui/GtIosPanels.kt:3179:    val h = com.geeksville.mesh.grouptrack.GtMapHost
-SHARED-ios:ui/GtIosPanels.kt:3190:        val rd = IosWriteDb.reader()
-SHARED-ios:ui/GtIosPanels.kt:3205:            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
-SHARED-ios:ui/GtIosPanels.kt:3214:            val p = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + name).toPath() }
-SHARED-ios:ui/GtIosPanels.kt:3223:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
+SHARED-ios:ui/GtIosPanels.kt:136:object GtPanelChromeIos : GtPanelChrome {
+SHARED-ios:ui/GtIosPanels.kt:138:    private val log = gtLogger("GtChromeIos")
+SHARED-ios:ui/GtIosPanels.kt:147:    var opener: ((String) -> Unit)? = null
+SHARED-ios:ui/GtIosPanels.kt:152:    var queue: GtDownloadQueue? = null
+SHARED-ios:ui/GtIosPanels.kt:171:    override fun openHelp(id: String) {
+SHARED-ios:ui/GtIosPanels.kt:173:        val link = GtHelpLinks.linkFor(id)
+SHARED-ios:ui/GtIosPanels.kt:174:        val open = opener
+SHARED-ios:ui/GtIosPanels.kt:190:    override fun IssueButton(id: String, color: Color) {
+SHARED-ios:ui/GtIosPanels.kt:205:    override fun IssueHost() {
+SHARED-ios:ui/GtIosPanels.kt:272:    override fun QueueSummary(onOpen: () -> Unit, modifier: Modifier) {
+SHARED-ios:ui/GtIosPanels.kt:274:        val q = queue
+SHARED-ios:ui/GtIosPanels.kt:287:    override fun DownloadSettingsPanel() {
+SHARED-ios:ui/GtIosPanels.kt:289:        val s = IosSettings()
+SHARED-ios:ui/GtIosPanels.kt:304:internal fun IosQueuePanel(q: GtDownloadQueue, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+SHARED-ios:ui/GtIosPanels.kt:320:private val iosQueueDateFmt = platform.Foundation.NSDateFormatter().apply {
+SHARED-ios:ui/GtIosPanels.kt:345:private object IosStates {
+SHARED-ios:ui/GtIosPanels.kt:346:    private val log = gtLogger("IosStates")
+SHARED-ios:ui/GtIosPanels.kt:347:    private var cached: List<GeofabrikState>? = null
+SHARED-ios:ui/GtIosPanels.kt:348:    fun get(): List<GeofabrikState> {
+SHARED-ios:ui/GtIosPanels.kt:350:        val v = try {
+SHARED-ios:ui/GtIosPanels.kt:367:private object IosRouteSeams {
+SHARED-ios:ui/GtIosPanels.kt:369:    private val log = gtLogger("IosRouteSeams")
+SHARED-ios:ui/GtIosPanels.kt:370:    private var opened = false
+SHARED-ios:ui/GtIosPanels.kt:371:    private var sp: com.grouptrack.shared.spatial.GtSpatial? = null
+SHARED-ios:ui/GtIosPanels.kt:372:    private var rd: GtRead? = null
+SHARED-ios:ui/GtIosPanels.kt:375:    private fun open() {
+SHARED-ios:ui/GtIosPanels.kt:379:            val root = iosStorage().root().toString()
+SHARED-ios:ui/GtIosPanels.kt:380:            val data = try { gtOpenDatabase(root + "/grouptrack_data.db", true) } catch (e: Throwable) { null }
+SHARED-ios:ui/GtIosPanels.kt:388:    fun install(js: (String) -> Unit) {
+SHARED-ios:ui/GtIosPanels.kt:407:            val s = sp
+SHARED-ios:ui/GtIosPanels.kt:417:            val s = sp
+SHARED-ios:ui/GtIosPanels.kt:419:                val v = com.geeksville.mesh.grouptrack.GtRouteLaunch.vp
+SHARED-ios:ui/GtIosPanels.kt:432:                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
+SHARED-ios:ui/GtIosPanels.kt:433:                val k = com.grouptrack.shared.mapstate.GtMapState.rideKey()
+SHARED-ios:ui/GtIosPanels.kt:440:                val st = com.grouptrack.shared.mapstate.GtMapState(com.grouptrack.shared.platform.IosFiles(), com.grouptrack.shared.platform.IosImportPaths())
+SHARED-ios:ui/GtIosPanels.kt:449:            val nm = com.geeksville.mesh.grouptrack.GtRouteLaunch.routeName.value
+SHARED-ios:ui/GtIosPanels.kt:451:                val m = com.geeksville.mesh.grouptrack.GtRouteLaunch.methodStr()
+SHARED-ios:ui/GtIosPanels.kt:463:private object IosSearchDb {
+SHARED-ios:ui/GtIosPanels.kt:465:    private val log = gtLogger("GtIosSearch")
+SHARED-ios:ui/GtIosPanels.kt:466:    private val lock = Mutex()
+SHARED-ios:ui/GtIosPanels.kt:467:    private var read: GtRead? = null
+SHARED-ios:ui/GtIosPanels.kt:468:    private var opened = false
+SHARED-ios:ui/GtIosPanels.kt:470:    private fun reader(): GtRead? {
+SHARED-ios:ui/GtIosPanels.kt:474:                val root = iosStorage().root().toString()
+SHARED-ios:ui/GtIosPanels.kt:484:                val data = try {
+SHARED-ios:ui/GtIosPanels.kt:515:    fun detail(type: String, id: String): LinkedHashMap<String, String?> =
+SHARED-ios:ui/GtIosPanels.kt:518:    fun aliases(type: String, id: String): List<Map<String, String?>> =
+SHARED-ios:ui/GtIosPanels.kt:523:    fun bbox(type: String, id: String): DoubleArray? = reader()?.bboxForArtifact(type, id)
+SHARED-ios:ui/GtIosPanels.kt:526:    fun typeFor(id: String): String = reader()?.typeNameForId(id) ?: ""
+SHARED-ios:ui/GtIosPanels.kt:536:    fun listInView(table: String, s: Double, w: Double, n: Double, e: Double): List<Map<String, String?>> =
+SHARED-ios:ui/GtIosPanels.kt:540:    fun narrative(routeId: String) = reader()?.routeNarrative(routeId)
+SHARED-ios:ui/GtIosPanels.kt:544:    fun routeNameExists(name: String): Boolean {
+SHARED-ios:ui/GtIosPanels.kt:545:        val n = name.trim()
+SHARED-ios:ui/GtIosPanels.kt:552:    suspend fun searchByName(type: String, term: String): List<Map<String, String?>> =
+SHARED-ios:ui/GtIosPanels.kt:591: * and GtRead.routeUsingTrailhead :173 carries the trailhead guard. This object only opens the
+SHARED-ios:ui/GtIosPanels.kt:604:private object IosAiSearchDb {
+SHARED-ios:ui/GtIosPanels.kt:605:    private var conn: androidx.sqlite.SQLiteConnection? = null
+SHARED-ios:ui/GtIosPanels.kt:606:    fun conn(): androidx.sqlite.SQLiteConnection? {
+SHARED-ios:ui/GtIosPanels.kt:618:    private val log = gtLogger("GtIosWrite")
+SHARED-ios:ui/GtIosPanels.kt:619:    private var spatial: androidx.sqlite.SQLiteConnection? = null
+SHARED-ios:ui/GtIosPanels.kt:620:    private var data: androidx.sqlite.SQLiteConnection? = null
+SHARED-ios:ui/GtIosPanels.kt:621:    private var tried = false
+SHARED-ios:ui/GtIosPanels.kt:623:    private fun open() {
+SHARED-ios:ui/GtIosPanels.kt:627:            val root = iosStorage().root().toString()
+SHARED-ios:ui/GtIosPanels.kt:638:    fun writer(): GtWrite? {
+SHARED-ios:ui/GtIosPanels.kt:640:        val s = spatial ?: return null
+SHARED-ios:ui/GtIosPanels.kt:646:    fun spatialConn(): androidx.sqlite.SQLiteConnection? { open(); return spatial }
+SHARED-ios:ui/GtIosPanels.kt:647:    fun dataConn(): androidx.sqlite.SQLiteConnection? { open(); return data }
+SHARED-ios:ui/GtIosPanels.kt:650:    fun reader(): GtRead? { open(); val s = spatial ?: return null; return GtRead(s, data) }
+SHARED-ios:ui/GtIosPanels.kt:660:    fun tracks(): com.grouptrack.shared.track.GtTracks? {
+SHARED-ios:ui/GtIosPanels.kt:662:        val s = spatial ?: return null
+SHARED-ios:ui/GtIosPanels.kt:663:        val w = writer() ?: return null
+SHARED-ios:ui/GtIosPanels.kt:677:    fun conns(): Pair<androidx.sqlite.SQLiteConnection, androidx.sqlite.SQLiteConnection?>? {
+SHARED-ios:ui/GtIosPanels.kt:679:        val s = spatial ?: return null
+SHARED-ios:ui/GtIosPanels.kt:684:    fun gpxImport(): com.grouptrack.shared.imports.GtGpxImport? {
+SHARED-ios:ui/GtIosPanels.kt:686:        val s = spatial ?: return null
+SHARED-ios:ui/GtIosPanels.kt:687:        val w = writer() ?: return null
+SHARED-ios:ui/GtIosPanels.kt:690:    fun rider(): com.grouptrack.shared.rider.GtRiderTrails? {
+SHARED-ios:ui/GtIosPanels.kt:692:        val s = spatial ?: return null
+SHARED-ios:ui/GtIosPanels.kt:693:        val w = writer() ?: return null
+SHARED-ios:ui/GtIosPanels.kt:697:    val artifacts: GtArtifactFiles? by lazy {
+SHARED-ios:ui/GtIosPanels.kt:698:        val r = reader() ?: return@lazy null
+SHARED-ios:ui/GtIosPanels.kt:707:internal fun installIosStateImportSeams() {
+SHARED-ios:ui/GtIosPanels.kt:708:    val c = com.geeksville.mesh.convoy.HomeStateImportController
+SHARED-ios:ui/GtIosPanels.kt:709:    val env = com.grouptrack.shared.platform.IosImportEnv()
+SHARED-ios:ui/GtIosPanels.kt:710:    val osm = com.grouptrack.shared.platform.IosOsmPlatform()
+SHARED-ios:ui/GtIosPanels.kt:720:        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
+SHARED-ios:ui/GtIosPanels.kt:725:        val s = IosWriteDb.spatialConn(); val w = IosWriteDb.writer()
+SHARED-ios:ui/GtIosPanels.kt:737:    val h = com.geeksville.mesh.convoy.GtTrackImportHost
+SHARED-ios:ui/GtIosPanels.kt:745:        val fs = okio.FileSystem.SYSTEM
+SHARED-ios:ui/GtIosPanels.kt:746:        val dir = iosStorage().root() / "gpx_staging"
+SHARED-ios:ui/GtIosPanels.kt:750:            val src = hd.toPath()
+SHARED-ios:ui/GtIosPanels.kt:752:            try { val t = dir / src.name; fs.copy(src, t); t } catch (e: Exception) { null }
+SHARED-ios:ui/GtIosPanels.kt:759:        val dir = iosStorage().root().toString() + "/" + com.geeksville.mesh.convoy.GtFileFamily.RIDES.dirName
+SHARED-ios:ui/GtIosPanels.kt:775:        val d = platform.Foundation.NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0)
+SHARED-ios:ui/GtIosPanels.kt:776:        val p = platform.Foundation.NSCalendar.currentCalendar.components(
+SHARED-ios:ui/GtIosPanels.kt:786: * An OBJECT, like Android's: the chrome that draws the control is an object too, and a report must
+SHARED-ios:ui/GtIosPanels.kt:789:private object IosIssue {
+SHARED-ios:ui/GtIosPanels.kt:790:    private val log = gtLogger("GtIosIssue")
+SHARED-ios:ui/GtIosPanels.kt:791:    private val capture = IosScreenCapture()
+SHARED-ios:ui/GtIosPanels.kt:792:    private val sink = IosArtifactSink()
+SHARED-ios:ui/GtIosPanels.kt:795:    val open = mutableStateOf(false)
+SHARED-ios:ui/GtIosPanels.kt:797:    val nextPending = mutableStateOf(false)
+SHARED-ios:ui/GtIosPanels.kt:798:    val note = mutableStateOf("")
+SHARED-ios:ui/GtIosPanels.kt:799:    var function = ""
+SHARED-ios:ui/GtIosPanels.kt:801:    private var stamp = ""
+SHARED-ios:ui/GtIosPanels.kt:802:    private val shots = ArrayList<String>()
+SHARED-ios:ui/GtIosPanels.kt:804:    fun shotCount(): Int = shots.size
+SHARED-ios:ui/GtIosPanels.kt:807:    private fun stampNow(): String {
+SHARED-ios:ui/GtIosPanels.kt:808:        val t = IosClock.localNow()
+SHARED-ios:ui/GtIosPanels.kt:809:        fun p(n: Int, w: Int = 2): String = n.toString().padStart(w, '0')
+SHARED-ios:ui/GtIosPanels.kt:814:    fun start(fid: String) {
+SHARED-ios:ui/GtIosPanels.kt:824:    fun captureNext() {
+SHARED-ios:ui/GtIosPanels.kt:830:    private fun shoot() {
+SHARED-ios:ui/GtIosPanels.kt:831:        val name = "issue_" + stamp + "_" + (shots.size + 1) + ".jpg"
+SHARED-ios:ui/GtIosPanels.kt:832:        val h = capture.capture(name)
+SHARED-ios:ui/GtIosPanels.kt:838:    private fun details(): String {
+SHARED-ios:ui/GtIosPanels.kt:839:        val b = IosBuildInfo()
+SHARED-ios:ui/GtIosPanels.kt:840:        val mode = if (GtGroupMode.on.value) "Group" else "My device"
+SHARED-ios:ui/GtIosPanels.kt:851:    fun finish() {
+SHARED-ios:ui/GtIosPanels.kt:852:        val text = details()
+SHARED-ios:ui/GtIosPanels.kt:855:        val txt = capture.let { _ ->
+SHARED-ios:ui/GtIosPanels.kt:856:            val p = IosArtifactSink().saveToMapFeatures("issue_" + stamp + ".txt", text)
+SHARED-ios:ui/GtIosPanels.kt:863:            val handles = ArrayList<String>(shots)
+SHARED-ios:ui/GtIosPanels.kt:867:            val subject = "GroupTrack issue \u00b7 " + function + " \u00b7 " + IosBuildInfo().appVersion()
+SHARED-ios:ui/GtIosPanels.kt:868:            val body = subject + "\nTo: " + ISSUE_TO + "\n\n" + text
+SHARED-ios:ui/GtIosPanels.kt:869:            val ok = sink.emailAll(handles, subject, body)
+SHARED-ios:ui/GtIosPanels.kt:878:    fun cancel() {
+SHARED-ios:ui/GtIosPanels.kt:885:private const val ISSUE_TO = "support@grouptrack.org"
+SHARED-ios:ui/GtIosPanels.kt:888:    private val log = gtLogger("GtIosProfile")
+SHARED-ios:ui/GtIosPanels.kt:889:    private var conn: androidx.sqlite.SQLiteConnection? = null
+SHARED-ios:ui/GtIosPanels.kt:890:    private var tried = false
+SHARED-ios:ui/GtIosPanels.kt:892:    private fun db(): androidx.sqlite.SQLiteConnection? {
+SHARED-ios:ui/GtIosPanels.kt:905:    val store = GtProfileStore(
+SHARED-ios:ui/GtIosPanels.kt:927:                val asset = docsAssetFor(key.substringBefore("#"))
+SHARED-ios:ui/GtIosPanels.kt:928:                val path = if (asset == null) null else iosBundleAssetPath(asset)
+SHARED-ios:ui/GtIosPanels.kt:952:                                val web = WKWebView(
+SHARED-ios:ui/GtIosPanels.kt:956:                                val u = NSURL.fileURLWithPath(path)
+SHARED-ios:ui/GtIosPanels.kt:957:                                val frag = key.substringAfter("#", "")
+SHARED-ios:ui/GtIosPanels.kt:958:                                val s = u.absoluteString
+SHARED-ios:ui/GtIosPanels.kt:959:                                val at = if (frag.isEmpty() || s == null) u else (NSURL.URLWithString(s + "#" + frag) ?: u)
+SHARED-ios:ui/GtIosPanels.kt:970:fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
+SHARED-ios:ui/GtIosPanels.kt:972:    val say: (String, String) -> Unit = { ch, m -> onMessage(ch, m); GtIosToast.show(m) }
+SHARED-ios:ui/GtIosPanels.kt:992:    val web = remember { mutableStateOf<WKWebView?>(null) }
+SHARED-ios:ui/GtIosPanels.kt:995:    val offline = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1010:    val viewportJs = "try{var b=map.getBounds();Android.onViewportChanged(" +
+SHARED-ios:ui/GtIosPanels.kt:1014:    val centre = remember { mutableStateOf(doubleArrayOf(0.0, 0.0)) }
+SHARED-ios:ui/GtIosPanels.kt:1019:    val zoom = remember { mutableIntStateOf(0) }
+SHARED-ios:ui/GtIosPanels.kt:1032:    val group = remember {
+SHARED-ios:ui/GtIosPanels.kt:1040:    val commScope = rememberCoroutineScope()
+SHARED-ios:ui/GtIosPanels.kt:1041:    val comm = remember { com.grouptrack.shared.comm.GtIosCommLink(commScope) }
+SHARED-ios:ui/GtIosPanels.kt:1056:    val grpAskActivate = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1068:    val recipePickOpen = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1077:    val grpMenus = remember {
+SHARED-ios:ui/GtIosPanels.kt:1085:    val notesRouteId = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1092:    val bounds = remember { mutableStateOf<DoubleArray?>(null) }
+SHARED-ios:ui/GtIosPanels.kt:1093:    val artifactList = remember { mutableStateOf<List<Map<String, String?>>>(emptyList()) }
+SHARED-ios:ui/GtIosPanels.kt:1094:    val selectedIds = remember { mutableStateOf<Set<String>>(emptySet()) }
+SHARED-ios:ui/GtIosPanels.kt:1095:    val activeListType = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1099:    val checkedIds = remember { mutableStateOf<Map<String, Set<String>?>>(emptyMap()) }
+SHARED-ios:ui/GtIosPanels.kt:1107:    val docView = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1120:    val rideSettings = remember {
+SHARED-ios:ui/GtIosPanels.kt:1122:            val d = IosClock.localNow()
+SHARED-ios:ui/GtIosPanels.kt:1129:    val grpThresholds = {
+SHARED-ios:ui/GtIosPanels.kt:1136:    val dlQueue = remember { com.grouptrack.shared.platform.IosDownloads.init() }
+SHARED-ios:ui/GtIosPanels.kt:1140:    val vecQueue = remember {
+SHARED-ios:ui/GtIosPanels.kt:1145:    val tileStore = remember { com.grouptrack.shared.mbtiles.GtMBTiles(com.grouptrack.shared.platform.IosTileEnv(IosImportPaths())) }
+SHARED-ios:ui/GtIosPanels.kt:1150:    val offGridQueueNow = dlQueue.queue.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:1157:    val creditsOpen = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1169:    val issueEmail = remember {
+SHARED-ios:ui/GtIosPanels.kt:1177:    val recState = remember { mutableStateOf(RecordingState.CHECK_IN) }
+SHARED-ios:ui/GtIosPanels.kt:1178:    val recMenu = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1182:    val detailType = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1183:    val detailId = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1198:    val online = remember { mutableStateOf(com.grouptrack.shared.platform.IosReachability.online()) }
+SHARED-ios:ui/GtIosPanels.kt:1205:    val radioConnected = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1206:    val radioTalking = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1235:    val pendingTrackName = remember { mutableStateOf("") }
+SHARED-ios:ui/GtIosPanels.kt:1243:    val identity = remember { com.grouptrack.shared.comm.GtIosCommIdentity(comm) }
+SHARED-ios:ui/GtIosPanels.kt:1246:    val meshHost = remember { com.grouptrack.shared.comm.IosMeshHost(comm, commScope) }
+SHARED-ios:ui/GtIosPanels.kt:1247:    val messaging = remember { com.grouptrack.shared.comm.GtMeshMessaging(meshHost) }
+SHARED-ios:ui/GtIosPanels.kt:1252:    val rideLeadMark = { com.geeksville.mesh.convoy.GtRide.leadEstimate.value?.let { com.geeksville.mesh.convoy.GtLeadMark(it.leadId, it.lat, it.lon, it.lastLat, it.lastLon, it.silentMs) } }
+SHARED-ios:ui/GtIosPanels.kt:1255:    val endScope = androidx.compose.runtime.rememberCoroutineScope()
+SHARED-ios:ui/GtIosPanels.kt:1258:    val routeSaveAsk = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1267:    val commConfig = remember { com.grouptrack.shared.comm.GtIosCommConfig(comm) { comm.radioClient() } }
+SHARED-ios:ui/GtIosPanels.kt:1272:    val vm = remember {
+SHARED-ios:ui/GtIosPanels.kt:1279:    val convoyState = vm.convoyState.collectAsState()
+SHARED-ios:ui/GtIosPanels.kt:1280:    val cartNodes = remember { androidx.compose.runtime.derivedStateOf { convoyState.value.nodes } }
+SHARED-ios:ui/GtIosPanels.kt:1282:    val hudModeNow = vm.hudMode.collectAsState()
+SHARED-ios:ui/GtIosPanels.kt:1284:        var value: com.geeksville.mesh.grouptrack.GtHudView
+SHARED-ios:ui/GtIosPanels.kt:1289:        var value: Boolean
+SHARED-ios:ui/GtIosPanels.kt:1293:    val showLeadTrack = vm.showLeadTrack.collectAsState()
+SHARED-ios:ui/GtIosPanels.kt:1296:    val checkInFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
+SHARED-ios:ui/GtIosPanels.kt:1304:    val radioFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
+SHARED-ios:ui/GtIosPanels.kt:1305:    val radioSheets = remember { com.grouptrack.shared.platform.IosSheetOut() }
+SHARED-ios:ui/GtIosPanels.kt:1308:    val radioDevice = remember {
+SHARED-ios:ui/GtIosPanels.kt:1314:    val trails = remember { mutableIntStateOf(1) }
+SHARED-ios:ui/GtIosPanels.kt:1315:    val tracks = remember { mutableIntStateOf(1) }
+SHARED-ios:ui/GtIosPanels.kt:1316:    val routes = remember { mutableIntStateOf(1) }
+SHARED-ios:ui/GtIosPanels.kt:1317:    val waypoints = remember { mutableIntStateOf(1) }
+SHARED-ios:ui/GtIosPanels.kt:1318:    val hidden = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1322:    val hiddenSaved = remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+SHARED-ios:ui/GtIosPanels.kt:1324:    fun slot(t: String) = when (t) {
+SHARED-ios:ui/GtIosPanels.kt:1346:    val fitArtifact: (String, String, DoubleArray?) -> Unit = { typeIn, artifactId, fallback ->
+SHARED-ios:ui/GtIosPanels.kt:1347:        val type = IosSearchDb.typeFor(artifactId).ifEmpty { typeIn }
+SHARED-ios:ui/GtIosPanels.kt:1354:        val bb = IosSearchDb.bbox(type, artifactId)
+SHARED-ios:ui/GtIosPanels.kt:1355:        val s0 = bb?.get(0) ?: fallback?.get(0)
+SHARED-ios:ui/GtIosPanels.kt:1356:        val w0 = bb?.get(1) ?: fallback?.get(1)
+SHARED-ios:ui/GtIosPanels.kt:1357:        val n0 = bb?.get(2) ?: fallback?.get(2)
+SHARED-ios:ui/GtIosPanels.kt:1358:        val e0 = bb?.get(3) ?: fallback?.get(3)
+SHARED-ios:ui/GtIosPanels.kt:1360:            val latPad = (n0 - s0).let { if (it > 0.0) it * 0.10 else 0.01 }
+SHARED-ios:ui/GtIosPanels.kt:1361:            val lonPad = (e0 - w0).let { if (it > 0.0) it * 0.10 else 0.01 }
+SHARED-ios:ui/GtIosPanels.kt:1374:    val relay: (String, String) -> Unit = { name, args ->
+SHARED-ios:ui/GtIosPanels.kt:1376:            val v = args.trim().removePrefix("[").removeSuffix("]")
+SHARED-ios:ui/GtIosPanels.kt:1399:            js("try{if(!window.gtTouchHook){window.gtTouchHook=1;var f=function(){Android.onUserTouch()};" +
+SHARED-ios:ui/GtIosPanels.kt:1408:            val id = args.trim().removePrefix("[").removeSuffix("]").trim().removeSurrounding("\"")
+SHARED-ios:ui/GtIosPanels.kt:1412:            val b = args.trim().removePrefix("[").removeSuffix("]").split(",").mapNotNull { it.trim().toDoubleOrNull() }
+SHARED-ios:ui/GtIosPanels.kt:1417:            val c = args.trim().removePrefix("[").removeSuffix("]")
+SHARED-ios:ui/GtIosPanels.kt:1429:            val c = args.trim().removePrefix("[").removeSuffix("]")
+SHARED-ios:ui/GtIosPanels.kt:1470:            val id = args.trim().removePrefix("[").removeSuffix("]").trim().trim('"')
+SHARED-ios:ui/GtIosPanels.kt:1499:    val trailFilterOpen = remember { mutableStateOf(false) }
+SHARED-ios:ui/GtIosPanels.kt:1500:    val filter = GtFilterBridge(
+SHARED-ios:ui/GtIosPanels.kt:1510:                val table = when (typeName) {
+SHARED-ios:ui/GtIosPanels.kt:1513:                val b = bounds.value
+SHARED-ios:ui/GtIosPanels.kt:1517:                    val list = IosSearchDb.listInView(table, b[0], b[1], b[2], b[3])
+SHARED-ios:ui/GtIosPanels.kt:1528:                        val cur = slot(typeName).intValue
+SHARED-ios:ui/GtIosPanels.kt:1529:                        val saved = checkedIds.value[typeName]
+SHARED-ios:ui/GtIosPanels.kt:1573:    val search = GtSearchBridge(
+SHARED-ios:ui/GtIosPanels.kt:1587:            val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
+SHARED-ios:ui/GtIosPanels.kt:1588:            val fallback = if (s0 != null && n0 != null && w0 != null && e0 != null)
+SHARED-ios:ui/GtIosPanels.kt:1623:    val applyMode: (Boolean) -> Unit = { on ->
+SHARED-ios:ui/GtIosPanels.kt:1630:    val actions = mapOf<String, () -> Unit>(
+SHARED-ios:ui/GtIosPanels.kt:1727:            com.geeksville.mesh.grouptrack.GtRideStatsSend.send(object : com.geeksville.mesh.grouptrack.GtRideStatsPlatform {
+SHARED-ios:ui/GtIosPanels.kt:1728:                override fun report() = rideStatsNow()
+SHARED-ios:ui/GtIosPanels.kt:1731:                override fun leadRows() = emptyList<String>()
+SHARED-ios:ui/GtIosPanels.kt:1732:                override fun lastTrackPath(): String = runCatching {
+SHARED-ios:ui/GtIosPanels.kt:1733:                    val tracks = com.grouptrack.shared.platform.IosImportPaths().tracksDir()
+SHARED-ios:ui/GtIosPanels.kt:1737:                override fun workDir() = platform.Foundation.NSTemporaryDirectory() + "ride_stats"
+SHARED-ios:ui/GtIosPanels.kt:1738:                override fun capture(path: String, done: () -> Unit) {
+SHARED-ios:ui/GtIosPanels.kt:1740:                        val shot = com.grouptrack.shared.platform.IosScreenCapture().capture("ride_stats_map.jpg")
+SHARED-ios:ui/GtIosPanels.kt:1745:                override fun version() = com.grouptrack.shared.platform.IosBuildInfo().appVersion()
+SHARED-ios:ui/GtIosPanels.kt:1747:                override fun emailTo(to: String, paths: List<String>, subject: String, body: String) =
+SHARED-ios:ui/GtIosPanels.kt:1811:                val h = comm.health.value
+SHARED-ios:ui/GtIosPanels.kt:1837:            val h = GtIosLocation.here()
+SHARED-ios:ui/GtIosPanels.kt:1861:        val w = web.value ?: return@LaunchedEffect
+SHARED-ios:ui/GtIosPanels.kt:1876:    val recFlowHost = object : com.geeksville.mesh.grouptrack.GtRecFlowHost {
+SHARED-ios:ui/GtIosPanels.kt:1877:        override var recordingState: RecordingState
+SHARED-ios:ui/GtIosPanels.kt:1880:        override var showRecMenu: Boolean
+SHARED-ios:ui/GtIosPanels.kt:1883:        override fun radioConnected(): Boolean = radioConnected.value
+SHARED-ios:ui/GtIosPanels.kt:1884:        override fun openCheckIn() {
+SHARED-ios:ui/GtIosPanels.kt:1889:        override fun soloCheckIn() {
+SHARED-ios:ui/GtIosPanels.kt:1893:        override fun backgroundLocationGranted(): Boolean = com.grouptrack.shared.platform.GtIosLocation.backgroundGranted()
+SHARED-ios:ui/GtIosPanels.kt:1895:        override fun askLocationPermission() {
+SHARED-ios:ui/GtIosPanels.kt:1899:        override fun shownNodes(): List<com.geeksville.mesh.convoy.GtConvoyNode> = convoyState.value.nodes
+SHARED-ios:ui/GtIosPanels.kt:1901:        override fun startRecording() {
+SHARED-ios:ui/GtIosPanels.kt:1905:        override fun pauseRecording() { vm.pauseRecording(); onMessage("record", "paused") }
+SHARED-ios:ui/GtIosPanels.kt:1906:        override fun resumeRecording() { vm.resumeRecording(); onMessage("record", "resumed") }
+SHARED-ios:ui/GtIosPanels.kt:1907:        override fun stopRecording() = vm.stopRecording()
+SHARED-ios:ui/GtIosPanels.kt:1909:        override fun toast(msg: String) { say("toast", msg) }
+SHARED-ios:ui/GtIosPanels.kt:1912:    val rideEstNow = com.geeksville.mesh.convoy.GtRide.leadEstimate.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:1914:        val w = web.value ?: return@LaunchedEffect
+SHARED-ios:ui/GtIosPanels.kt:1956:            val lamp = GtIosLocation.lamp()
+SHARED-ios:ui/GtIosPanels.kt:2033:                onOpen = { say("gps", "the GPS interval panel is not built on the iPad yet") },
+SHARED-ios:ui/GtIosPanels.kt:2147:                        val notBuilt: (String, String) -> Unit = { what, why ->
+SHARED-ios:ui/GtIosPanels.kt:2183:                                val ty = detailType.value
+SHARED-ios:ui/GtIosPanels.kt:2184:                                val w = IosWriteDb.writer()
+SHARED-ios:ui/GtIosPanels.kt:2190:                                    val blockedBy = if (ty == "Waypoints") IosWriteDb.reader()?.routeUsingTrailhead(aid) else null
+SHARED-ios:ui/GtIosPanels.kt:2215:                                val w = IosWriteDb.writer()
+SHARED-ios:ui/GtIosPanels.kt:2223:                                val svc = IosWriteDb.artifacts
+SHARED-ios:ui/GtIosPanels.kt:2225:                                else when (val r = svc.share(detailType.value, aid)) {
+SHARED-ios:ui/GtIosPanels.kt:2233:                                val svc = IosWriteDb.artifacts
+SHARED-ios:ui/GtIosPanels.kt:2235:                                else when (val r = svc.export(detailType.value, aid)) {
+SHARED-ios:ui/GtIosPanels.kt:2285:                                    val d = com.geeksville.mesh.grouptrack.GtStartup.takeFirstDocument()
+SHARED-ios:ui/GtIosPanels.kt:2412:                    val rid = notesRouteId.value
+SHARED-ios:ui/GtIosPanels.kt:2415:                            val nm = IosSearchDb.detail("Routes", rid)["name"]
+SHARED-ios:ui/GtIosPanels.kt:2416:                            val also = IosSearchDb.aliases("route", rid).mapNotNull { it["alias"] }.filter { it != nm }
+SHARED-ios:ui/GtIosPanels.kt:2441:                            val nm = pendingTrackName.value.trim()
+SHARED-ios:ui/GtIosPanels.kt:2538:                    val formEnvReady = remember {
+SHARED-ios:ui/GtIosPanels.kt:2561:                val cmpPrevLayers = androidx.compose.runtime.remember {
+SHARED-ios:ui/GtIosPanels.kt:2638:                        val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+SHARED-ios:ui/GtIosPanels.kt:2655:                    val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+SHARED-ios:ui/GtIosPanels.kt:2691:                    val routes = remember(recipePickOpen.value) {
+SHARED-ios:ui/GtIosPanels.kt:2711:                                                val recipe = runCatching {
+SHARED-ios:ui/GtIosPanels.kt:2750:        val pbHealth = comm.health.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2780:            val removing = !vm.removedCarts.value.containsKey(id)
+SHARED-ios:ui/GtIosPanels.kt:2799:                    val ridesEnvReady = remember {
+SHARED-ios:ui/GtIosPanels.kt:2825:                    val rideEnvReady = remember {
+SHARED-ios:ui/GtIosPanels.kt:2846:                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+SHARED-ios:ui/GtIosPanels.kt:2879:                            val chrome = com.geeksville.mesh.grouptrack.LocalGtPanelChrome.current
+SHARED-ios:ui/GtIosPanels.kt:2905:                    val grpLinkNow = comm.link.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2906:                    val grpNet = androidx.compose.runtime.produceState<String?>(null, grpLinkNow) {
+SHARED-ios:ui/GtIosPanels.kt:2917:                    val grpRadios = comm.radios.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2919:                    val grpSelNow = comm.selectedRadioId.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2920:                    val grpMyName = identity.current()?.name?.takeIf { it.isNotBlank() }
+SHARED-ios:ui/GtIosPanels.kt:2921:                    val grpRadiosNamed = grpRadios.let { l ->
+SHARED-ios:ui/GtIosPanels.kt:2924:                    val grpHealth = comm.health.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2925:                    val grpSel = comm.selectedRadioId.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2926:                    val grpProblem = comm.scanProblem.collectAsState().value
+SHARED-ios:ui/GtIosPanels.kt:2927:                    val grpScope = rememberCoroutineScope()
+SHARED-ios:ui/GtIosPanels.kt:2928:                    val grpNum = identity.current()?.id?.toIntOrNull()
+SHARED-ios:ui/GtIosPanels.kt:2929:                    val grpLast = remember(grpNum, grpLinkNow) { com.grouptrack.shared.comm.GtRadioApply.lastAppliedLine(commConfig, grpNum) }
+SHARED-ios:ui/GtIosPanels.kt:2930:                    val iosSettings = { grpMenus.open(com.grouptrack.shared.comm.GtIosCommMenus.BLUETOOTH_SETTINGS); Unit }
+SHARED-ios:ui/GtIosPanels.kt:2942:                                when (val r = comm.connect(id)) {
+SHARED-ios:ui/GtIosPanels.kt:2960:                            val then = com.geeksville.mesh.convoy.GrpAwarenessLauncher.thenCheckIn
+SHARED-ios:ui/GtIosPanels.kt:3012:fun gtGroupTrackController(onMessage: (String, String) -> Unit): UIViewController =
+SHARED-ios:ui/GtIosPanels.kt:3025:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
+SHARED-ios:ui/GtIosPanels.kt:3027:    val h = com.geeksville.mesh.grouptrack.GtMapHost
+SHARED-ios:ui/GtIosPanels.kt:3038:        val rd = IosWriteDb.reader()
+SHARED-ios:ui/GtIosPanels.kt:3053:            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
+SHARED-ios:ui/GtIosPanels.kt:3062:            val p = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + name).toPath() }
+SHARED-ios:ui/GtIosPanels.kt:3071:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
 SHARED-ios:ui/GtIosToast.kt:30:object GtIosToast {
 SHARED-ios:ui/GtIosToast.kt:31:    val text = mutableStateOf<String?>(null)
 SHARED-ios:ui/GtIosToast.kt:32:    val serial = mutableIntStateOf(0)
@@ -22111,6 +22000,62 @@ SHARED-ios:ui/GtIosRideBridges.kt:202:                val invite = "You're invit
 SHARED-ios:ui/GtIosRideBridges.kt:215:                val subject = "GroupTrack OG ride: " + name + " — " + r.rideDate
 SHARED-ios:ui/GtIosRideBridges.kt:216:                val ok = IosArtifactSink().emailAll(handles, subject, subject + "\n\n" + invite)
 SHARED-ios:ui/GtIosRideBridges.kt:219:                val locked = GtRideStore.markDistributed(r.rideId)
+SHARED-ios:ui/GtIosVmPlatform.kt:41:internal object IosDeviceGps {
+SHARED-ios:ui/GtIosVmPlatform.kt:42:    val has: Boolean by lazy {
+SHARED-ios:ui/GtIosVmPlatform.kt:43:        val services = try { CTTelephonyNetworkInfo().serviceSubscriberCellularProviders?.size ?: 0 } catch (e: Throwable) { 0 }
+SHARED-ios:ui/GtIosVmPlatform.kt:44:        val model = platform.UIKit.UIDevice.currentDevice.model
+SHARED-ios:ui/GtIosVmPlatform.kt:54:internal object IosPositionFeed {
+SHARED-ios:ui/GtIosVmPlatform.kt:55:    private val listeners = LinkedHashMap<Any, (TabletLocation) -> Unit>()
+SHARED-ios:ui/GtIosVmPlatform.kt:56:    private fun here(lat: Double, lon: Double): TabletLocation {
+SHARED-ios:ui/GtIosVmPlatform.kt:58:        val fix = GtIosLocation.boardFix() ?: GtBoardFix(lat, lon, 0.0, false, 0f, 0f, false, IosClock.epochMs())
+SHARED-ios:ui/GtIosVmPlatform.kt:61:    fun add(key: Any, l: (TabletLocation) -> Unit): Boolean {
+SHARED-ios:ui/GtIosVmPlatform.kt:64:        GtIosLocation.onPosition = { lat, lon, _ -> val t = here(lat, lon); listeners.values.toList().forEach { it(t) } }
+SHARED-ios:ui/GtIosVmPlatform.kt:67:    fun remove(key: Any) { listeners.remove(key) }
+SHARED-ios:ui/GtIosVmPlatform.kt:68:    fun last(): TabletLocation? = GtIosLocation.here()?.let { here(it[0], it[1]) }
+SHARED-ios:ui/GtIosVmPlatform.kt:72:internal class IosVmPlatform(private val say: (String, String) -> Unit, private val onMessage: (String, String) -> Unit) : ConvoyViewModelPlatform {
+SHARED-ios:ui/GtIosVmPlatform.kt:74:    override fun loadGroupMode() { GtGroupMode.load(IosSettings(), defaultWhenUnset = true) }
+SHARED-ios:ui/GtIosVmPlatform.kt:75:    override fun setGroupMode(on: Boolean) { GtGroupMode.set(IosSettings(), on) }
+SHARED-ios:ui/GtIosVmPlatform.kt:78:    override fun satsInFix(): Int = 0
+SHARED-ios:ui/GtIosVmPlatform.kt:79:    override fun addTabletListener(l: (TabletLocation) -> Unit): Boolean = IosPositionFeed.add(l, l)
+SHARED-ios:ui/GtIosVmPlatform.kt:80:    override fun removeTabletListener(l: (TabletLocation) -> Unit) { IosPositionFeed.remove(l) }
+SHARED-ios:ui/GtIosVmPlatform.kt:81:    override fun lastKnownGps(): TabletLocation? = IosPositionFeed.last()
+SHARED-ios:ui/GtIosVmPlatform.kt:82:    override fun hasFineLocation(): Boolean = CLLocationManager.authorizationStatus().let {
+SHARED-ios:ui/GtIosVmPlatform.kt:86:    override fun toast(msg: String) { say("toast", msg) }
+SHARED-ios:ui/GtIosVmPlatform.kt:88:    private var diagHead = ""
+SHARED-ios:ui/GtIosVmPlatform.kt:89:    private var diagMs = 0L
+SHARED-ios:ui/GtIosVmPlatform.kt:90:    override fun logcat(tag: String, msg: String) {
+SHARED-ios:ui/GtIosVmPlatform.kt:93:            val head = msg.substringBefore(" in the node db")
+SHARED-ios:ui/GtIosVmPlatform.kt:94:            val t = IosClock.epochMs()
+SHARED-ios:ui/GtIosVmPlatform.kt:99:    override fun callers(drop: Int, take: Int): String =
+SHARED-ios:ui/GtIosVmPlatform.kt:101:    override fun localNow(): GtLocalTime = IosClock.localNow()
+SHARED-ios:ui/GtIosVmPlatform.kt:102:    override fun zoneOffsetMs(epochMs: Long): Int =
+SHARED-ios:ui/GtIosVmPlatform.kt:105:    override fun <K, V> concurrentMap(): MutableMap<K, V> = HashMap()
+SHARED-ios:ui/GtIosVmPlatform.kt:107:    override fun startRecorderService() { ConvoyRecorder.host = IosRecorderHost }
+SHARED-ios:ui/GtIosVmPlatform.kt:108:    override fun bindRecorder(onConnected: () -> Unit, onDisconnected: () -> Unit) { ConvoyRecorder.host = IosRecorderHost; onConnected() }
+SHARED-ios:ui/GtIosVmPlatform.kt:109:    override fun unbindRecorder() {}
+SHARED-ios:ui/GtIosVmPlatform.kt:111:    override fun resolveTrackAdd(name: String, file: Path): GtTracks.AddOutcome =
+SHARED-ios:ui/GtIosVmPlatform.kt:113:    override fun trackIdForGpxText(text: String): String? = IosWriteDb.reader()?.trackIdForGpxText(text)
+SHARED-ios:ui/GtIosVmPlatform.kt:117:internal class IosVmSettings(private val s: GtRideSettings) : ConvoyVmSettings {
+SHARED-ios:ui/GtIosVmPlatform.kt:118:    private val drop = MutableStateFlow(s.signalDropMinutes())
+SHARED-ios:ui/GtIosVmPlatform.kt:119:    private val lost = MutableStateFlow(s.signalLostMinutes())
+SHARED-ios:ui/GtIosVmPlatform.kt:120:    private val off = MutableStateFlow(s.offTrackMilesSaved())
+SHARED-ios:ui/GtIosVmPlatform.kt:121:    private val adm = MutableStateFlow(s.admissionWindowHours())
+SHARED-ios:ui/GtIosVmPlatform.kt:122:    private val removed = MutableStateFlow(s.removedCartsForToday())
+SHARED-ios:ui/GtIosVmPlatform.kt:123:    override val signalDropMinutes: Flow<Float> = drop
+SHARED-ios:ui/GtIosVmPlatform.kt:124:    override val signalLostMinutes: Flow<Float> = lost
+SHARED-ios:ui/GtIosVmPlatform.kt:125:    override val offTrackMilesSaved: Flow<Float?> = off
+SHARED-ios:ui/GtIosVmPlatform.kt:126:    override val admissionWindowHours: Flow<Int> = adm
+SHARED-ios:ui/GtIosVmPlatform.kt:127:    override val removedCartsForToday: Flow<Map<String, String>> = removed
+SHARED-ios:ui/GtIosVmPlatform.kt:128:    override fun refresh() {
+SHARED-ios:ui/GtIosVmPlatform.kt:132:    override suspend fun removeCart(nodeId: String, callsign: String) { s.removeCart(nodeId, callsign); removed.value = s.removedCartsForToday() }
+SHARED-ios:ui/GtIosVmPlatform.kt:133:    override suspend fun clearRemovedCarts() { s.clearRemovedCarts(); removed.value = s.removedCartsForToday() }
+SHARED-ios:ui/GtIosVmPlatform.kt:134:    override suspend fun reinstateCart(nodeId: String) { s.reinstateCart(nodeId); removed.value = s.removedCartsForToday() }
+SHARED-ios:ui/GtIosVmPlatform.kt:138:internal object IosRecorderHost : ConvoyRecorderHost {
+SHARED-ios:ui/GtIosVmPlatform.kt:139:    override val clock = IosClock
+SHARED-ios:ui/GtIosVmPlatform.kt:142:    private val key = Any()
+SHARED-ios:ui/GtIosVmPlatform.kt:143:    override fun startFeed(onFix: (Double, Double, Double, Float?) -> Unit): Boolean =
+SHARED-ios:ui/GtIosVmPlatform.kt:145:    override fun stopFeed() { IosPositionFeed.remove(key) }
+SHARED-ios:ui/GtIosVmPlatform.kt:147:    override fun keepAlive(state: ConvoyRecorder.State) {}
 SHARED-ios:ui/GtIosRoot.kt:27:fun gtIpadProbeController(): UIViewController =
 SHARED-ios:nodes/GtNodesPlatform.ios.kt:16:private fun nsDate(ms: Long): NSDate = NSDate.dateWithTimeIntervalSince1970(ms / 1000.0)
 SHARED-ios:nodes/GtNodesPlatform.ios.kt:17:actual fun gtRelativeTime(timestampMillis: Long): String = NSRelativeDateTimeFormatter().apply {
@@ -22131,26 +22076,27 @@ SHARED-ios:platform/GtIosLocation.kt:82:    fun lamp(): Pair<Boolean, String> {
 SHARED-ios:platform/GtIosLocation.kt:83:        val d = del
 SHARED-ios:platform/GtIosLocation.kt:84:        val acc = d?.accuracy ?: -1.0
 SHARED-ios:platform/GtIosLocation.kt:90:    fun here(): DoubleArray? = del?.let { if (it.fixed) doubleArrayOf(it.lat, it.lon) else null }
-SHARED-ios:platform/GtIosLocation.kt:94:     * NOT A NEW SERVICE: the same CLLocation this object already owns. CODE RULE 1: null = no fix yet, exactly as [here].
-SHARED-ios:platform/GtIosLocation.kt:96:    fun boardFix(): com.geeksville.mesh.convoy.GtBoardFix? = del?.let { d ->
-SHARED-ios:platform/GtIosLocation.kt:111:     * the row "my position, recording | LocationManager | CoreLocation", and this object already owns
-SHARED-ios:platform/GtIosLocation.kt:117:    fun backgroundGranted(): Boolean =
-SHARED-ios:platform/GtIosLocation.kt:120:    private class Del(private val log: co.touchlab.kermit.Logger) : NSObject(), CLLocationManagerDelegateProtocol {
-SHARED-ios:platform/GtIosLocation.kt:121:        var lat = 0.0
-SHARED-ios:platform/GtIosLocation.kt:122:        var lon = 0.0
-SHARED-ios:platform/GtIosLocation.kt:123:        var fixed = false
-SHARED-ios:platform/GtIosLocation.kt:124:        var courseDeg = -1.0
-SHARED-ios:platform/GtIosLocation.kt:125:        var headingDeg = -1.0
-SHARED-ios:platform/GtIosLocation.kt:126:        var speedMph = 0.0
-SHARED-ios:platform/GtIosLocation.kt:128:        var onHeading: ((Double, Double) -> Unit)? = null
-SHARED-ios:platform/GtIosLocation.kt:131:        var altitude = 0.0
-SHARED-ios:platform/GtIosLocation.kt:135:        var onPosition: ((Double, Double, Double) -> Unit)? = null
-SHARED-ios:platform/GtIosLocation.kt:137:        private fun push() {
-SHARED-ios:platform/GtIosLocation.kt:138:            val h = if (courseDeg >= 0.0) courseDeg else headingDeg
-SHARED-ios:platform/GtIosLocation.kt:142:        override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
-SHARED-ios:platform/GtIosLocation.kt:143:            val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
-SHARED-ios:platform/GtIosLocation.kt:160:        override fun locationManager(manager: CLLocationManager, didUpdateHeading: CLHeading) {
-SHARED-ios:platform/GtIosLocation.kt:165:        override fun locationManager(manager: CLLocationManager, didFailWithError: NSError) {
+SHARED-ios:platform/GtIosLocation.kt:94:    fun accuracyM(): Double? = del?.let { if (it.fixed && it.accuracy >= 0.0) it.accuracy else null }
+SHARED-ios:platform/GtIosLocation.kt:98:     * NOT A NEW SERVICE: the same CLLocation this object already owns. CODE RULE 1: null = no fix yet, exactly as [here].
+SHARED-ios:platform/GtIosLocation.kt:100:    fun boardFix(): com.geeksville.mesh.convoy.GtBoardFix? = del?.let { d ->
+SHARED-ios:platform/GtIosLocation.kt:115:     * the row "my position, recording | LocationManager | CoreLocation", and this object already owns
+SHARED-ios:platform/GtIosLocation.kt:121:    fun backgroundGranted(): Boolean =
+SHARED-ios:platform/GtIosLocation.kt:124:    private class Del(private val log: co.touchlab.kermit.Logger) : NSObject(), CLLocationManagerDelegateProtocol {
+SHARED-ios:platform/GtIosLocation.kt:125:        var lat = 0.0
+SHARED-ios:platform/GtIosLocation.kt:126:        var lon = 0.0
+SHARED-ios:platform/GtIosLocation.kt:127:        var fixed = false
+SHARED-ios:platform/GtIosLocation.kt:128:        var courseDeg = -1.0
+SHARED-ios:platform/GtIosLocation.kt:129:        var headingDeg = -1.0
+SHARED-ios:platform/GtIosLocation.kt:130:        var speedMph = 0.0
+SHARED-ios:platform/GtIosLocation.kt:132:        var onHeading: ((Double, Double) -> Unit)? = null
+SHARED-ios:platform/GtIosLocation.kt:135:        var altitude = 0.0
+SHARED-ios:platform/GtIosLocation.kt:139:        var onPosition: ((Double, Double, Double) -> Unit)? = null
+SHARED-ios:platform/GtIosLocation.kt:141:        private fun push() {
+SHARED-ios:platform/GtIosLocation.kt:142:            val h = if (courseDeg >= 0.0) courseDeg else headingDeg
+SHARED-ios:platform/GtIosLocation.kt:146:        override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
+SHARED-ios:platform/GtIosLocation.kt:147:            val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
+SHARED-ios:platform/GtIosLocation.kt:164:        override fun locationManager(manager: CLLocationManager, didUpdateHeading: CLHeading) {
+SHARED-ios:platform/GtIosLocation.kt:169:        override fun locationManager(manager: CLLocationManager, didFailWithError: NSError) {
 SHARED-ios:platform/GtIosArtifactSink.kt:32:private val log = gtLogger("GtIosArtifact")
 SHARED-ios:platform/GtIosArtifactSink.kt:42:class IosArtifactSink(private val storage: GtStorage = iosStorage()) : GtArtifactSink {
 SHARED-ios:platform/GtIosArtifactSink.kt:44:    override fun saveToMapFeatures(fileName: String, text: String): String? = try {
