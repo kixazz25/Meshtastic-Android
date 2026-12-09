@@ -826,7 +826,7 @@ object HomeStateImportController {
         updateSourceStep(src, "Downloading", "$gpkgUrl")
         val zipFile = stage().zipFor(slug)
         if (!zipFile.exists()) {
-            val ok = downloadFile(gpkgUrl, zipFile, src)
+            val ok = downloadFile(gpkgUrl, zipFile, src) || gpkgFallback(gpkgUrl, zipFile, src)   // GPKGFALLBACK-2026-12-08
             if (!ok) {
                 log.e { "Download failed for $slug" }
                 return false
@@ -1198,7 +1198,8 @@ object HomeStateImportController {
                     else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && stage().verifyPbf(dest) }
                 }
                 "gpkg" -> if (!force && dest.exists() && stage().verifyZip(dest)) savedRow(row, dest)
-                    else { updateSourceStep(row, "Downloading", null); downloadFile(url, dest, row) && stage().verifyZip(dest) }
+                    else { updateSourceStep(row, "Downloading", null)
+                        (downloadFile(url, dest, row) || gpkgFallback(url, dest, row)) && stage().verifyZip(dest) }   // GPKGFALLBACK-2026-12-08
                 "land" -> if (!force && dest.exists() && dest.length() > 10_000L) savedRow(row, dest)   // PADUSSVC-2026-11-02
                     else {
                         updateSourceStep(row, "Downloading", null)
@@ -1262,6 +1263,39 @@ object HomeStateImportController {
         log.w { "Download: attempt $attempt failed, retrying in ${wait}ms" }
         try { sleepMs(wait) } catch (_: Exception) { return false }   // CTRLSEAMS-2026-11-30: the platform's wait
         return downloadFile(urlStr, dest, activeSrc, attempt + 1, depth)
+    }
+
+    /**
+     * GPKGFALLBACK-2026-12-08 (Fred 21:12): Geofabrik's "<state>-latest-free.gpkg.zip" link can point at a dated file that is no
+     * longer there (12-08: every US state -> <state>-261130-free.gpkg.zip, 404 -- published 30 Nov, downloaded 1 Dec, then
+     * pruned). Only after the "latest" download has FAILED: read the state's folder (GtHttp.get, the existing primitive) and
+     * collect the date stamps it names -- dated GeoPackages where the page lists them (Utah), the dated daily PBFs where it does
+     * not (New Hampshire's index lists no GeoPackage at all; 12-09 02:05 its new-hampshire-261208-free.gpkg.zip answered 200,
+     * published with new-hampshire-261208.osm.pbf). Try "<state>-<date>-free.gpkg.zip" newest first (at most 5) through the same
+     * downloadFile. Nothing is hard-coded: folder, name and dates come from the failed url and the folder.
+     */
+    private fun gpkgFallback(url: String, dest: File, row: JSONObject?): Boolean {
+        if (row != null && row.optBoolean("_stop")) return false
+        val slash = url.lastIndexOf('/')
+        val name = if (slash < 0) "" else url.substring(slash + 1)
+        if (!name.endsWith("-latest-free.gpkg.zip")) return false
+        val folder = url.substring(0, slash + 1)
+        val base = name.removeSuffix("-latest-free.gpkg.zip")
+        val page = try { env().http.get(folder, 30_000) } catch (e: Exception) { null }
+        if (page == null) { log.e { "GPKGFALLBACK: could not read the folder $folder" }; return false }
+        val dates = Regex(Regex.escape(base) + "-(\\d{6})(-free\\.gpkg\\.zip|\\.osm\\.pbf)").findAll(page)
+            .map { it.groupValues[1] }.toList().distinct().sortedDescending().take(5)
+        if (dates.isEmpty()) { log.e { "GPKGFALLBACK: no dated file named on $folder" }; return false }
+        for (d in dates) {
+            if (row != null && row.optBoolean("_stop")) return false
+            val alt = folder + base + "-" + d + "-free.gpkg.zip"
+            log.i { "GPKGFALLBACK: $url failed -- trying $alt" }
+            row?.put("_moved", false)   // the latest link's failure does not stop a dated file
+            if (row != null) updateSourceStep(row, "Downloading", base + "-" + d + " (newest GeoPackage found)")
+            if (downloadFile(alt, dest, row)) { log.i { "GPKGFALLBACK: using $alt" }; return true }
+        }
+        log.e { "GPKGFALLBACK: none of " + dates.joinToString(", ") + " has a GeoPackage in $folder" }
+        return false
     }
 
     // FILEHTTPROUTE-2026-11-30: the transfer is the shared GtHttpFile primitive -- Android's actual is

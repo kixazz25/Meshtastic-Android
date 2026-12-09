@@ -1947,6 +1947,13 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     "Routes" to checkedIds.value["Routes"],
                 )
             })
+        // SPLASHSHARE-2026-12-09: Android's splash, the shared GtSplashCover. The map page is a native view that paints ABOVE Compose
+        //  (IOSDOCCLOSE-2026-12-06), so it stays hidden until the splash ends -- Android's map is GONE until then the same way.
+        // SPLASHOVER-2026-12-09: the picture goes INSIDE the map page (a native view above Compose); the shared splash decides when it goes.
+        androidx.compose.runtime.LaunchedEffect(vm.hasSeenNodes.value, web.value) { web.value?.let {
+            if (vm.hasSeenNodes.value) com.grouptrack.shared.platform.iosSplashOff(it) else com.grouptrack.shared.platform.iosSplashOver(it)
+            com.grouptrack.shared.log.gtLogger("Splash").i { "SPLASHLOG ipad picture over the map=" + !vm.hasSeenNodes.value } } }   // SPLASHLOG-2026-12-09
+        com.geeksville.mesh.grouptrack.GtSplashCover(vm.hasSeenNodes, remember { com.grouptrack.shared.platform.iosSplashPainter() })
         // IOSREADOUT-2026-11-19: the top-centre stack, transcribed from GroupTrackScreen.kt:1747-1757.
         // RECORD is NOT here: lines 1758+ are the check-in / recording engine (B.Check in), not a
         // button. ⚠ This belongs in GroupTrackLaunchLayer's TOP slot eventually -- it is here

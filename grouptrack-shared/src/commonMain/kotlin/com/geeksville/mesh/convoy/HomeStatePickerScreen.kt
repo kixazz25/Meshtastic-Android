@@ -100,8 +100,13 @@ fun HomeStatePickerScreen(
     }
     // KILLEDIMPORT-2026-10-02: a running import this screen did not start still ends in "done".
     LaunchedEffect(progress?.phase) {
-        if (phase == "running" && !HomeStateImportController.isImporting &&
-            (progress?.phase == "completed" || progress?.phase == "failed")) phase = "done"
+        // IMPORTDONE-2026-12-09 (Fred 09:30): the import publishes "completed" a moment BEFORE its job ends, so isImporting could still be
+        //  true here -- and this key never changes again, so the screen stayed on Importing. Wait for the job, then decide as before.
+        if (progress?.phase == "completed" || progress?.phase == "failed") {
+            while (HomeStateImportController.isImporting) kotlinx.coroutines.delay(250)
+            if (phase == "running" && !HomeStateImportController.isImporting &&
+                (progress?.phase == "completed" || progress?.phase == "failed")) phase = "done"
+        }
     }
 
     // ── Detect on launch ─────────────────────────────────────────

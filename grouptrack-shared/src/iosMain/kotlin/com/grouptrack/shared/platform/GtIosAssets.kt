@@ -1,6 +1,7 @@
 package com.grouptrack.shared.platform
 
 import com.grouptrack.shared.help.GtHelpAssets
+import androidx.compose.ui.graphics.toComposeImageBitmap   // SPLASHSHARE-2026-12-09
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import platform.Foundation.NSBundle
@@ -49,4 +50,42 @@ internal fun iosBundleAssetPath(name: String): String? {
 /** GtHelp.AndroidAssets' one member, on the bundle. */
 class IosHelpAssets : GtHelpAssets {
     override fun text(name: String): String = iosBundleAsset(name)
+}
+
+/**
+ * SPLASHSHARE-2026-12-09: the splash picture for GtSplashCover -- grouptrack_splash.png in the bundle (the same file as Android's
+ * res/drawable), read with the bundle lookup above and okio, decoded once. Not in the bundle -> plain black and a log line,
+ * so the map still waits its 3 s behind the cover.
+ */
+internal fun iosSplashPainter(): androidx.compose.ui.graphics.painter.Painter {
+    val p = iosBundleAssetPath("grouptrack_splash.png")
+    if (p == null) {
+        println("SPLASHSHARE: grouptrack_splash.png is not in the bundle -- black cover")
+        return androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black)
+    }
+    val bytes = FileSystem.SYSTEM.read(p.toPath()) { readByteArray() }
+    return androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap())
+}
+
+/**
+ * SPLASHOVER-2026-12-09: the splash picture INSIDE the map page, as a native UIImageView on top of it. The page paints above
+ * Compose, so GtSplashCover alone is drawn underneath it. Tagged, so a second call adds nothing; iosSplashOff removes it.
+ */
+private const val SPLASH_TAG = 7731L
+
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+internal fun iosSplashOver(v: platform.UIKit.UIView) {
+    if (v.viewWithTag(SPLASH_TAG) != null) return
+    val p = iosBundleAssetPath("grouptrack_splash.png") ?: return
+    val iv = platform.UIKit.UIImageView(image = platform.UIKit.UIImage.imageWithContentsOfFile(p))
+    iv.setFrame(v.bounds)
+    iv.contentMode = platform.UIKit.UIViewContentMode.UIViewContentModeScaleAspectFill
+    iv.clipsToBounds = true
+    iv.autoresizingMask = platform.UIKit.UIViewAutoresizingFlexibleWidth or platform.UIKit.UIViewAutoresizingFlexibleHeight
+    iv.tag = SPLASH_TAG
+    v.addSubview(iv)
+}
+
+internal fun iosSplashOff(v: platform.UIKit.UIView) {
+    v.viewWithTag(SPLASH_TAG)?.removeFromSuperview()
 }

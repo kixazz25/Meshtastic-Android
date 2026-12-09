@@ -1288,26 +1288,10 @@ fun GroupTrackScreen(
             }
         )
         // ── Convoy splash screen — 3 second timer on cold start ─────────
+        // SPLASHSHARE-2026-12-09: the block moved AS IS to the shared GtSplashCover (the iPad draws it too); showSplash stays for the dialogs below.
         val showSplash = !viewModel.hasSeenNodes.value
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(3000)
-            viewModel.hasSeenNodes.value = true
-        }
-        if (showSplash) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(
-                        id = com.geeksville.mesh.R.drawable.grouptrack_splash
-                    ),
-                    contentDescription = "GroupTrack OG",
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
+        com.geeksville.mesh.grouptrack.GtSplashCover(viewModel.hasSeenNodes,
+            androidx.compose.ui.res.painterResource(id = com.geeksville.mesh.R.drawable.grouptrack_splash))
 
         // ── NOGPSMSG-2026-09-15: position-source messages ────────────────────────────
         // Both gated on !showSplash: a dialog raised under a full-screen image
