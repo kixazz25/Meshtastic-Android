@@ -209,11 +209,11 @@ private fun sendRide(
                     (if (hasGpx) NO_GT_TEXT + "\n\n" else "") +
                     "Enjoy the ride!"
 
-                // UIActivityViewController drops the subject (EMAILALL-2026-11-20), so it leads the
-                // body. Android also sends an HTML invite; its own note says apps that ignore HTML
+                // MAILCOMPOSE-2026-12-10: the Mail composer carries the subject, so it no longer leads the body.
+                // Android also sends an HTML invite; its own note says apps that ignore HTML
                 // show the plain text, so taking the plain text always is the designed fallback.
                 val subject = "GroupTrack OG ride: " + name + " — " + r.rideDate
-                val ok = IosArtifactSink().emailAll(handles, subject, subject + "\n\n" + invite)
+                val ok = IosArtifactSink().emailAll(handles, subject, invite)
 
                 // THE LOCK (ConvoyRideSend.kt:126) -- shared, so the iPad locks as the droid does.
                 val locked = GtRideStore.markDistributed(r.rideId)

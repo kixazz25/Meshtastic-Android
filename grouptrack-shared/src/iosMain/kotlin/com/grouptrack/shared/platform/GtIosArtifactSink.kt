@@ -28,8 +28,32 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIModalPresentationFormSheet
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
+import platform.Foundation.NSData
+import platform.Foundation.NSError
+import platform.Foundation.dataWithContentsOfFile
+import platform.MessageUI.MFMailComposeResult
+import platform.MessageUI.MFMailComposeViewController
+import platform.MessageUI.MFMailComposeViewControllerDelegateProtocol
+import platform.darwin.NSObject
 
 private val log = gtLogger("GtIosArtifact")
+
+/**
+ * MAILCOMPOSE-2026-12-10: the Mail composer's delegate -- it only closes the composer and logs how it ended (sent, saved,
+ * cancelled, failed). MAILDELEGATE-2026-12-10: a CLASS, not an object -- Kotlin/Native cannot make a singleton of an
+ * Objective-C subclass (13:39 build). The composer holds its delegate weakly, so the open one is kept in liveMail
+ * until the mail screen closes (GtIosDocPicker.kt's Del / live pattern).
+ */
+private class IosMailDone : NSObject(), MFMailComposeViewControllerDelegateProtocol {
+    override fun mailComposeController(controller: MFMailComposeViewController, didFinishWithResult: MFMailComposeResult, error: NSError?) {
+        log.i { "MAILCOMPOSE-2026-12-10: mail finished, result=" + didFinishWithResult + (if (error != null) " error=" + error.localizedDescription else "") }
+        controller.dismissViewControllerAnimated(true, completion = null)
+        liveMail = null   // MAILDELEGATE-2026-12-10
+    }
+}
+
+/** MAILDELEGATE-2026-12-10: the open mail screen's delegate, held while it is up (the composer holds it weakly). */
+private var liveMail: IosMailDone? = null
 
 /**
  * ⚠ THE FOLDER NAME IS A SECOND COPY. Android's is GtFileOpen.Family.MAP_FEATURES("GroupTrack Map
@@ -62,86 +86,78 @@ class IosArtifactSink(private val storage: GtStorage = iosStorage()) : GtArtifac
         // EMAILALL-2026-11-20: one attachment is the one-item case. Kept as its own member because
         // the interface declares it and its log line carries the file name.
         val ok = emailAll(listOf(handle), subject, body)
-        if (ok) log.i { "ARTIFACTSVC-2026-11-19: share sheet presented for " + fileName }
+        if (ok) log.i { "ARTIFACTSVC-2026-11-19: mail presented for " + fileName }   // MAILCOMPOSE-2026-12-10
         else log.e { "ARTIFACTSVC-2026-11-19: email(" + fileName + ") did not present" }
         return ok
     }
 
     /**
-     * EMAILALL-2026-11-20: the multi-attachment send, and the ONE place the presentation lives --
-     * the single-file send above now goes through it, so the two cannot drift.
-     *
-     * ⚠ The [subject] is ACCEPTED AND DROPPED, as it was for the single-file send.
-     * UIActivityViewController takes no subject from an item list; carrying one needs a
-     * UIActivityItemSource implementing activityViewController(_:subjectForActivityType:). Android
-     * sets EXTRA_SUBJECT. A REAL DELTA, named here rather than left to be discovered.
+     * EMAILALL-2026-11-20: the multi-attachment send. MAILCOMPOSE-2026-12-10 (Fred 13:30 "this should not be a share"): the
+     * Mail composer, not the share sheet -- it carries the subject, and emailTo carries the address, as Android's
+     * ACTION_SEND does (EXTRA_SUBJECT, EXTRA_EMAIL). An empty list is a CALLER error (CODE RULE 1), said, not swallowed.
      */
-    @OptIn(ExperimentalForeignApi::class)
-    override fun emailAll(handles: List<String>, subject: String, body: String): Boolean = try {
+    override fun emailAll(handles: List<String>, subject: String, body: String): Boolean {
         if (handles.isEmpty()) {
-            // CODE RULE 1: an empty list is a CALLER error, not "no mail app". Said, not swallowed.
             log.e { "EMAILALL-2026-11-20: no attachments given -- nothing presented" }
             return false
         }
-        val items = ArrayList<Any>(handles.size + 1)
-        items.add(body)
-        handles.forEach { items.add(NSURL.fileURLWithPath(it)) }
-        val vc = UIActivityViewController(items, null)
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController
-        if (root == null) {
-            log.e { "EMAILALL-2026-11-20: no root view controller -- cannot present the share sheet for " + handles.size + " file(s)" }
+        return compose(emptyList(), handles, subject, body, "EMAILALL")
+    }
+
+    /** MAILCOMPOSE-2026-12-10: the ADDRESSED send -- issue reports and ride statistics to support (Android: EXTRA_EMAIL). */
+    fun emailTo(to: String, handles: List<String>, subject: String, body: String): Boolean =
+        compose(listOf(to), handles, subject, body, "EMAILTO")
+
+    /**
+     * MAILCOMPOSE-2026-12-10: the ONE presentation for every iPad email. [to] empty = the rider fills it in (ride invites,
+     * exports), as on Android. No mail account (canSendMail false) = nothing presented, false -- the caller tells the
+     * rider, as Android's "No email app on this tablet." A file that cannot be read is logged and left out, not hidden.
+     * The attachment type comes from the file's extension (UTType), not a table.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    private fun compose(to: List<String>, handles: List<String>, subject: String, body: String, tag: String): Boolean = try {
+        if (!MFMailComposeViewController.canSendMail()) {
+            log.e { "MAILCOMPOSE-2026-12-10 $tag: no mail account on this iPad -- nothing presented" }
             false
         } else {
-            // ⚠ iPad: UIActivityViewController defaults to a POPOVER, and a popover with no
-            // anchor raises NSInvalidArgumentException on present. The usual fix is to set
-            // popoverPresentationController.sourceView, but that property is not in Kotlin/Native's
-            // UIKit bindings here (measured: unresolved, 15:57 build). Asking for a FORM SHEET
-            // instead removes the requirement rather than working around it -- a form sheet needs no
-            // source rect, and it is a reasonable presentation for a share sheet on a 13-inch iPad.
-            vc.setModalPresentationStyle(UIModalPresentationFormSheet)
-            root.presentViewController(vc, animated = true, completion = null)
-            log.i { "EMAILALL-2026-11-20: share sheet presented with " + handles.size + " attachment(s)" }
-            true
+            var top: UIViewController? = UIApplication.sharedApplication.keyWindow?.rootViewController
+            while (true) { val next = top?.presentedViewController ?: break; top = next }
+            if (top == null) {
+                log.e { "MAILCOMPOSE-2026-12-10 $tag: no screen to present the mail from" }
+                false
+            } else {
+                val mc = MFMailComposeViewController()
+                val d = IosMailDone(); liveMail = d   // MAILDELEGATE-2026-12-10
+                mc.mailComposeDelegate = d
+                if (to.isNotEmpty()) mc.setToRecipients(to)
+                mc.setSubject(subject)
+                mc.setMessageBody(body, isHTML = false)
+                var attached = 0
+                for (p in handles) {
+                    val data = NSData.dataWithContentsOfFile(p)
+                    if (data == null) { log.e { "MAILCOMPOSE-2026-12-10 $tag: could not read " + p + " -- not attached" }; continue }
+                    val name = p.substringAfterLast('/')
+                    val mime = platform.UniformTypeIdentifiers.UTType.typeWithFilenameExtension(name.substringAfterLast('.', ""))
+                        ?.preferredMIMEType ?: "application/octet-stream"
+                    mc.addAttachmentData(data, mimeType = mime, fileName = name)
+                    attached++
+                }
+                top.presentViewController(mc, animated = true, completion = null)
+                log.i { "MAILCOMPOSE-2026-12-10 $tag: mail presented, to=" + to.size + " attached=" + attached + "/" + handles.size }
+                true
+            }
         }
     } catch (e: Throwable) {
-        log.e { "EMAILALL-2026-11-20: emailAll(" + handles.size + " file(s)) failed: " + e.message }
+        log.e { "MAILCOMPOSE-2026-12-10 $tag: failed: " + e.message }
         false
     }
 
     /**
-     * EMAILTEXT-2026-11-21: the body alone, no attachment. A SECOND service built BESIDE emailAll,
-     * which is left exactly as it was -- Fred 07:31: "build the second service[,] flag the services to
-     * be evaluated when we have completed this loop and tested [a]nd certified code. not before."
-     * Whether the three email methods should later collapse into one is C28-26367, and it waits for a
-     * certified baseline and a count of each one's consumers.
-     *
-     * Android does this inline today for the trail check: ACTION_SEND, type "text/plain",
-     * EXTRA_SUBJECT and EXTRA_TEXT, through createChooser (ConvoySettingsScreen.kt:248-253).
-     *
-     * ⚠ The SUBJECT is dropped, as it is for email and emailAll -- UIActivityViewController takes none.
-     * A caller that needs it visible puts it in the body's first line. This service invents no
-     * fallback: composing the body is the caller's business, not the platform's.
-     * ⚠ Same popover rule as emailAll: on iPad UIActivityViewController defaults to a POPOVER, and a
-     * popover with no anchor raises NSInvalidArgumentException on present. sourceView is not in the
-     * Kotlin/Native bindings, so the presentation style is forced to a form sheet instead.
+     * EMAILTEXT-2026-11-21: the body alone, no attachment -- the trail check (Android: ACTION_SEND text/plain with
+     * EXTRA_SUBJECT and EXTRA_TEXT, ConvoySettingsScreen.kt). MAILCOMPOSE-2026-12-10: through the Mail composer, so the subject
+     * is carried. Kept as its own service (Fred 11-21: the three are evaluated after certification, C28-26367).
      */
-    @OptIn(ExperimentalForeignApi::class)
-    override fun emailText(subject: String, body: String): Boolean = try {
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController
-        if (root == null) {
-            log.e { "EMAILTEXT-2026-11-21: no root view controller -- cannot present the share sheet" }
-            false
-        } else {
-            val vc = UIActivityViewController(listOf(body), null)
-            vc.modalPresentationStyle = UIModalPresentationFormSheet
-            root.presentViewController(vc, animated = true, completion = null)
-            log.i { "EMAILTEXT-2026-11-21: presented the body alone (" + body.length + " chars); iOS drops the subject" }
-            true
-        }
-    } catch (e: Throwable) {
-        log.e { "EMAILTEXT-2026-11-21: " + (e.message ?: "failed") }
-        false
-    }
+    override fun emailText(subject: String, body: String): Boolean = compose(emptyList(), emptyList(), subject, body, "EMAILTEXT")
 }
 
 /**

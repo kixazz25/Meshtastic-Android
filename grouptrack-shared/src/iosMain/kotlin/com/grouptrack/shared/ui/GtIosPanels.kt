@@ -862,12 +862,10 @@ private object IosIssue {
         if (GtIssueMode.sendsEmail.value) {
             val handles = ArrayList<String>(shots)
             if (txt != null) handles.add(txt)
-            // ⚠ UIActivityViewController drops the subject (EMAILALL-2026-11-20), so Android's
-            // "GroupTrack issue - <function>" subject is put in the body's first line instead.
+            // MAILCOMPOSE-2026-12-10: the Mail composer carries To and the subject -- neither goes in the body any more.
             val subject = "GroupTrack issue \u00b7 " + function + " \u00b7 " + IosBuildInfo().appVersion()
-            val body = subject + "\nTo: " + ISSUE_TO + "\n\n" + text
-            val ok = sink.emailAll(handles, subject, body)
-            log.i { "IOSISSUE-2026-11-20: " + (if (ok) "share sheet presented" else "nothing took it") +
+            val ok = sink.emailTo(ISSUE_TO, handles, subject, text)
+            log.i { "IOSISSUE-2026-11-20: " + (if (ok) "mail presented" else "no mail account -- nothing presented") +
                 " with " + handles.size + " file(s)" }
         } else {
             log.i { "IOSISSUE-2026-11-20: kept on this iPad -- " + shots.size + " screen(s)" }
@@ -881,7 +879,7 @@ private object IosIssue {
     }
 }
 
-/** GtIssue.TO (GtIssue.kt:67). ⚠ UIActivityViewController cannot pre-address mail, so it is stated in the body. */
+/** GtIssue.TO (GtIssue.kt:67). MAILCOMPOSE-2026-12-10: set as the Mail composer's To. */
 private const val ISSUE_TO = "support@grouptrack.org"
 
 internal object IosProfile {   // STARTUPSTD-2026-12-03: internal -- the startup profile step uses it
@@ -1743,9 +1741,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     done()
                 }
                 override fun version() = com.grouptrack.shared.platform.IosBuildInfo().appVersion()
-                // the share sheet cannot take a recipient, so the address leads the body
+                // MAILCOMPOSE-2026-12-10: the Mail composer takes the recipient (Android: EXTRA_EMAIL)
                 override fun emailTo(to: String, paths: List<String>, subject: String, body: String) =
-                    com.grouptrack.shared.platform.IosArtifactSink().emailAll(paths, subject, "To: " + to + "\n\n" + body)
+                    com.grouptrack.shared.platform.IosArtifactSink().emailTo(to, paths, subject, body)
             }) { m -> say("toast", m) }
         },
         // IOSCOMMWIRE-2026-11-20: RADIO SETUP (LaunchModules slot 5, groupOnly) had NO actions entry, so
