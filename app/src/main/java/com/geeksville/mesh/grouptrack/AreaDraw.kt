@@ -36,6 +36,7 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
     val bb = GtArea.box.value.let { DownloadBbox(north = it.north, south = it.south, east = it.east, west = it.west) }   // AREADL-2026-11-25
     when (GtArea.ready.value) {
         "download" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
+        "corridor" -> GtMapLaunch()   // CARDHOST-2026-12-17: the details card's SAVE MAPS (one corridor)
         "remove" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
         "rmfeat" -> GtMapLaunch()   // TRAILCLEAN2-2026-12-01 (was GtRemoveFeaturesScreen, TRAILCLEAN-2026-11-04)
         "trailsrc" -> GtMapLaunch()   // TRAILCLEAN2-2026-12-01 (was GtTrailSourcesScreen, TRAILCLEAN-2026-11-04)

@@ -28,6 +28,10 @@ object GtRideStart {
 /** RIDEFORM2-2026-12-01: the ride form's shared launch -- both hosts draw ConvoyRideCreateScreen while showing. */
 object RideFormLauncher {
     val showing = mutableStateOf(false)
-    fun open() { showing.value = true }
-    fun close() { showing.value = false }
+    /** ROUTENOTESHOST-2026-12-17: the route the form starts with; "" = none (Rides > Create a ride). One launcher, both platforms --
+     *  CREATE A RIDE from a route no longer needs each host's own navigation. */
+    val routeId = mutableStateOf("")
+    fun open() { routeId.value = ""; showing.value = true }
+    fun open(route: String) { routeId.value = route; showing.value = true }
+    fun close() { showing.value = false; routeId.value = "" }
 }

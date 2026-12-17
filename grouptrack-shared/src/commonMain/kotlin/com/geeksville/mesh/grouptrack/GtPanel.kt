@@ -74,6 +74,18 @@ class GtButtonScheme(val bg: Color, val text: Color, val edge: Color, val panel:
  */
 // STD1H-2026-10-24 (Fred 10:14): a SELECTION shows a check mark, never a coloured box; panels are solid everywhere.
 // STD1I-2026-10-24: six screens brought to the standard (AI steps, check in, GroupTrack buttons, field radio, ride-map dialogs, GPS presets).
+/** STDCHROME-2026-12-17 (Fred 16:07: "help is a global standard process for common screen design"): the panel standard's
+ *  HELP - ISSUE - close as ONE composable, so a shared screen does not wire its own HELP. Moved verbatim from GtPanel's header
+ *  (PANELX-2026-10-22 / ISSUE-2026-10-24); GtPanel and GtNotesPanel draw it. */
+@Composable
+fun GtStdHelpIssueClose(helpId: String, onClose: () -> Unit) {
+    val chrome = LocalGtPanelChrome.current
+    Text("HELP", color = Gt.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.clickable { chrome.openHelp(helpId) }.padding(6.dp))   // PANELX-2026-10-22: the one help viewer
+    chrome.IssueButton(helpId, Gt.accent)   // ISSUE-2026-10-24: HELP - ISSUE - close, on every panel
+    GtCloseButton(onClose)   // PANELX-2026-10-22: DONE -> ✕, as every screen
+}
+
 object Gt {
     val panel: Color get() = GtScheme.current.value.panel
     val text: Color get() = GtScheme.current.value.panelText
@@ -279,10 +291,7 @@ fun GtPanel(
                 Text(if (collapsed) "SHOW" else "HIDE", color = Gt.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { collapsed = !collapsed }.padding(6.dp))
             }
-            Text("HELP", color = Gt.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { chrome.openHelp(helpId) }.padding(6.dp))   // PANELX-2026-10-22: the one help viewer
-            chrome.IssueButton(helpId, Gt.accent)   // ISSUE-2026-10-24: HELP - ISSUE - close, on every panel
-            GtCloseButton(onDone)   // PANELX-2026-10-22: DONE -> ✕, as every screen
+            GtStdHelpIssueClose(helpId, onDone)   // STDCHROME-2026-12-17: HELP - ISSUE - close, the ONE standard composable (below)
         }
         if (!collapsed) {
             Column(

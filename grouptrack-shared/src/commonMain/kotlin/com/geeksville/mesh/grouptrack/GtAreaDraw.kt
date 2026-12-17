@@ -44,6 +44,8 @@ object GtArea {
     /** The function a box was drawn for ("" = none) and the box. */
     val ready = mutableStateOf("")
     val box = mutableStateOf(GtAreaBox())
+    /** CARDHOST-2026-12-17: the geom_hash for a "corridor" download (the details card's SAVE MAPS); "" = none. */
+    val corridorHash = mutableStateOf("")
     fun label(p: String): String = when (p) {
         "download" -> "DOWNLOAD MAPS"
         "remove" -> "REMOVE MAPS"

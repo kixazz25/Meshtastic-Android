@@ -100,7 +100,7 @@ fun GtRecipesPanel(
                     color = Gt.dim, fontSize = 12.sp)
                 if (rows == null) Text("Reading…", color = Gt.text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                 else {
-                    GtRecipeGroupRows("SAVED ON THIS PHONE", rows.first, "none yet — written once a day at startup", sel, pick)
+                    GtRecipeGroupRows("SAVED ON THIS TABLET",   /* LABELS-2026-12-17: was PHONE on a tablet */ rows.first, "none yet — written once a day at startup", sel, pick)
                     GtRecipeGroupRows("RECEIVED", rows.second, "none — recipes sent to you arrive here", sel, pick)
                 }
                 if (picked != null) {

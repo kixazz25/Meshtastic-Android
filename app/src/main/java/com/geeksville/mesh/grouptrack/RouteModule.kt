@@ -239,7 +239,7 @@ object GtRoute {
 
     // HOME1-2026-10-23 (Fred 21:21 -- the planner-only functions get their home before the planner goes):
     //   a saved route's narrative ("" = none open), the work-in-progress narrative, and the host map's detail card opener.
-    val savedNotesRouteId = mutableStateOf("")
+    val savedNotesRouteId = GtRouteNotes.routeId   // ROUTENOTESHOST-2026-12-17: the shared host's state, so every opener still opens it
     val showWipNotes get() = GtRouteDialogs.wipNotesOpen   // ROUTEHOST-2026-12-02: shared state
     var openDetail: (String, String) -> Unit = { _, _ -> }
     var addRide: (String) -> Unit = { _ -> }   // ROUTERIDE-2026-11-05: the host's CREATE A RIDE for a route id
@@ -579,30 +579,9 @@ fun GtRouteHost(toolbarModifier: Modifier, search: GtSearchBridge) {   // GTAI5-
         backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled = enabled) { onBack() } },
     )
 
-    // HOME1-2026-10-23: a saved route's narrative (the planner's savedNotesRouteId panel) -- Build from recipe and the detail card from it.
-    if (R.savedNotesRouteId.value.isNotEmpty()) {
-        val rid = R.savedNotesRouteId.value
-        androidx.activity.compose.BackHandler(enabled = true) { R.savedNotesRouteId.value = "" }
-        val hasRecipe = androidx.compose.runtime.remember(rid) { SpatialDbManager.routeRecipe(rid) != null }
-        GtNotesPanel(
-            // ROUTENAME-2026-10-28 (D11, Fred 14:16 + 14:20): the panel names the route and shows its other names (aliases).
-            title = androidx.compose.runtime.remember(rid) {
-                val nm = SpatialDbManager.routeNameById(rid)
-                val also = SpatialDbManager.getAliasesFor("route", rid).mapNotNull { it["alias"] }.filter { it != nm }
-                if (nm == null) "Route details" else nm + (if (also.isEmpty()) "" else " (also: " + also.joinToString(", ") + ")") + " \u2014 route details"
-            },
-            sections = com.geeksville.mesh.convoy.notesFromRouteId(rid),
-            onClose = { R.savedNotesRouteId.value = "" },
-            onBuildFromRecipe = if (hasRecipe) ({ R.savedNotesRouteId.value = ""; R.buildFromRecipe(ctx, rid) }) else null,
-            onRouteDetails = { R.savedNotesRouteId.value = ""; R.openDetail("Routes", rid) },
-            // NOTESMOVE-2026-11-19: GtNotesPanel moved to commonMain and HELP became a seam, because
-            // GtHelpButton needs GtHelp's link table and that is app-side. Passed EXPLICITLY here so
-            // Android keeps the button it has always had -- the seam defaults to {}, and relying on
-            // that default would have deleted Android's help button without a word.
-            help = { hid -> GtHelpButton(hid) },
-            onCreateRide = { R.savedNotesRouteId.value = ""; R.addRide(rid) }   // ROUTERIDE-2026-11-05
-        )
-    }
+    // ROUTENOTESHOST-2026-12-17: a saved route's route-details panel -- the ONE shared host (was this file's own copy, which the
+    // iPad's copy had drifted from). Only the platform back key is passed.
+    GtRouteNotesHost(backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled = enabled) { onBack() } })
     // ROUTEHOST-2026-12-02: the work-in-progress notes are in GtRouteDialogsLayer (below), shared.
 
     // AIHOST-2026-12-02: the poor-area pop-up is in GtAiLayer, shared.

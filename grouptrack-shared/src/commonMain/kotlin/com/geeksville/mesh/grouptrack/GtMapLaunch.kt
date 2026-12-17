@@ -99,6 +99,23 @@ fun GtMapLaunch() {
                 onCancel = done,
             )
         }
+        "corridor" -> {   // CARDHOST-2026-12-17: the details card's SAVE MAPS -- ONE corridor through the shared confirm and corridor queue
+            val b = GtArea.box.value
+            val hash = GtArea.corridorHash.value
+            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
+            GtDownloadAreaConfirm(
+                box = b, estimatedTiles = est, replace = GtDlDefaults.replace(h.settings()),
+                onProceed = { rep ->
+                    done(); GtArea.corridorHash.value = ""
+                    scope.launch {
+                        val r = withContext(h.io()) { h.queueCorridors(listOf(hash), rep) }
+                        GtRouteLaunch.toast(if (r.first == 0) "Nothing queued \u2014 no geometry stored for this item"
+                            else "Queued " + r.first + " job(s), " + r.second + " tiles. See MAP DOWNLOADS.")
+                    }
+                },
+                onCancel = { done(); GtArea.corridorHash.value = "" },
+            )
+        }
         "remove" -> {   // map.rm_area -- AREARM-2026-11-25
             val b = GtArea.box.value
             val n = remember(b) { GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }

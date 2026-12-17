@@ -66,50 +66,15 @@ object ConvoyArtifactOps {
 
     /** RENAME: change display name. DB enforces rules. Caller refreshes its map. */
     suspend fun rename(context: Context, artifactType: String, artifactId: String, newName: String) {
-        withContext(Dispatchers.IO) {
-            SpatialDbManager.init(context)
-            when (artifactType) {
-                "Waypoints" -> SpatialDbManager.renameWaypoint(artifactId, newName)
-                "Routes" -> SpatialDbManager.renameRoute(artifactId, newName)
-                "Tracks" -> SpatialDbManager.renameTrackInDb(artifactId, newName)
-            }
-        }
-        log.d { "RENAME $artifactType $artifactId -> $newName" }
+        val msg = withContext(Dispatchers.IO) { SpatialDbManager.init(context); GtArtifactOps.rename(artifactType, artifactId, newName) }   // ARTIFACTOPS-2026-12-17: shared
+        if (msg != null) withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     /** DELETE: DB enforces guards. Caller refreshes its map. */
     suspend fun delete(context: Context, artifactType: String, artifactId: String) {
-        // WPTTAP-2026-09-30 (Fred): a route's trailhead cannot be deleted while the route exists.
-        if (artifactType == "Waypoints") {
-            val usedBy = withContext(Dispatchers.IO) {
-                SpatialDbManager.init(context); SpatialDbManager.routeUsingTrailhead(artifactId)
-            }
-            if (usedBy != null) {
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(context, "This is the trailhead of route \"$usedBy\". " +
-                        "Remove the route first.", android.widget.Toast.LENGTH_LONG).show()
-                }
-                log.d { "DELETE REFUSED $artifactId -- trailhead of $usedBy" }
-                return
-            }
-        }
-        withContext(Dispatchers.IO) {
-            SpatialDbManager.init(context)
-            when (artifactType) {
-                "Waypoints" -> SpatialDbManager.deleteWaypoint(artifactId)
-                "Routes" -> { SpatialDbManager.deleteRoute(artifactId); SpatialDbManager.deleteRouteNotes(artifactId); SpatialDbManager.deleteRouteAliases(artifactId) }   // ROUTEDEL-2026-10-28 (D21)
-                "Tracks" -> SpatialDbManager.deleteTrackFromDb(artifactId)
-                // RIDERTRAILDELETE-2026-09-08: ⛔ THIS BRANCH DID NOT EXIST, so a
-                // delete on a trail fell through the when(), logged success and
-                // did nothing. The planner has always passed onDelete; only the
-                // panel's type check kept anyone from finding out.
-                // ⚠ The panel decides WHICH trails offer the button -- rider-
-                // created only. This function does not re-check, exactly as the
-                // other three do not.
-                "Trails" -> SpatialDbManager.deleteTrailFromDb(artifactId)
-            }
-        }
-        log.d { "DELETE $artifactType $artifactId" }
+        // ARTIFACTOPS-2026-12-17: the shared delete -- the trailhead guard and its words moved with it (WPTTAP-2026-09-30)
+        val msg = withContext(Dispatchers.IO) { SpatialDbManager.init(context); GtArtifactOps.delete(artifactType, artifactId) }
+        if (msg != null) withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     /** TO ROUTE: flip track type to route, link source_track_id */
@@ -146,8 +111,7 @@ object ConvoyArtifactOps {
     // IOSARTIFACT-2026-11-19: RouteTrailhead moved to its own file (same package) for the shared panel.
 
     /** ROUTETH-2026-09-27: a track's first recorded point (lon, lat). CODE RULE 1: null = no geometry. */
-    fun trackStart(trackId: String): Pair<Double, Double>? =
-        SpatialDbManager.trackGeometry(trackId)?.let { ConvoyRideStore.parseWktLine(it).firstOrNull() }
+    fun trackStart(trackId: String): Pair<Double, Double>? = GtArtifactOps.trackStart(trackId)   // ARTIFACTOPS-2026-12-17: shared
 
     /**
      * TRACKROUTE2-2026-09-26 (Fred) -- PASS 2 (final): the track's line, simplified as in trackToConvertDraft (method
@@ -155,84 +119,13 @@ object ConvoyArtifactOps {
      * Returns the new route id, or null (logged).
      */
     suspend fun trackToRoute(context: Context, trackId: String, name: String, description: String,
-                             trailhead: RouteTrailhead): String? = withContext(Dispatchers.IO) {   // TRACKDESC-2026-09-26 + ROUTETH-2026-09-27
+                             trailhead: RouteTrailhead): String? = withContext(Dispatchers.IO) {   // ARTIFACTOPS-2026-12-17: the shared op
         SpatialDbManager.init(context)
-        val wkt = SpatialDbManager.trackGeometry(trackId) ?: run { log.w { "TRACKROUTE: no geometry for track $trackId" }; return@withContext null }
-        val pts = ConvoyRideStore.parseWktLine(wkt)   // lon/lat pairs
-        if (pts.size < 2) { log.w { "TRACKROUTE: track $trackId has ${pts.size} points" }; return@withContext null }
-        val kept = simplifyByHeading(pts)
-        // TRACKROUTESEP-2026-11-17: "," NOT ", ". ⛔ geom_hash is sha256 of THIS TEXT and
-        // UNIQUE(geom_hash) is what refuses a duplicate route. Every other writer (GtGeom.coords,
-        // RouteManager.buildWktAndBbox, RiderTrailWriter.buildGeometry) emits no space; this one emitted
-        // a space, so a converted route hashed differently from identical ground and 4 duplicates were
-        // admitted on 11-17. Fred: "we added a duplicate record to the database. that violate our riles."
-        // ⚠ The HASH IS NOT THE BUG -- it worked for nine months. Do not "fix" this by changing
-        // GtGeom.hash: that changes identity for every row and drags in a conversion (tried and reverted,
-        // CANONREVERT-2026-11-17). Keep every writer canonical instead.
-        val line = "LINESTRING(" + kept.joinToString(",") { "${it.first} ${it.second}" } + ")"
-        val id = try {
-            SpatialDbManager.insertRoute(name.trim(), line, kept.minOf { it.second }, kept.maxOf { it.second }, kept.minOf { it.first }, kept.maxOf { it.first })
-        } catch (e: Exception) { log.e { "TRACKROUTE: insertRoute failed: ${e.message}" }; "" }
-        if (id.isBlank()) return@withContext null
-        // TRACKDESC-2026-09-26 (Fred): the route is born WITH its narrative -- the route owns it. Headline = automatic
-        // ("Created from track <track> -- <miles> miles", measured on the RECORDED points); description = the rider's words.
-        val miles = kotlin.math.round(pts.zipWithNext().sumOf { (a, b) -> trDistM(a, b) } / 1609.344 * 10) / 10.0
-        val trackName = SpatialDbManager.trackName(trackId) ?: name.trim()
-        val notes = org.json.JSONObject()
-            .put("source", "convertroute")
-            .put("narrative", org.json.JSONObject()
-                .put("headline", "Created from track $trackName \u2014 $miles miles")
-                .put("description", description.trim()))
-            .put("summary", org.json.JSONObject().put("total_miles", miles))
-        val rows = SpatialDbManager.writeRouteNotes(id, notes)
-        // ORDERFIX-2026-09-27: the trailhead AFTER the notes -- writeRouteNotes replaces every row, so an anchor written
-        // before it was wiped out (the route lost its trailhead: FIT could not select it, rides had none).
-        // ROUTETH-2026-09-27 (Fred): the trailhead is PART OF THE ROUTE -- a new one becomes a trailhead waypoint; either
-        // way it is written into the route's recipe (the anchor every ride of this route takes).
-        if (trailhead.isNew) runCatching { SpatialDbManager.insertWaypoint(trailhead.name, trailhead.lat, trailhead.lon, "trailhead") }
-            .onFailure { log.e { "ROUTETH: new trailhead waypoint not saved: ${it.message}" } }
-        val anchored = SpatialDbManager.setRouteAnchor(id, trailhead.lat, trailhead.lon, trailhead.name)
-        log.i { "ROUTETH: route $id trailhead '${trailhead.name}' (new=${trailhead.isNew}) anchored=$anchored" }
-        log.i { "TRACKROUTE: track $trackId -> ROUTE $id '${name.trim()}' (${pts.size} points -> ${kept.size}; $miles mi; notes rows $rows)" }
-        id
+        GtArtifactOps.trackToRoute(trackId, name, description, trailhead)
     }
 
-    private fun trDistM(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
-        val k = 111_320.0
-        val dx = (b.first - a.first) * k * kotlin.math.cos(Math.toRadians((a.second + b.second) / 2))
-        val dy = (b.second - a.second) * k
-        return kotlin.math.sqrt(dx * dx + dy * dy)
-    }
-
-    private fun trBearing(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
-        val dx = (b.first - a.first) * kotlin.math.cos(Math.toRadians((a.second + b.second) / 2))
-        val dy = b.second - a.second
-        return (Math.toDegrees(kotlin.math.atan2(dx, dy)) + 360) % 360
-    }
-
-    private fun trTurn(a: Double, b: Double): Double { val d = kotlin.math.abs(a - b) % 360; return if (d > 180) 360 - d else d }
-
-    /** TRACKROUTE: heading-aware simplification (see trackToRoute). */
-    internal fun simplifyByHeading(
-        pts: List<Pair<Double, Double>>, turnDeg: Double = 15.0, maxGapM: Double = 20.0, minGapM: Double = 3.0,
-    ): List<Pair<Double, Double>> {
-        if (pts.size <= 2) return pts
-        val out = mutableListOf(pts.first())
-        var lastB: Double? = null
-        for (i in 1 until pts.size - 1) {
-            val p = pts[i]; val last = out.last(); val d = trDistM(last, p)
-            if (d < minGapM) continue
-            val b = trBearing(last, p)
-            val turned = lastB != null && trTurn(b, lastB!!) > turnDeg
-            if (turned) {
-                val prev = pts[i - 1]   // keep the CORNER, not just the point after it
-                if (prev != last && trDistM(last, prev) >= minGapM) out += prev
-                out += p; lastB = trBearing(out[out.size - 2], p)
-            } else if (d >= maxGapM) { out += p; lastB = b } else if (lastB == null && d >= minGapM * 3) { lastB = b }
-        }
-        out += pts.last()
-        return out
-    }
+    /** TRACKROUTE: heading-aware simplification -- ONE copy, shared (ARTIFACTOPS-2026-12-17); trackToConvertDraft still calls it here. */
+    internal fun simplifyByHeading(pts: List<Pair<Double, Double>>): List<Pair<Double, Double>> = GtArtifactOps.simplifyByHeading(pts)
 
     /** TO TRACK: flip route type back to track */
     fun toTrack(routeId: String) {
@@ -251,25 +144,9 @@ object ConvoyArtifactOps {
 
     /** CHANGE TYPE: change waypoint type. Caller refreshes its map. */
     suspend fun changeType(context: Context, waypointId: String, newTypeId: String) {
-        // WPTTAP-2026-09-30 (Fred): a route's trailhead stays a Trailhead while the route exists.
-        if (newTypeId != "trailhead") {
-            val usedBy = withContext(Dispatchers.IO) {
-                SpatialDbManager.init(context); SpatialDbManager.routeUsingTrailhead(waypointId)
-            }
-            if (usedBy != null) {
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(context, "This is the trailhead of route \"$usedBy\" -- it stays a " +
-                        "Trailhead. Remove the route first.", android.widget.Toast.LENGTH_LONG).show()
-                }
-                log.d { "CHANGE TYPE REFUSED $waypointId -- trailhead of $usedBy" }
-                return
-            }
-        }
-        withContext(Dispatchers.IO) {
-            SpatialDbManager.init(context)
-            SpatialDbManager.changeWaypointType(waypointId, newTypeId)
-        }
-        log.d { "CHANGE TYPE $waypointId -> $newTypeId" }
+        // ARTIFACTOPS-2026-12-17: the shared op -- the trailhead guard and its words moved with it (WPTTAP-2026-09-30)
+        val msg = withContext(Dispatchers.IO) { SpatialDbManager.init(context); GtArtifactOps.changeType(waypointId, newTypeId) }
+        if (msg != null) withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     /** Shared GPX builder for SHARE/EXPORT (type-dispatched). null = no GPX for type. */
@@ -368,10 +245,7 @@ object ConvoyArtifactOps {
 
     /** DELETE ALIAS: remove one alias row. Caller refreshes its alias list. */
     suspend fun deleteAlias(context: Context, aliasId: String) {
-        withContext(Dispatchers.IO) {
-            SpatialDbManager.init(context)
-            SpatialDbManager.deleteAlias(aliasId)
-        }
+        withContext(Dispatchers.IO) { SpatialDbManager.init(context); GtArtifactOps.deleteAlias(aliasId) }   // ARTIFACTOPS-2026-12-17: shared
     }
 
     /** EDIT POINTS: enter route edit mode with draggable handles */

@@ -186,9 +186,15 @@ private fun TrailGroup(title: String, rows: List<MapKeyRow>, help: Map<String, S
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 18.dp)
                 .clickable { TrailFilterState.toggleCategory(r.name); bump(); f.trailsChanged() }) {
                 Checkbox(checked = TrailFilterState.isOn(r.name), onCheckedChange = null, colors = boxColors())
+                // FILTERSWATCH-2026-12-17 (Fred 14:03, FILTERKEYS): the rider's CURRENT value from map_keys.json, as the KEY
+                // screen's StyleRow (KeyModule.kt:99-102) and the map draw it -- was always the colour typed into MapKeysPanel.kt.
+                val saved = TrailFilterState.style[r.name]
+                val col = saved?.first?.let { gtHexColor(it) } ?: r.color
+                val dashed = if (saved != null) saved.second != null else r.dashed
+                val weight = saved?.third ?: r.weight
                 Canvas(Modifier.width(34.dp).height(14.dp)) {
-                    drawLine(r.color, Offset(2f, size.height / 2), Offset(size.width - 2f, size.height / 2), strokeWidth = r.weight.dp.toPx() * 0.8f,
-                        pathEffect = if (r.dashed) PathEffect.dashPathEffect(floatArrayOf(12f, 10f)) else null)
+                    drawLine(col, Offset(2f, size.height / 2), Offset(size.width - 2f, size.height / 2), strokeWidth = weight.dp.toPx() * 0.8f,
+                        pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(12f, 10f)) else null)
                 }
                 Column(Modifier.padding(start = 8.dp)) {
                     Text(r.label, color = s.panelText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

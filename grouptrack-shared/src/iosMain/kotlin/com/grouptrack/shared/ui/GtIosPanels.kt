@@ -1080,7 +1080,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // NOTESMOVE-2026-11-19: the route narrative panel. Android holds this in
     // GtRoute.savedNotesRouteId (RouteModule.kt:460) and RouteModule.kt:1344 renders GtNotesPanel
     // from it. Same state, same panel -- the panel itself is shared now.
-    val notesRouteId = remember { mutableStateOf("") }
+    val notesRouteId = com.geeksville.mesh.grouptrack.GtRouteNotes.routeId   // ROUTENOTESHOST-2026-12-17: the shared host's state
     // SELECTWIRE-2026-11-19: the SELECT list's state. Android holds artifactList /
     // selectedArtifactIds / activeListType on the screen (GroupTrackScreen.kt:2390-2402); same three.
     // `bounds` is the LIVE map frame -- Android re-reads it from the page at SELECT time rather than
@@ -1179,6 +1179,11 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // unchanged -- this is only the handoff.
     val detailType = remember { mutableStateOf("") }
     val detailId = remember { mutableStateOf("") }
+    // ROUTENOTESHOST-2026-12-17: the shared host's ROUTE DETAILS asks for the card through GtDetailOpen; this card host takes it.
+    androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtDetailOpen.id.value) {
+        val o = com.geeksville.mesh.grouptrack.GtDetailOpen
+        if (o.id.value.isNotEmpty()) { detailType.value = o.type.value; detailId.value = o.id.value; o.clear() }
+    }
     // IOSHUD-2026-11-19: the HUD's text colour. Android keeps one per MAP TYPE
     // (viewModel.hudTextWhiteByMap[hudMapKey], COSMETICS-2026-10-06); the iPad has one map type, so one
     // flag. HUDSWITCH-2026-11-03 (Fred 11:15): DARK BY DEFAULT -- true = white text on a dark backing.
@@ -2122,148 +2127,19 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                     },
                 )
 if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
-                    // IOSARTIFACT-2026-11-19: ANDROID'S PANEL, unchanged. Only the seams are supplied,
-                    // and every optional action is omitted -- which the panel already handles by not
-                    // drawing that button ("Nullable like its siblings: a screen that does not offer it
-                    // passes nothing"). So RENAME, DELETE, SHARE, EXPORT, SAVE MAPS, CREATE A RIDE and
-                    // the narrative are absent here rather than broken: they are D (email/share), E/F
-                    // (maps) and the ride flow. DETAILS and ALIASES are what a tap gives today.
-                    Box(Modifier.fillMaxSize()) {
-                        // ============================================================
-                        // IOSDETAIL-2026-11-19 -- every action the panel offers, supplied.
-                        // ============================================================
-                        // Fred 15:33: "all the artifact panels are incomplete on the left hand
-                        // panel no options display under fit."
-                        //
-                        // MEASURED: ArtifactDetailPanel takes 15 parameters. TEN are action
-                        // callbacks defaulting to null, and this call site passed NONE of them, so
-                        // every button gated on one rendered as nothing at all. That is CODE RULE 1
-                        // (07-08) exactly: "a nullable parameter must have its justification
-                        // explained before it is used. Optional defers the 'is every caller wiring
-                        // this correctly?' check to silent field discovery." I made them optional
-                        // when the file moved to commonMain, and the check landed on the glass.
-                        //
-                        // Fred 14:59 set the standard for the repair: "I would rather compile the
-                        // s[it]e objects and have them fail the[n] compile placeholder that we
-                        // forget about." So EVERY action is supplied. The ones the iPad can do, it
-                        // does. The ones it cannot YET do are named, dated, loud lambdas -- the
-                        // button renders, the rider gets an answer, and the gap is visible on the
-                        // screen and in the log instead of being an absence nobody can see.
-                        val notBuilt: (String, String) -> Unit = { what, why ->
-                            gtLogger("GtIosDetail").e {
-                                "IOSDETAIL-2026-11-19 " + what + " is NOT BUILT on the iPad -- " + why
-                            }
-                            say("detail", what + " is not built on the iPad yet")
-                        }
-                        ArtifactDetailPanel(
-                            artifactType = detailType.value,
-                            id = detailId.value,
-                            onLoadDetail = { ty, did -> IosSearchDb.detail(ty, did) },
-                            onLoadAliases = { ty, did -> IosSearchDb.aliases(ty, did) },
-                            // ---- REAL on the iPad ----
-                            // DETAILMATCH-2026-11-19: `name` is NOT passed here, because ANDROID does
-                            // not pass it either -- measured at its own call site, which supplies 14 of
-                            // the 15 and leaves this one to default. I had added it, which is a
-                            // divergence I introduced rather than a gap I closed. Matching production.
-                            // Android's mapKey here is the convoy map; ONE MAP made that "grouptrack"
-                            // for this screen (GtMapState.rideKey()). Matching the host, not the default.
-                            mapKey = GtMapState.rideKey(),
-                            // the map redraw after an edit -- the page's own viewport round trip,
-                            // which is what Android's onRefreshMap does through evaluateJavascript
-                            // Android calls the page's triggerViewportUpdate(), not a raw getBounds
-                            // round trip. Same intent, different function -- matching the real one.
-                            onRefreshMap = { js("try{if(window.triggerViewportUpdate)triggerViewportUpdate()}catch(e){}") },
-                            // a real query against the real database, so CREATE A RIDE can tell the
-                            // rider a name is taken instead of guessing
-                            routeNameExists = { nm -> IosSearchDb.routeNameExists(nm) },
-                            // ---- NOT BUILT, each saying which piece is missing ----
-                            // NOTESMOVE-2026-11-19: REAL -- the panel is shared now.
-                            // Android supplies this ONLY when the type is Routes, so the button does not
-                            // appear on a track or a waypoint. Same gate here.
-                            onShowNotes = if (detailType.value == "Routes") ({ rid: String ->
-                                detailType.value = ""; detailId.value = ""; notesRouteId.value = rid
-                            }) else null,
-                            // ---- REAL: ConvoyArtifactOps.delete (:79) transcribed onto shared GtWrite ----
-                            onDelete = { aid ->
-                                val ty = detailType.value
-                                val w = IosWriteDb.writer()
-                                if (w == null) {
-                                    say("detail", "the database will not open for writing \u2014 nothing was deleted")
-                                } else {
-                                    // WPTTAP-2026-09-30: a route's trailhead cannot be deleted while the
-                                    // route exists. Android refuses with the route's name; same guard, same words.
-                                    val blockedBy = if (ty == "Waypoints") IosWriteDb.reader()?.routeUsingTrailhead(aid) else null
-                                    if (blockedBy != null) {
-                                        gtLogger("GtIosDetail").d { "DELETE REFUSED " + aid + " -- trailhead of " + blockedBy }
-                                        say("detail", "This is the trailhead of route \"" + blockedBy +
-                                            "\". Remove the route first.")
-                                    } else {
-                                        when (ty) {
-                                            "Waypoints" -> w.deleteWaypoint(aid)
-                                            // GtWrite.deleteRoute already cascades notes + aliases (:68),
-                                            // which is the three calls ConvoyArtifactOps makes by hand.
-                                            "Routes" -> w.deleteRoute(aid)
-                                            "Tracks" -> w.deleteTrackFromDb(aid)
-                                            // RIDERTRAILDELETE-2026-09-08: this branch is the one that was
-                                            // MISSING on Android for months -- a trail delete fell through
-                                            // the when(), logged success and did nothing. It is here.
-                                            "Trails" -> w.deleteTrailFromDb(aid)
-                                        }
-                                        gtLogger("GtIosDetail").d { "DELETE " + ty + " " + aid }
-                                        detailType.value = ""; detailId.value = ""
-                                        js("try{if(window.triggerViewportUpdate)triggerViewportUpdate()}catch(e){}")
-                                        say("detail", "deleted")
-                                    }
-                                }
-                            },
-                            onDeleteAlias = { aliasId ->
-                                val w = IosWriteDb.writer()
-                                if (w == null) say("detail", "the database will not open for writing")
-                                else { w.deleteAlias(aliasId); say("detail", "alias removed") }
-                            },
-                            // ---- REAL: the shared share/export SERVICE (ARTIFACTSVC-2026-11-19) ----
-                            // Fred 15:42: "share and export should be created as a service we can reuse."
-                            // Both call ONE object; share is export plus the hand-off, so they cannot drift.
-                            onShare = { aid ->
-                                val svc = IosWriteDb.artifacts
-                                if (svc == null) say("detail", "the database will not open \u2014 nothing was shared")
-                                else when (val r = svc.share(detailType.value, aid)) {
-                                    is GtArtifactResult.Mailed -> say("detail", "Saved to GroupTrack Map Features \u2014 pick your mail app")
-                                    is GtArtifactResult.NoMailApp -> say("detail", "The file is in GroupTrack Map Features \u2014 nothing took the send.")
-                                    is GtArtifactResult.Failed -> say("detail", "Share failed: " + r.why)
-                                    else -> say("detail", "Shared")
-                                }
-                            },
-                            onExport = { aid ->
-                                val svc = IosWriteDb.artifacts
-                                if (svc == null) say("detail", "the database will not open \u2014 nothing was exported")
-                                else when (val r = svc.export(detailType.value, aid)) {
-                                    is GtArtifactResult.Ok -> say("detail", "Exported to GroupTrack Map Features")
-                                    is GtArtifactResult.Failed -> say("detail", "Export failed: " + r.why)
-                                    else -> say("detail", "Exported")
-                                }
-                            },
-                            onDownloadMaps = { _ -> notBuilt("Save maps",
-                                "needs the download queue runtime; GtQueuePlatform has no iOS " +
-                                "implementation and refuses by design (IOSQUEUE-2026-11-17)") },
-                            onDownloadCorridor = { _ -> notBuilt("Save a corridor",
-                                "same download queue as Save maps") },
-                            onBuildFromRecipe = { _ -> notBuilt("Build from recipe",
-                                "the recipe builder is in RouteModule, app-side, 2,674 lines") },
-                            // HELPSTUBS-2026-11-26: the table is positioned and the viewer works
-                            // (CHROMEFIX-2026-11-26 put IosDocView at the top of the z-stack). The panel
-                            // calls help("detail." + singular) at ArtifactDetailPanel.kt:161, so the id
-                            // is PASSED THROUGH -- detail.route / .track / .trail / .waypoint.
-                            help = { id -> iosHelp(id) },
-                            // FITONE-2026-11-19: the panel hands FIT back as (type, id) and plain
-                            // CLOSE as (null, null) -- ArtifactDetailPanel.kt:136 and :302. Both
-                            // close the panel; only FIT fits. Ignoring the arguments, as this did,
-                            // made the FIT button a second close button.
-                            onDismiss = { ty, aid ->
-                                detailType.value = ""; detailId.value = ""
-                                if (ty != null && aid != null) fitArtifact(ty, aid, null)
-                            },
-                        )
+                    // CARDHOST-2026-12-17: the details card -- the ONE shared host (GtArtifactDetailHost). This file's own wiring lacked
+                    // RENAME, CHANGE TYPE, CREATE A RIDE, ride-from-track and the trailhead functions, and answered SAVE MAPS "not built".
+                    Box(Modifier.fillMaxSize()) {   // kept: the card's full-screen box (its closing brace follows)
+                    com.geeksville.mesh.grouptrack.GtArtifactDetailHost(
+                        artifactType = detailType.value,
+                        id = detailId.value,
+                        js = { s -> js(s) },
+                        onDeleted = { _ -> },   // the iPad's SELECT list re-reads on open
+                        onDismiss = { ty, aid ->
+                            detailType.value = ""; detailId.value = ""
+                            if (ty != null && aid != null) fitArtifact(ty, aid, null)
+                        },
+                    )
                     }
                 }
                                 if (com.geeksville.mesh.convoy.QueuesLauncher.showing) {
@@ -2413,20 +2289,9 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         help = { id -> iosHelp(id) },
                     )
                 }
-                if (notesRouteId.value.isNotEmpty()) {
-                    val rid = notesRouteId.value
-                    GtNotesPanel(
-                        title = run {
-                            val nm = IosSearchDb.detail("Routes", rid)["name"]
-                            val also = IosSearchDb.aliases("route", rid).mapNotNull { it["alias"] }.filter { it != nm }
-                            if (nm == null) "Route details"
-                            else nm + (if (also.isEmpty()) "" else " (also: " + also.joinToString(", ") + ")") + " \u2014 route details"
-                        },
-                        sections = gtNotesFromNarrative(IosSearchDb.narrative(rid)),
-                        onClose = { notesRouteId.value = "" },
-                        onRouteDetails = { notesRouteId.value = ""; detailType.value = "Routes"; detailId.value = rid },
-                    )
-                }
+                // ROUTENOTESHOST-2026-12-17: the route-details panel -- the ONE shared host (this file's copy lacked BUILD FROM RECIPE,
+                // CREATE A RIDE and HELP). The iPad has no back key.
+                com.geeksville.mesh.grouptrack.GtRouteNotesHost(backHandler = { _, _ -> })
                 // SRCCREDITS-2026-11-20: ConvoyMapSourceScreen.kt:161-172, transcribed word for word.
                 // ⚠ THIS TEXT IS A SECOND COPY of Android's and the two can drift -- and it is the
                 // copy that carries OpenMapTiles' required credit, so a drift here is a licence
@@ -2551,7 +2416,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     } else
                     com.geeksville.mesh.convoy.ConvoyRideCreateScreen(
                         b = iosRideCreateBridge(onMessage = onMessage),
-                        initialRouteId = null,
+                        initialRouteId = com.geeksville.mesh.grouptrack.RideFormLauncher.routeId.value.ifEmpty { null },   // ROUTENOTESHOST-2026-12-17
                         editRideId = null,
                         onRideCreated = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
                         onBack = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },

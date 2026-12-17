@@ -97,10 +97,6 @@ fun ArtifactDetailPanel(
     onDownloadCorridor: ((String) -> Unit)? = null,
     onChangeType: ((String, String) -> Unit)? = null,
     onDeleteAlias: ((String) -> Unit)? = null,
-    /** SEAMRULE-2026-11-19: HELP is the HOST's. GtHelpButton calls GtHelp.load(LocalContext.current),
-     *  which does not exist off Android, so the host supplies the control and the panel tells it which
-     *  help id to show ("detail." + the singular artifact type). Same seam as GtRiderProfilePanel. */
-    help: @Composable (String) -> Unit = {},
     onDismiss: (String?, String?) -> Unit
 ) {
     val aMono = FontFamily.Monospace
@@ -158,8 +154,7 @@ fun ArtifactDetailPanel(
                 Text("Type: ${singular.uppercase()}", color = aDim, fontSize = 12.sp,
                     fontFamily = aMono)
             }
-            help("detail." + singular)
-            com.geeksville.mesh.grouptrack.GtCloseButton({ onDismiss(null, null) })
+            com.geeksville.mesh.grouptrack.GtStdHelpIssueClose("detail." + singular) { onDismiss(null, null) }   // CARDHOST-2026-12-17: the panel standard (was a help seam each host wired)
             }
         },
         text = {

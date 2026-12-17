@@ -102,7 +102,7 @@ object LaunchModules {
                 // say so is its own item). GtEmergencyScreen and Android's map.restartconv action stay, unreachable, until removed.
                 // "restartconv" to "Emergency download \u2014 maps as of the conversion date (if the conversion was interrupted)",   // VECCONVERT-2026-10-31 (Fred 10-31 18:12)
                 "recipes" to "Saved map recipes \u2014 restore maps or send them by email (60 days)",   // GTRECIPES-2026-10-23 (Fred 11:43); RECIPESROW-2026-11-03 (Fred 11:26)
-                "backup" to "Save my GroupTrack OG data for disaster recovery \u2014 five files in your GroupTrack folder, saved automatically every week",   // BACKUP-2026-11-03 (Fred 11:38); BACKUPROW-2026-11-03 (Fred 17:41): in MAP RECOVERY
+                "backup" to "Save my GroupTrack OG data for disaster recovery \u2014 saved on this tablet every week by itself, and lost with the tablet: EMAIL the zipped copy to yourself to be protected. Opening it starts the restore",   // LABELS-2026-12-17 (Fred 14:53)   // BACKUP-2026-11-03 (Fred 11:38); BACKUPROW-2026-11-03 (Fred 17:41): in MAP RECOVERY
                 // QUICKFIX-2026-11-03 (#5): hidden for the 2.7e release -- not built; bring the row back when it is
                 // "restore" to "Restore maps as of a date \u2014 coming soon",   // RESTORESOON-2026-10-25 (Fred 21:03)   // NEW: replays a daily map recipe (ConvoyMapRecipe) -- restore not built yet
                 // HIDEREPAIR-2026-11-04 (Fred 13:49): satellite-era Refresh maps off the menu -- today's recipe (Saved map recipes > RESTORE MY MAPS) updates the maps

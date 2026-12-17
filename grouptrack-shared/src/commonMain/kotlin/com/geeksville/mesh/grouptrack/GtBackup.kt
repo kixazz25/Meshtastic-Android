@@ -92,7 +92,7 @@ object GtBackup {   // BACKUPDRFIX-2026-12-01
         val out = ArrayList<String>(); val files = ArrayList<Pair<String, String>>(); var failed = 0
         for ((type, label) in TYPES) {
             val g = try { h.exportCombined(type) } catch (e: Exception) { log.e { "BACKUP $type: ${e.message}" }; failed++; null } ?: continue
-            val name = (if (type == "trails") "GroupTrack_RIDER_TRAILS_" else "GroupTrack_" + type.uppercase() + "_") + day + ".gpx"
+            val name = (if (type == "trails") com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX /* RIDERDR-2026-12-17 */ else "GroupTrack_" + type.uppercase() + "_") + day + ".gpx"
             files.add(name to g.second); out.add(name + "  —  " + GtFmt.d(g.first) + " " + label)
         }
         val r = try { h.newestRecipe() } catch (e: Exception) { log.w { "recipe: ${e.message}" }; null }

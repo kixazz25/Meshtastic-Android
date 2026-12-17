@@ -292,12 +292,19 @@ class GtGpxImport(private val conn: SQLiteConnection, private val dataConn: SQLi
                                 when (res.second) {
                                     GtWrite.Decision.INSERT -> {
                                         insertedCount++; trailsAdded++   // ONEIMPORT-2026-11-04
+                                        // RIDERDR-2026-12-17 (Fred 15:18): the FILE NAME dictates rider trails -- the DR save's rider-trail
+                                        // file restores as rider trails, written exactly as the rider-trail writer writes them.
+                                        if (sourceName.startsWith(com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX)) {
+                                            com.grouptrack.shared.rider.GtRiderTrails.classifyRider(db, res.first, geom.hash,
+                                                env.trailClass.useOf(com.grouptrack.shared.rider.GtRiderTrails.CATEGORY), now) { msg -> logImport.w { msg } }
+                                        } else {
                                         try {
                                             db.setTrailClass(res.first, "OHV", "import", env.trailClass.useOf("OHV"), "PUBLIC")
                                         } catch (e: Exception) { logImport.w { "trail carto write: ${e.message}" } }
                                         try {
                                             db.insertTrailPropsImport(res.first, "import", geom.hash, "OHV", "yes", trailBatch, now)   // TRAILCLEAN-2026-11-04: + the batch
                                         } catch (e: Exception) { logImport.w { "trail_properties write: ${e.message}" } }
+                                        }   // RIDERDR-2026-12-17
                                         onProgress?.invoke("TRAIL: ${trailName ?: "(no name)"}")
                                     }
                                     GtWrite.Decision.ALIAS -> {

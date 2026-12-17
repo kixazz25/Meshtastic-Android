@@ -188,7 +188,6 @@ fun GtRouteDialogsLayer(onAiRoute: () -> Unit, backHandler: @Composable (Boolean
             subtitle = "Work in progress — not saved yet",
             sections = gtNotesFromNarrative(D.draftNotes(name)),
             onClose = { D.wipNotesOpen.value = false },
-            help = { hid -> TextButton(onClick = { chrome.openHelp(hid) }) { Text("HELP", color = Gt.accent, fontWeight = FontWeight.Bold) } },
         )
     }
 

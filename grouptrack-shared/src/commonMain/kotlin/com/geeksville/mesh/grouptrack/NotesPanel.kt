@@ -53,15 +53,6 @@ fun GtNotesPanel(
         "before you commit.",
     onClose: () -> Unit = {},
     /**
-     * NOTESMOVE-2026-11-19: HELP as a seam, not a direct call.
-     * The body used to call GtHelpButton("route.notes") directly, which is app-side (it needs
-     * GtHelp's link table). That is the ONE thing in these 214 lines that was not portable, and my
-     * "nothing Android-only here" check missed it because it looked for Context and android.* and
-     * not for an app-side SYMBOL. Default {} so the three Android call sites in RouteModule compile
-     * untouched; Android passes GtHelpButton, the iPad passes {} until the help table is shared.
-     */
-    help: @Composable (String) -> Unit = {},
-    /**
      * NOTESACTIONS-2026-09-03: what a rider can DO from here, without leaving.
      *
      * ⭐⭐ Fred, 09-03: *"it was frustrating to demo and have to navigate three
@@ -91,8 +82,7 @@ fun GtNotesPanel(
             ) {
                 Text(title.ifBlank { "Details" }, color = npGreen, fontSize = 17.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                help("route.notes")   // HOME1-2026-10-23: the HELP X standard (was CLOSE)
-                GtCloseButton(onClose)
+                GtStdHelpIssueClose("route.notes", onClose)   // STDCHROME-2026-12-17: the panel standard (was a help seam each host wired)
             }
             subtitle?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = npDim, fontSize = 12.5.sp, lineHeight = 18.sp,

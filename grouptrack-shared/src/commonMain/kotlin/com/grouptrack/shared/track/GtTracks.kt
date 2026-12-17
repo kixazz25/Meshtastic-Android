@@ -111,6 +111,57 @@ class GtTracks(private val conn: SQLiteConnection, private val dataConn: SQLiteC
     enum class AddOutcome { INSERT, DROP_NAME, DROP_ALIAS, ALIAS, NO_GEOMETRY, ERROR }
 
     companion object {
+        /** ARTIFACTOPS-2026-12-17: the track delete -- the rows by the shared writer, the <hash>.gpx file here -- callable without
+         *  an instance, so the shared GtArtifactOps needs no single-flight guard (Fred 16:32-16:33: a delete and a sync never run
+         *  together; the sync holds the file). Moved unchanged from the instance's deleteTrackFromDb, which now calls this. */
+        fun deleteTrackAndFile(writer: GtWrite, env: GtImportEnv, id: String) {
+            val logDel = gtLogger("TrackDelete")
+            val fs = env.files.fs
+            val geomHash = writer.deleteTrackFromDb(id)
+            val h = geomHash
+            if (h != null && h.isNotBlank()) {
+                try {
+                    val tracksDir = env.paths.tracksDir()   // MYTRACKSDB-2026-09-12
+                    val f = tracksDir / "$h.gpx"
+                    if (fs.exists(f)) {
+                        val ok = try { fs.delete(f, mustExist = true); true } catch (e: IOException) { false }   // File.delete(): false, never throws
+                        logDel.i { "file $h.gpx deleted=$ok" }
+                    } else {
+                        logDel.i { "file $h.gpx not present (no-op)" }
+                    }
+                } catch (e: Exception) { logDel.w { "file: ${e.message}" } }
+            } else {
+                logDel.i { "no geom_hash for $id -- no file to remove" }
+            }
+            logDel.i { "deleteTrackFromDb($id) complete" }
+        }
+
+        /** ARTIFACTOPS-2026-12-17: insertWaypoint without an instance (the trailhead of a track -> route). Moved unchanged. */
+        fun insertWaypointWith(db: GtImportDb, env: GtImportEnv, name: String, lat: Double, lon: Double, type: String): String {
+            val logWp = gtLogger("SpatialDb")
+            val id = env.ids.newId()
+            val ts = env.clock.nowInstant()
+            val g = GtGeom.pointLonLat(lon, lat)   // 2.7e pointWkt(lat, lon) = "POINT($lon $lat)"
+            val geometry = g.wkt
+            val nm = GtRead.notNamed(name)
+            val gh = g.hash
+            try {
+                db.insertWaypoint(id, nm, geometry, type.lowercase(), lat, lon, ts, gh)
+                logWp.i { "Inserted waypoint: $nm ($type) at ${GtJava.jd(lat)},${GtJava.jd(lon)}" }
+            } catch (e: Exception) {
+                logWp.e { "Waypoint insert failed: ${e.message}" }
+                // If column mismatch, try minimal insert
+                try {
+                    db.insertWaypointMinimal(id, nm, geometry, type.lowercase(), ts, gh)
+                    // Update bbox columns separately (may have been added by migration)
+                    db.setWaypointBbox(id, lat, lon)
+                } catch (e2: Exception) {
+                    logWp.e { "Waypoint fallback insert also failed: ${e2.message}" }
+                }
+            }
+            return id
+        }
+
         private val TRKPT = Regex("""<trkpt\b[^>]*\blat="([^"]+)"[^>]*\blon="([^"]+)"""")
         private val NAME = Regex("<name>([^<]*)</name>")   // 2.7e made it per file; one instance here -- same pattern, same match
 
@@ -284,29 +335,7 @@ class GtTracks(private val conn: SQLiteConnection, private val dataConn: SQLiteC
      * Returns the generated waypoint_id.
      * (STEP15D: moved with 15d per INVENTORY 3.3; [type] has no default here -- the front door keeps 2.7e's `= "other"`.)
      */
-    fun insertWaypoint(name: String, lat: Double, lon: Double, type: String): String {
-        val id = env.ids.newId()
-        val ts = env.clock.nowInstant()
-        val g = GtGeom.pointLonLat(lon, lat)   // 2.7e pointWkt(lat, lon) = "POINT($lon $lat)"
-        val geometry = g.wkt
-        val nm = GtRead.notNamed(name)
-        val gh = g.hash
-        try {
-            db.insertWaypoint(id, nm, geometry, type.lowercase(), lat, lon, ts, gh)
-            logWp.i { "Inserted waypoint: $nm ($type) at ${GtJava.jd(lat)},${GtJava.jd(lon)}" }
-        } catch (e: Exception) {
-            logWp.e { "Waypoint insert failed: ${e.message}" }
-            // If column mismatch, try minimal insert
-            try {
-                db.insertWaypointMinimal(id, nm, geometry, type.lowercase(), ts, gh)
-                // Update bbox columns separately (may have been added by migration)
-                db.setWaypointBbox(id, lat, lon)
-            } catch (e2: Exception) {
-                logWp.e { "Waypoint fallback insert also failed: ${e2.message}" }
-            }
-        }
-        return id
-    }
+    fun insertWaypoint(name: String, lat: Double, lon: Double, type: String): String = insertWaypointWith(db, env, name, lat, lon, type)   // ARTIFACTOPS-2026-12-17: ONE copy, in the companion
 
     // ===================================================================================================================================
     // resolveTrackAdd
@@ -562,23 +591,5 @@ class GtTracks(private val conn: SQLiteConnection, private val dataConn: SQLiteC
 
     /** STEP11: the rows (track, track_properties, aliases) by the shared code; the GPX file here.
      *  (STEP15D: the file part moved from SpatialDbManager, okio through the env -- INVENTORY 3.3 "deleteTrackFromDb".) */
-    fun deleteTrackFromDb(id: String) {
-        val geomHash = writer.deleteTrackFromDb(id)
-        val h = geomHash
-        if (h != null && h.isNotBlank()) {
-            try {
-                val tracksDir = env.paths.tracksDir()   // MYTRACKSDB-2026-09-12
-                val f = tracksDir / "$h.gpx"
-                if (fs.exists(f)) {
-                    val ok = try { fs.delete(f, mustExist = true); true } catch (e: IOException) { false }   // File.delete(): false, never throws
-                    logDel.i { "file $h.gpx deleted=$ok" }
-                } else {
-                    logDel.i { "file $h.gpx not present (no-op)" }
-                }
-            } catch (e: Exception) { logDel.w { "file: ${e.message}" } }
-        } else {
-            logDel.i { "no geom_hash for $id -- no file to remove" }
-        }
-        logDel.i { "deleteTrackFromDb($id) complete" }
-    }
+    fun deleteTrackFromDb(id: String) = deleteTrackAndFile(writer, env, id)   // ARTIFACTOPS-2026-12-17: ONE copy, in the companion (below the class head)
 }

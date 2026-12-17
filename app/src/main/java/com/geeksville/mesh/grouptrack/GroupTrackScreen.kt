@@ -1685,7 +1685,7 @@ fun GroupTrackScreen(
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
                 com.geeksville.mesh.convoy.ConvoyRideCreateScreen(
                     b = com.geeksville.mesh.convoy.androidRideCreateBridge(),
-                    initialRouteId = null,
+                    initialRouteId = com.geeksville.mesh.grouptrack.RideFormLauncher.routeId.value.ifEmpty { null },   // ROUTENOTESHOST-2026-12-17
                     onRideCreated = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
                     onBack = { com.geeksville.mesh.grouptrack.RideFormLauncher.close() },
                 )
@@ -1787,6 +1787,11 @@ fun GroupTrackScreen(
             // GTAI2-2026-10-23: the compare table draws on this page and puts these four layers back as they were.
             com.geeksville.mesh.grouptrack.GtRoute.wv = { webViewRef.value }
             com.geeksville.mesh.grouptrack.GtRoute.openDetail = { t, id -> pendingDetailType = t; pendingDetailId = id }   // HOME1-2026-10-23
+            // ROUTENOTESHOST-2026-12-17: the shared host's ROUTE DETAILS asks for the card through GtDetailOpen; this card host takes it.
+            androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtDetailOpen.id.value) {
+                val o = com.geeksville.mesh.grouptrack.GtDetailOpen
+                if (o.id.value.isNotEmpty()) { pendingDetailType = o.type.value; pendingDetailId = o.id.value; o.clear() }
+            }
             com.geeksville.mesh.grouptrack.GtRoute.addRide = { rid -> onAddRide("Route", rid) }   // ROUTERIDE-2026-11-05
             com.geeksville.mesh.grouptrack.GtRoute.layersNow = { listOf(trailState, trackState, waypointState, routeState) }
             // GTAI4B-2026-10-23: GtRoute.layersOnForAi / hideAll / restoreAll are set after gtSetDisplay (below) -- the FILTER's own functions.
@@ -2123,112 +2128,13 @@ fun GroupTrackScreen(
         // the taps still fail, the log we finally get is the next clue.
             gtLogger("DetailGate").d { "CONVOY gate type=$pendingDetailType id=$pendingDetailId" }
             if (pendingDetailId != null && pendingDetailType != null) {
-                ArtifactDetailPanel(
-                    // TRACKRIDE-CONVOY-2026-10-05 (Fred): ADD A RIDE (routes) and CREATE RIDE (tracks) on the RIDE map too -- the SAME panel
-                    // actions as the planner (ConvoyMapViewerScreen), the same track->route conversion, the same ride form.
-                    // No picture capture here: it would fit the map to the route, moving the rider's view away from the
-                    // carts; the ride form falls back to the drawn route line (RidePreview: "never blocks").
-                    onAddRide = { a: String, b: String -> onAddRide(a, b) },
-                    onCreateRideFromTrack = { tid: String, name: String, desc: String, th: com.geeksville.mesh.convoy.RouteTrailhead ->
-                        coroutineScope.launch {
-                            val rid = ConvoyArtifactOps.trackToRoute(context, tid, name, desc, th)
-                            if (rid == null) {
-                                android.widget.Toast.makeText(context, "Could not make a route from this track", android.widget.Toast.LENGTH_LONG).show()
-                            } else {
-                                pendingDetailId = null; pendingDetailType = null
-                                onAddRide("Route", rid)
-                            }
-                        }
-                    },
+                // CARDHOST-2026-12-17: the details card -- the ONE shared host (GtArtifactDetailHost). Android passes the map JS, its open
+                // SELECT list's bookkeeping after a delete, and FIT (the map's layer state is still this screen's own).
+                com.geeksville.mesh.grouptrack.GtArtifactDetailHost(
                     artifactType = pendingDetailType!!,
                     id = pendingDetailId!!,
-                    mapKey = MapStateStore.rideKey(),   // PERSISTKEY-2026-10-23
-                    // IOSARTIFACT-2026-11-19: was fitWebView = webViewRef.value. Android supplies the
-                    // redraw and the four database reads the panel used to make for itself.
-                    onRefreshMap = { mapJs("triggerViewportUpdate()") },
-                    trackStart = { tid -> ConvoyArtifactOps.trackStart(tid) },
-                    trailheadsNear = { lat, lon, mi ->
-                        SpatialDbManager.trailheadsNear(lat, lon, mi).map {
-                            com.geeksville.mesh.convoy.RouteTrailhead(it.name, it.lat, it.lon, false)
-                        }
-                    },
-                    insertTrailhead = { nm, lat, lon -> SpatialDbManager.insertWaypoint(nm, lat, lon, "trailhead") },
-                    routeNameExists = { n -> SpatialDbManager.routeNameExists(n) },
-                    // IOSARTIFACT-2026-11-19: HELP is Android's (GtHelpButton needs a Context).
-                    help = { hid -> com.geeksville.mesh.grouptrack.GtHelpButton(hid) },
-                    // HOME1-2026-10-23: the planner's OVERVIEW (a saved route's narrative) and BUILD FROM RECIPE, on ONE MAP's detail card.
-                    onShowNotes = if (pendingDetailType == "Routes") {
-                        { rid -> pendingDetailId = null; pendingDetailType = null; com.geeksville.mesh.grouptrack.GtRoute.savedNotesRouteId.value = rid }
-                    } else null,
-                    onBuildFromRecipe = if (pendingDetailType == "Routes" &&
-                        pendingDetailId?.let { SpatialDbManager.routeRecipe(it) != null } == true) {
-                        { rid -> pendingDetailId = null; pendingDetailType = null; com.geeksville.mesh.grouptrack.GtRoute.buildFromRecipe(context, rid) }
-                    } else null,
-                    onLoadDetail = { t, did -> SpatialDbManager.getArtifactDetail(t, did) },
-                    onLoadAliases = { t, did -> SpatialDbManager.getAliasesFor(t, did) },
-                    // [2026-06-20] Full action parity on convoy. Handlers mirror planning
-                    // (ConvoyMapViewerScreen) verbatim; the ONLY divergence is the table is
-                    // keyed off pendingDetailType (detail can open from SEARCH, where
-                    // activeListType is null), not activeListType. Refresh uses convoy's
-                    // existing onViewportChanged JS round-trip.
-                    onRename = { id, newName ->
-                        val capType = pendingDetailType
-                        if (capType != null) coroutineScope.launch { ConvoyArtifactOps.rename(context, capType, id, newName); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
-                    },
-                    onDelete = { id ->
-                        val capType = pendingDetailType
-                        if (capType != null) coroutineScope.launch {
-                            ConvoyArtifactOps.delete(context, capType, id)
-                            artifactList = artifactList.filter { it["id"] != id }
-                            selectedArtifactIds = selectedArtifactIds - id
-                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-                        }
-                    },
-                    onShare = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.share(context, capType, id) } },
-                    onExport = { id -> val capType = pendingDetailType; if (capType != null) coroutineScope.launch { ConvoyArtifactOps.export(context, capType, id) } },
-                    onDownloadMaps = { hash ->
-                        // [V2.6a-CONVOY-DLPANEL] invoke the standard confirm panel (was old direct-queue)
-                        Thread {
-                            val bb = SpatialDbManager.getTrackBbox(context, hash)
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                if (bb != null && bb.isValid) {
-                                    pendingDetailId = null; pendingDetailType = null  // [V2.6a-DLPANEL-CLOSE] close detail when panel opens (mirror viewer)
-                                    downloadBbox = bb
-                                    showDownloadConfirm = true
-                                } else {
-                                    android.widget.Toast.makeText(context,
-                                        "No map area for this track",
-                                        android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }.start()
-                    },
-                    // CORRIDOR-WIRING-2026-07-24: same prompt as area, different
-                    // submission. The bbox is for DISPLAY in the dialog only.
-                    onDownloadCorridor = { hash ->
-                        Thread {
-                            // ROUTECORR-2026-08-10C: tracks then routes - a route needs a box too.
-                            // The onDownloadMaps lambda above is the AREA path and
-                            // stays tracks-only.
-                            val bb = SpatialDbManager.getCorridorBbox(context, hash)
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                if (bb != null && bb.isValid) {
-                                    pendingDetailId = null; pendingDetailType = null
-                                    pendingCorridorHash = hash
-                                    downloadBbox = bb
-                                    showDownloadConfirm = true
-                                } else {
-                                    android.widget.Toast.makeText(context,
-                                        "No geometry stored for this item",
-                                        android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }.start()
-                    },
-                    onChangeType = { id, newType ->
-                        coroutineScope.launch { ConvoyArtifactOps.changeType(context, id, newType); mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }
-                    },
-                    onDeleteAlias = { aliasId -> coroutineScope.launch { ConvoyArtifactOps.deleteAlias(context, aliasId) } },
+                    js = { s -> mapJs(s) },
+                    onDeleted = { did -> artifactList = artifactList.filter { it["id"] != did }; selectedArtifactIds = selectedArtifactIds - did },
                     onDismiss = { fittedType, fittedId ->
                         if (fittedType != null && fittedId != null) {
                             gtFitOne(fittedType, fittedId)   // SEARCHFIT2-2026-11-03: the one FIT, shared with the search

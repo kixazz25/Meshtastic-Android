@@ -118,6 +118,21 @@ class GtRiderTrails(private val conn: SQLiteConnection, private val dataConn: SQ
          *  published source, and is what a provenance filter would key on. */
         const val SOURCE_ID = "rides"
 
+        /** RIDERDR-2026-12-17 (Fred 15:18): the DR save's rider-trail file name starts with this, and the FILE NAME is what makes
+         *  an imported trail file rider trails. One constant: GtBackup names the file with it, GtGpxImport reads it. */
+        const val DR_FILE_PREFIX = "GroupTrack_RIDER_TRAILS_"
+
+        /** RIDERDR-2026-12-17: what makes a stored trail a RIDER trail -- the two writes writeOne has always done, in one place so the
+         *  DR restore (GtGpxImport) writes exactly the same. Each write is tried on its own, as writeOne did. */
+        fun classifyRider(db: GtImportDb, trailId: String, hash: String, useType: String, now: String, warn: (String) -> Unit) {
+            try {
+                db.setTrailClass(trailId, CATEGORY, CATEGORY, useType, "PUBLIC")
+            } catch (e: Exception) { warn("spatial carto write: ${e.message}") }
+            try {
+                db.insertTrailPropsRider(trailId, SOURCE_ID, hash, CATEGORY, "yes", now)
+            } catch (e: Exception) { warn("trail_properties write: ${e.message}") }
+        }
+
         /**
          * Candidate trails are selected by the track's own bounding box, grown by
          * this much (~110 m) so a trail just outside it can still anchor a point
@@ -347,18 +362,11 @@ class GtRiderTrails(private val conn: SQLiteConnection, private val dataConn: SQ
         val trailId = res.first
         if (res.second != GtWrite.Decision.INSERT) return false
 
-        try {
-            // RIDEROUT-2026-10-24 (Fred 15:19): written COMPLETE -- motorized (a UTV drove it), and with no land classification
-            // a trail from tracks is PUBLIC. Nothing waits for step 8 or the launch catch-up job.
-            db.setTrailClass(trailId, CATEGORY, CATEGORY, env.trailClass.useOf(CATEGORY), "PUBLIC")
-        } catch (e: Exception) { log.w { "spatial carto write: ${e.message}" } }
-
-        // source_unique_id is the geometry hash: stable across re-runs, unique
-        // per geometry, so the INSERT OR IGNORE on (source_id, source_unique_id)
-        // drops an exact repeat without needing a lookup first.   (STEP15C: not so -- see the header, D3.)
-        try {
-            db.insertTrailPropsRider(trailId, SOURCE_ID, hash, CATEGORY, "yes", now)
-        } catch (e: Exception) { log.w { "trail_properties write: ${e.message}" } }
+        // RIDEROUT-2026-10-24 (Fred 15:19): written COMPLETE -- motorized (a UTV drove it), and with no land classification
+        // a trail from tracks is PUBLIC. Nothing waits for step 8 or the launch catch-up job.
+        // source_unique_id is the geometry hash: stable across re-runs, unique per geometry.   (STEP15C: see the header, D3.)
+        // RIDERDR-2026-12-17: the two writes now live in classifyRider (shared with the DR restore) -- same order, same logs.
+        classifyRider(db, trailId, hash, env.trailClass.useOf(CATEGORY), now) { m -> log.w { m } }
 
         return true
     }
