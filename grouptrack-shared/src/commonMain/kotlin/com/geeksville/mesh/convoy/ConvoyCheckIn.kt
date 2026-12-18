@@ -148,7 +148,7 @@ fun CheckInSheet(onDone: (GtRideStore.CheckIn, Boolean) -> Unit, onCancel: () ->
                         FilterChip(selected = picked && chosen?.rideId == r.rideId,
                             onClick = { chosen = r; picked = true; role = defaultRole(r) },
                             label = { Text((if (r.date == today) "TODAY \u00b7 " else "") + r.name + " \u00b7 " + r.date +
-                                (if (r.startTime.isNotBlank()) " " + r.startTime else "") +
+                                (if (r.startTime.isNotBlank()) " " + com.grouptrack.shared.ride.GtRideTime.display(r.startTime) else "") +   // T5DATA
                                 (if (r.organizerName.isNotBlank()) " \u00b7 " + r.organizerName else "")) })
                     }
                 }

@@ -551,6 +551,7 @@ object GtRideStore {
         rideName: String,
         rideDate: String,
         startTime: String,
+        timeZone: String,   // T5DATA-2026-12-18: the ride's NAMED zone (America/Denver). REQUIRED, no default (CODE RULE 1)
         description: String,
         zipCode: String,
         isPublic: Boolean,
@@ -590,12 +591,12 @@ object GtRideStore {
                 "INSERT INTO rides (ride_id, organizer_id, organizer_name, route_id, " +
                     "ride_name, ride_date, start_time, description, zip_code, is_public, " +
                     "config_mode, config_id, expires_at, " +
-                    "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "created_at, updated_at, time_zone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",   // T5DATA-2026-12-18: + time_zone
                 listOf<Any?>(
                     id, me.userId, leaderName, routeId,
-                    rideName.trim(), rideDate.trim(), startTime.trim(), description.trim(),
+                    rideName.trim(), rideDate.trim(), GtRideTime.normalize(startTime), description.trim(),   // T5DATA: "HH:mm"
                     zipCode.trim(), if (isPublic) 1 else 0,
-                    mode, cfgId, expires, now, now
+                    mode, cfgId, expires, now, now, timeZone.trim()
                 )
             )
             log.i { "RIDECREATE-2026-09-22: ride saved $id name=$rideName route=$routeId" }
@@ -641,7 +642,7 @@ object GtRideStore {
             }
         } }
         log.i { "CHECKINRIDES: $rows rides in the table, ${out.size} not removed (expires_at e.g. '$sample')" }
-        out.sortedWith(compareByDescending<RideChoice> { it.date }.thenByDescending { it.startTime })
+        out.sortedWith(compareByDescending<RideChoice> { it.date }.thenByDescending { GtRideTime.sortKey(it.startTime) })   // T5DATA-2026-12-18: by the time, not the text
     } catch (e: Exception) { log.w { "CHECKIN: openRecentRides failed: ${e.message}" }; emptyList() }
 
     /** CHECKINRIDES: removed = past its expiry. expires_at as a date ("2026-10-28..."), a timestamp (s or ms), or missing
@@ -852,12 +853,14 @@ object GtRideStore {
                 exec(db,
                     "INSERT INTO rides (ride_id, organizer_id, organizer_name, route_id, " +
                         "ride_name, ride_date, start_time, description, zip_code, is_public, " +
-                        "config_mode, config_id, expires_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "config_mode, config_id, expires_at, created_at, updated_at, time_zone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",   // T5DATA-2026-12-18
                     listOf<Any?>(
-                        id, creatorId, creatorName, routeId, s("name"), date, s("startTime"), s("description"), s("zipCode"),
+                        id, creatorId, creatorName, routeId, s("name"), date, GtRideTime.normalize(s("startTime")), s("description"), s("zipCode"),
                         if (j.optJSONObject("ride")?.optBoolean("isPublic", false) == true) 1 else 0,   // RIDEPUBLIC-2026-09-27: from the file (older files: private)
                         "unique", j.optJSONObject("network") /* CLOSEFIX-2026-09-26: the CHECK allows inherit_org|inherit_leader|unique */?.optString("id")?.takeIf { it.isNotBlank() && it != "null" },
-                        expiresFor(date), s("createdAt").ifEmpty { nowUtc() }, nowUtc()
+                        expiresFor(date), s("createdAt").ifEmpty { nowUtc() }, nowUtc(),
+                        // T5DATA-2026-12-18 (Fred 10:14): a package from an older version has no zone -- it takes THIS phone's zone
+                        s("timeZone").ifEmpty { GtRideTime.deviceZoneId() }
                     )
                 )
                 rows += id
@@ -936,16 +939,17 @@ object GtRideStore {
     /** EDITRIDE-2026-09-27: what the edit form shows. unique = the ride has its own network (config_id). */
     // STEP14 CODE RULE 1 (2.7e's): configId null = the ride has no config_id (a ride legitimately has no network -- see the file head).
     data class EditRide(val name: String, val date: String, val startTime: String, val description: String,
-                        val isPublic: Boolean, val routeId: String, val unique: Boolean, val configId: String?)
+                        val isPublic: Boolean, val routeId: String, val unique: Boolean, val configId: String?,
+                        val timeZone: String)   // T5DATA-2026-12-18: "" = not converted yet (the start-up conversion fills it)
 
     /** EDITRIDE-2026-09-27: one ride, for the edit form. Null only if it is not on this tablet. */
     fun rideForEdit(rideId: String): EditRide? = try {
         env.dataDb()?.let { db -> rawQuery(db,
-            "SELECT ride_name, ride_date, start_time, description, is_public, route_id, config_mode, config_id FROM rides WHERE ride_id = ?",
+            "SELECT ride_name, ride_date, start_time, description, is_public, route_id, config_mode, config_id, COALESCE(time_zone,'') FROM rides WHERE ride_id = ?",
             listOf(rideId)) { c ->
             if (!c.step()) null
             else EditRide(str(c, 0) ?: "", str(c, 1) ?: "", str(c, 2) ?: "", str(c, 3) ?: "",
-                int(c, 4) == 1, str(c, 5) ?: "", str(c, 6) == "unique", str(c, 7))
+                int(c, 4) == 1, str(c, 5) ?: "", str(c, 6) == "unique", str(c, 7), str(c, 8) ?: "")
         } }
     } catch (e: Exception) { log.w { "EDITRIDE: rideForEdit failed: ${e.message}" }; null }
 
@@ -965,6 +969,7 @@ object GtRideStore {
     /** Changes an IN-PROGRESS ride. Refused once distributed (then only the date may change). */
     fun updateRide(
         rideId: String, rideName: String, rideDate: String, startTime: String,
+        timeZone: String,   // T5DATA-2026-12-18: REQUIRED (CODE RULE 1)
         description: String, zipCode: String, isPublic: Boolean, routeId: String
     ): Boolean {
         if (isDistributed(rideId)) {
@@ -973,12 +978,12 @@ object GtRideStore {
         val db = env.dataDb() ?: return false
         return try {
             exec(db,
-                "UPDATE rides SET ride_name=?, ride_date=?, start_time=?, description=?, zip_code=?, " +
+                "UPDATE rides SET ride_name=?, ride_date=?, start_time=?, description=?, zip_code=?, time_zone=?, " +   // T5DATA-2026-12-18
                     "is_public=?, route_id=?, expires_at=?, updated_at=? " +
                     "WHERE ride_id=? AND distributed_at IS NULL",
                 listOf<Any?>(
-                    rideName.trim(), rideDate.trim(), startTime.trim(), description.trim(),
-                    zipCode.trim(), if (isPublic) 1 else 0, routeId, expiresFor(rideDate), nowUtc(), rideId
+                    rideName.trim(), rideDate.trim(), GtRideTime.normalize(startTime), description.trim(),
+                    zipCode.trim(), timeZone.trim(), if (isPublic) 1 else 0, routeId, expiresFor(rideDate), nowUtc(), rideId
                 )
             )
             true
@@ -1053,18 +1058,20 @@ object GtRideStore {
     data class RideListRow(
         val rideId: String, val rideName: String, val rideDate: String,
         val organizerId: String, val organizerName: String, val distributedAt: String,
+        val startTime: String, val timeZone: String,   // T5RIDELIST-2026-12-18 (Fred 11:24): the list shows the start
     )
 
     fun ridesForList(): List<RideListRow> = try {
         val out = ArrayList<RideListRow>()
         env.dataDb()?.let { db -> rawQuery(db,
             "SELECT ride_id, ride_name, ride_date, COALESCE(organizer_id,''), COALESCE(organizer_name,''), " +
-                "COALESCE(distributed_at,'') FROM rides WHERE COALESCE(status,'open') <> 'expired' ORDER BY created_at DESC LIMIT 200",
+                "COALESCE(distributed_at,''), COALESCE(start_time,''), COALESCE(time_zone,'') " +   // T5RIDELIST-2026-12-18
+                "FROM rides WHERE COALESCE(status,'open') <> 'expired' ORDER BY created_at DESC LIMIT 200",
             emptyList()) { c ->
             while (c.step()) {
                 val id = str(c, 0) ?: continue
                 out += RideListRow(id, str(c, 1) ?: "Ride", str(c, 2) ?: "",
-                    str(c, 3) ?: "", str(c, 4) ?: "", str(c, 5) ?: "")
+                    str(c, 3) ?: "", str(c, 4) ?: "", str(c, 5) ?: "", str(c, 6) ?: "", str(c, 7) ?: "")
             }
         } }
         out
@@ -1166,11 +1173,11 @@ object GtRideJson {
         val r: Array<String?> = try {
             rawQuery(db,
                 "SELECT ride_id, organizer_name, org_name, route_id, ride_name, ride_date, " +
-                    "start_time, description, zip_code, config_id, expires_at, created_at, is_public " +   // RIDEPUBLIC-2026-09-27
+                    "start_time, description, zip_code, config_id, expires_at, created_at, is_public, time_zone " +   // RIDEPUBLIC-2026-09-27 / T5DATA
                     "FROM rides WHERE ride_id = ?", listOf(rideId)
             ) { c ->
                 if (!c.step()) null
-                else Array(13) { i -> str(c, i) }   // STEP14: `if (c.isNull(i)) null else c.getString(i)` -- cellText is null for NULL
+                else Array(14) { i -> str(c, i) }   // T5DATA-2026-12-18: [13] = time_zone   // STEP14: `if (c.isNull(i)) null else c.getString(i)` -- cellText is null for NULL
             }
         } catch (e: Exception) {
             log.e { "ride read failed: ${e.message}" }; null
@@ -1181,6 +1188,7 @@ object GtRideJson {
             .put("name", nul(txt(r[4])))
             .put("date", nul(txt(r[5])))
             .put("startTime", nul(txt(r[6])))
+            .put("timeZone", nul(txt(r[13])))   // T5DATA-2026-12-18: the ride's named zone (older versions ignore it)
             .put("description", nul(txt(r[7])))
             .put("zipCode", nul(txt(r[8])))
             .put("isPublic", JsonPrimitive(r[12] == "1"))   // RIDEPUBLIC-2026-09-27: every rider's tablet needs it at the end of the ride
@@ -1272,6 +1280,11 @@ object GtRideJson {
                         JsonObject(LinkedHashMap<String, JsonElement>(parseObject(n)).also { it.remove("recipe") })
                     })
                 else JsonNull)
+            // T5CALFIX-2026-12-18 (Fred 11:59): the ride's DURATION RANGE travels with the ride -- the narrative does not
+            // (INCLUDE_NARRATIVE). Older versions ignore the key.
+            GtRideTime.hours(env.spatial.routeNotes(routeId))?.let { (lo, hi) ->
+                ride.put("durationHours", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(lo), JsonPrimitive(hi))))
+            }
         }
 
         val json = OrgObj()
@@ -1294,6 +1307,97 @@ object GtRideJson {
         .replace("\"", "&quot;")
 
     /** The trailhead = the recipe's anchor (the waypoint the route was anchored on). */
+    /**
+     * T5INVITE-2026-12-18 / T5CAL-2026-12-18 (2.8 STEP 22): the ride's CALENDAR ENTRY, built from the ride PACKAGE -- the same bytes
+     * the leader sends and every rider imports, so every calendar gets the same entry: the start in the ride's zone, the end = start +
+     * the high end of the duration range (the route's narrative), the trailhead (the recipe's anchor) as the place, the description.
+     * ONE event feeds the invite's .ics AND the phone's add-to-calendar screen (GtRideCalendar). A package without a zone (an older
+     * version's) is read in this phone's zone (Fred 12-18 10:14). A ride with no readable time is an ALL-DAY entry.
+     * CODE RULE 1: null = not a readable ride file, or a ride with NO DATE -- nothing to put in a calendar.
+     */
+    fun calendar(packageText: String, nowMs: Long): GtCalendarEvent? {
+        val root = try { parseObject(packageText) } catch (e: Exception) { return null }
+        val ride = root.optJSONObject("ride") ?: return null
+        val data = root.optJSONObject("rideData")
+        val recipe = data?.optJSONObject("recipe")
+        fun s(o: JsonObject?, k: String): String = o?.optString(k, "")?.takeIf { it != "null" }.orEmpty()
+        val date = s(ride, "date"); if (date.isBlank()) return null
+        val time = s(ride, "startTime"); val name = s(ride, "name"); val notes = s(ride, "description")
+        val gpx = s(data, "gpx")
+        // T5CALFIX-2026-12-18 (Fred 11:59): the TRAILHEAD -- the recipe's anchor, else the ride's trailhead waypoint, else the described one.
+        val th = trailheadOf(recipe, gpx, notes)
+        val lat = th.lat; val lon = th.lon; val place = th.name
+        val zone = s(ride, "timeZone").ifBlank { GtRideTime.deviceZoneId() }
+        // T5CALFIX-2026-12-18 (Fred 11:59): the DURATION RANGE -- carried by the ride, else the route's notes, else the route's miles.
+        val hours = durationOf(ride) ?: GtRideTime.hours(data?.optJSONObject("narrative")?.toString()) ?: gpxHours(gpx)
+        val at = GtRideTime.epochSeconds(zone, date, time)
+        val day = GtRideTime.epochSeconds("UTC", date, "00:00") ?: return null
+        val start = (at ?: day) * 1000L
+        val end = if (at == null) start + 86_400_000L else start + GtRideIcs.durationMinutes(hours) * 60_000L
+        return GtCalendarEvent(s(ride, "rideId"), name.ifBlank { "GroupTrack ride" }, start, end, at == null, zone,
+            GtRideIcs.location(place, lat, lon),
+            GtRideIcs.description(date, time, zone, hours, at != null, notes),
+            GtRideInvite.dayLong(date) + (if (at != null) ", " + GtRideTime.scheduledText(zone, date, time) else " (all day)"),
+            GtRideIcs.build(s(ride, "rideId"), name, date, time, zone, hours, place, lat, lon, notes, nowMs),
+            GtRideIcs.fileName(GtRideInvite.label(name, date)))
+    }
+
+    // ---- T5CALFIX-2026-12-18: the trailhead and the duration, read from the ride PACKAGE ------------------------------------
+    private class Trailhead(val name: String, val lat: Double?, val lon: Double?)
+    private val ATTR_LAT = Regex("lat=\"([-0-9.]+)\"")
+    private val ATTR_LON = Regex("lon=\"([-0-9.]+)\"")
+    private val TAG_NAME = Regex("<name>([\\s\\S]*?)</name>")
+    private val TAG_TYPE = Regex("<type>([\\s\\S]*?)</type>")
+    private val TRKPT = Regex("<(?:trkpt|rtept)\\b[^>]*>")
+    private fun unxml(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+
+    /** The recipe's anchor; else the GPX waypoint typed or named "trailhead" (trailheadWpt writes type trailhead); else the
+     *  description's "Trailhead: ..." line (a name, no position). Name "" = no trailhead known. */
+    private fun trailheadOf(recipe: JsonObject?, gpx: String, notes: String): Trailhead {
+        val la = recipe?.optDouble("anchorLat", Double.NaN)?.takeIf { !it.isNaN() }
+        val lo = recipe?.optDouble("anchorLon", Double.NaN)?.takeIf { !it.isNaN() }
+        if (la != null && lo != null)
+            return Trailhead(recipe?.optString("anchorName", "")?.takeIf { it != "null" }.orEmpty().ifBlank { "Trailhead" }, la, lo)
+        for (m in WPT.findAll(gpx)) {
+            val w = m.value
+            val nm = unxml(TAG_NAME.find(w)?.groupValues?.get(1)?.trim().orEmpty())
+            val ty = TAG_TYPE.find(w)?.groupValues?.get(1)?.trim().orEmpty()
+            if (ty.contains("trailhead", true) || nm.contains("trailhead", true))
+                return Trailhead(nm.ifBlank { "Trailhead" }, ATTR_LAT.find(w)?.groupValues?.get(1)?.toDoubleOrNull(),
+                    ATTR_LON.find(w)?.groupValues?.get(1)?.toDoubleOrNull())
+        }
+        val line = notes.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("Trailhead:", true) }
+        return Trailhead(line?.substringAfter(':')?.trim().orEmpty(), null, null)
+    }
+
+    /** ride.durationHours [low, high] (written by build() since T5CALFIX). null = an older package. */
+    private fun durationOf(ride: JsonObject): Pair<Double, Double>? {
+        val a = ride["durationHours"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val lo = (a.getOrNull(0) as? JsonPrimitive)?.content?.toDoubleOrNull()
+        val hi = (a.getOrNull(1) as? JsonPrimitive)?.content?.toDoubleOrNull()
+        return if (lo != null && hi != null && hi > 0.0) minOf(lo, hi) to maxOf(lo, hi) else null
+    }
+
+    /** The route's miles in the ride's own GPX at the planner's 12-18 mph (GtRideTime's rule). null = no route points. */
+    private fun gpxHours(gpx: String): Pair<Double, Double>? {
+        var miles = 0.0; var pla = Double.NaN; var plo = Double.NaN
+        for (m in TRKPT.findAll(gpx)) {
+            val la = ATTR_LAT.find(m.value)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
+            val lo = ATTR_LON.find(m.value)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
+            if (!pla.isNaN()) {
+                val r = 3958.8; val dLa = (la - pla) * kotlin.math.PI / 180; val dLo = (lo - plo) * kotlin.math.PI / 180
+                val h = kotlin.math.sin(dLa / 2).let { it * it } + kotlin.math.cos(pla * kotlin.math.PI / 180) *
+                    kotlin.math.cos(la * kotlin.math.PI / 180) * kotlin.math.sin(dLo / 2).let { it * it }
+                miles += 2 * r * kotlin.math.asin(kotlin.math.sqrt(h.coerceIn(0.0, 1.0)))
+            }
+            pla = la; plo = lo
+        }
+        return if (miles <= 0.0) null else (miles / GtRideTime.MPH_HIGH) to (miles / GtRideTime.MPH_LOW)
+    }
+
+    /** The invite's 4th attachment (T5INVITE): the same entry's .ics text. */
+    fun ics(packageText: String, nowMs: Long): String? = calendar(packageText, nowMs)?.ics
+
     private fun trailheadWpt(recipe: JsonObject?): String? {
         if (recipe == null || !recipe.has("anchorLat") || !recipe.has("anchorLon")) return null
         val lat = recipe.optDouble("anchorLat", Double.NaN)
@@ -1493,6 +1597,7 @@ object GtRideImport {
             if (!fs.rename(tmp, out)) throw IllegalStateException("rename failed")
             val outLength = fs.length(out)   // STEP14: read here, where 2.7e's log line read out.length()
             log.i { "RIDEIMPORT3-2026-09-25: stored ${fs.name(out)} ($outLength bytes)" }
+            GtRideCalendar.ask(GtRideJson.calendar(content, GtRideCalendar.nowMs()), GtRideCalendar.IMPORTED)   // T5CAL-2026-12-18
             val gpx = rideJson.optJSONObject("rideData")?.optString("gpx", "")
                 ?.takeIf { it.isNotBlank() && it != "null" }
             if (gpx == null) {

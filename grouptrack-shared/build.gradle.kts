@@ -45,6 +45,7 @@ kotlin {
             api("androidx.sqlite:sqlite:2.5.2")                  // the SQLiteConnection interface (part of this module's API)
             implementation(libs.kotlinx.serialization.json)     // org.json replacement (JsonElement API only, no plugin)
             implementation(libs.kotlinx.coroutines.core)        // STEP17G2E2A: the state data queue (coroutines in commonMain)
+            implementation(libs.kotlinx.datetime)               // T5BASE-2026-12-18: a ride's zone offset FOR ITS DATE (STEP 22 rule 1)
             // VMLIB-2026-12-05 (Fred 12-05 20:45, step 3d): ConvoyViewModel moves to shared code as written -- it IS a ViewModel, so the shared
             // module needs the multiplatform ViewModel (androidx 2.10.0, the version the app already uses; iOS included). api: the app's
             // Hilt subclass extends the shared view model, so the type is part of this module's API.

@@ -84,6 +84,7 @@ object RidesLauncher {
 private class RideLine(
     val id: String, val name: String, val date: String, val creatorName: String,
     val sent: Boolean, val mine: Boolean, val complete: Boolean,
+    val start: String,   // T5RIDELIST-2026-12-18: "8:00 AM Mountain"; "" = no time
 ) {
     val owner: String get() = creatorName.ifBlank { "another rider" }
     val state: String get() = when {
@@ -115,7 +116,9 @@ private fun loadRideLines(b: RidesBridge): List<RideLine> {
             // Complete = the writer's own check for MY rides; a received ride carries its network in its file.
             val complete = if (mine) GtRideJson.build(b.files, r.rideId)?.missing?.isEmpty() == true else true
             RideLine(r.rideId, r.rideName, r.rideDate, r.organizerName,
-                r.distributedAt.isNotBlank(), mine, complete)
+                r.distributedAt.isNotBlank(), mine, complete,
+                if (r.startTime.isBlank()) "" else com.grouptrack.shared.ride.GtRideTime.display(r.startTime) +
+                    (if (r.timeZone.isBlank()) "" else " " + com.grouptrack.shared.ride.GtRideTime.shortLabel(r.timeZone)))   // T5RIDELIST-2026-12-18
         }
     } catch (e: Exception) {
         gtLogger("Rides").w { "RIDESLIST: load failed: ${e.message}" }; emptyList()
@@ -185,7 +188,8 @@ fun RidesScreen(b: RidesBridge, onClose: () -> Unit) {
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(r.name, color = if (on) Gt.text else RLINK, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("${r.date.ifBlank { "no date" }} \u2022 ${r.state}", color = RLDIM, fontSize = 12.sp)
+                    Text("${r.date.ifBlank { "no date" }}" + (if (r.start.isNotBlank()) " \u00b7 " + r.start else "") +   // T5RIDELIST
+                        " \u2022 ${r.state}", color = RLDIM, fontSize = 12.sp)
                 }
                 if (on) {
                     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -197,6 +201,8 @@ fun RidesScreen(b: RidesBridge, onClose: () -> Unit) {
                         }, enabled = !r.mine || r.complete)   // WWRMENU-2026-09-30 (Fred): Share, not Send
                         com.geeksville.mesh.grouptrack.GtButton("EDIT", { editing = selected }, enabled = r.mine)   /* EDITRIDE-2026-09-27 */
                         com.geeksville.mesh.grouptrack.GtButton("DELETE", { confirmDelete = r })
+                        // T5CAL-2026-12-18 (Fred 11:27): any ride with a date -- mine or received -- into this phone's calendar.
+                        com.geeksville.mesh.grouptrack.GtButton("CALENDAR", { message = com.grouptrack.shared.ride.GtRideCalendar.addRide(b.files, r.id) }, enabled = r.date.isNotBlank())
                     }
                     if (r.mine && !r.complete) Text("Incomplete rides cannot be shared yet.", color = RLDIM, fontSize = 12.sp)
                 }

@@ -58,6 +58,7 @@ object ConvoyRideStore {
         rideName: String,
         rideDate: String,
         startTime: String,
+        timeZone: String,   // T5DATA-2026-12-18: REQUIRED (CODE RULE 1)
         description: String,
         zipCode: String,
         isPublic: Boolean,
@@ -65,7 +66,7 @@ object ConvoyRideStore {
         // choice -- the organizer's own network; a value is the ride-only network generated when the rider toggled.
         rideNetworkId: String?,
         routeId: String
-    ): String? = Shared.saveRide(rideName, rideDate, startTime, description, zipCode, isPublic, rideNetworkId, routeId)
+    ): String? = Shared.saveRide(rideName, rideDate, startTime, timeZone, description, zipCode, isPublic, rideNetworkId, routeId)
 
     // ---- CHECKIN-2026-09-27 (Fred): the pre-ride check-in and the end of the ride (types: 2.7e's, field for field) ----
     data class RideChoice(val rideId: String, val name: String, val date: String, val startTime: String,
@@ -132,8 +133,9 @@ object ConvoyRideStore {
     /** Changes an IN-PROGRESS ride. Refused once distributed (then only the date may change). */
     fun updateRide(
         rideId: String, rideName: String, rideDate: String, startTime: String,
+        timeZone: String,   // T5DATA-2026-12-18
         description: String, zipCode: String, isPublic: Boolean, routeId: String
-    ): Boolean = Shared.updateRide(rideId, rideName, rideDate, startTime, description, zipCode, isPublic, routeId)
+    ): Boolean = Shared.updateRide(rideId, rideName, rideDate, startTime, timeZone, description, zipCode, isPublic, routeId)
 
     /** The ONLY change allowed after distribution. Moves the expiry with it. */
     fun updateRideDate(rideId: String, rideDate: String): Boolean = Shared.updateRideDate(rideId, rideDate)

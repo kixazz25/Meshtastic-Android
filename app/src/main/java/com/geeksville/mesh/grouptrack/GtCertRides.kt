@@ -195,9 +195,9 @@ object GtCertRides {
         override fun rideFile(rideId: String): String = GtRideJson.rideFile(fs, rideId)
         override fun mergeWpts(gpx: String, wpts: String): String = GtRideJson.mergeWpts(gpx, wpts)
         override fun saveRide(n: String, d: String, st: String, desc: String, zip: String, pub: Boolean, net: String?, route: String): String? =
-            s.saveRide(n, d, st, desc, zip, pub, net, route)
+            s.saveRide(n, d, st, "America/Denver", desc, zip, pub, net, route)   // T5DATA
         override fun updateRide(id: String, n: String, d: String, st: String, desc: String, zip: String, pub: Boolean, route: String): Boolean =
-            s.updateRide(id, n, d, st, desc, zip, pub, route)
+            s.updateRide(id, n, d, st, "America/Denver", desc, zip, pub, route)   // T5DATA
         override fun updateRideDate(id: String, d: String): Boolean = s.updateRideDate(id, d)
         override fun markDistributed(id: String): Boolean = s.markDistributed(id)
         override fun setRideWaypoints(id: String, wps: List<String>): Boolean = s.setRideWaypoints(id, wps)

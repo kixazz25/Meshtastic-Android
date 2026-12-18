@@ -232,6 +232,7 @@ fun installStateImportSeams(ctx: Context) {
     // SHAREDPICKER-2026-12-01: the shared picker service's device half, and the share sink the iPad already had.
     com.geeksville.mesh.convoy.GtFolderService.folders = { GtFoldersAndroid(app) }
     com.geeksville.mesh.convoy.GtFolderService.sink = { GtArtifactSinkAndroid(app) }
+    com.grouptrack.shared.ride.GtRideCalendar.host = { GtCalendarAddAndroid(app) }   // T5CAL-2026-12-18: the calendar add screen
     installTrackImportHost(app)   // IMPMOVE-2026-12-01
     installMapHost(app)   // MAPLAUNCH-2026-12-01
     // PICKERSEAMS-2026-12-01: primitives only -- the rules are shared. lastFix lifted from GeofabrikCatalog.detectHomeState.

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn   // T5START2-2026-12-18
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -127,8 +128,9 @@ fun ConvoyRideCreateScreen(
     var rideName by remember { mutableStateOf("") }
     var rideDate by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }   // CALDATE-2026-09-24
-    var showTimePicker by remember { mutableStateOf(false) }   // RIDETIME-2026-11-23
     var startTime by remember { mutableStateOf("") }
+    // T5DATA-2026-12-18 (STEP 22 decision 4): the ride's TIME ZONE -- required, preset to this phone's zone, changeable.
+    var timeZone by remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
     var description by remember { mutableStateOf("") }
     // FORMTRIM-2026-09-27 (Fred): true when the ride's description came from the route -- the field is then not shown.
     var routeHasDescription by remember { mutableStateOf(false) }
@@ -144,9 +146,13 @@ fun ConvoyRideCreateScreen(
     var rideNetwork by remember { mutableStateOf<RideNet?>(null) }
     // EDITRIDE-2026-09-27 (Fred): edit mode -- the form opens FILLED IN from the ride; a SENT ride may only change its date.
     val editSent = remember(editRideId) { editRideId != null && GtRideStore.isDistributed(editRideId) }
+    // T5CAL-2026-12-18: the start as loaded (date|time|zone) -- an edit that changes it offers the calendar again.
+    var startKey by remember { mutableStateOf("") }
     LaunchedEffect(editRideId) {
         val e = editRideId?.let { GtRideStore.rideForEdit(it) } ?: return@LaunchedEffect
-        rideName = e.name; rideDate = e.date; startTime = e.startTime; description = e.description
+        startKey = e.date + "|" + com.grouptrack.shared.ride.GtRideTime.normalize(e.startTime) + "|" + e.timeZone   // T5CAL
+        rideName = e.name; rideDate = e.date; startTime = com.grouptrack.shared.ride.GtRideTime.normalize(e.startTime); description = e.description
+        if (e.timeZone.isNotBlank()) timeZone = e.timeZone   // T5DATA-2026-12-18
         isPrivate = !e.isPublic; newNetworkForRide = e.unique
         useDefaultNetwork = e.configId == GtNetworkGenerator.DEFAULT_CHANNEL   // DEFAULTNET-2026-10-10
         if (e.unique) rideNetwork = e.configId?.let { GtRideStore.env.networks.load(it) }
@@ -159,7 +165,10 @@ fun ConvoyRideCreateScreen(
     var routeId by remember { mutableStateOf(initialRouteId ?: "") }
     var routeName by remember { mutableStateOf("") }
     var routePts by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
-    var pickerOpen by remember { mutableStateOf(initialRouteId == null) }
+    // ROUTEPICK-2026-12-18 (Fred 12:15): a ride with NO route -- new, or an edit of one saved without -- opens the route list and may
+    // choose again until it is saved with one. A ride that has a route stays locked (ROUTELOCK-2026-09-24).
+    val routeChoosable = initialRouteId.isNullOrBlank()
+    var pickerOpen by remember { mutableStateOf(routeChoosable) }
     var status by remember { mutableStateOf("") }
     // RIDETH-2026-09-23 (Fred): a ride cannot be built without a trailhead.
     var thChoices by remember { mutableStateOf<List<GtRead.Trailhead>>(emptyList()) }
@@ -177,6 +186,7 @@ fun ConvoyRideCreateScreen(
     // RIDESEARCH-2026-10-24: the map area from Create a ride (south, north, west, east); empty = opened another way -- every route.
     val area = remember { com.geeksville.mesh.grouptrack.GtRideStart.takeArea() }
     var showAll by remember { mutableStateOf(area.isEmpty()) }
+    var routeQuery by remember { mutableStateOf("") }   // ROUTEPICK-2026-12-18: the route list's name search
     LaunchedEffect(Unit) {
         routes = GtRideStore.listRoutes(if (area.isEmpty()) 200 else 5000)   // RIDESEARCH-2026-10-24: an area may hold older routes
         zipCode = b.storedZipCode()
@@ -334,29 +344,16 @@ fun ConvoyRideCreateScreen(
             if (me == null) Text("\u26a0 No rider profile on this tablet \u2014 Settings \u2192 Your Profile",
                 color = Gt.warn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
-            // FORMLAYOUT-2026-09-27 (Fred): date and rollout time on ONE line.
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    RideLabel("Date *")
-                    Text(rideDate.ifBlank { "Tap to choose" },
-                        color = if (rideDate.isBlank()) Gt.dim else Gt.text, fontSize = 14.sp,
-                        modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true }.padding(vertical = 10.dp))
-                }
-                // RIDETIME-2026-11-23 (Fred 07:35 "time should be a picker also no keymh am pm etc"):
-                // the rollout time is a PICKER, no free text. Same display shape as the date field.
-                Column(modifier = Modifier.weight(1f)) {
-                    RideLabel("Rollout time")
-                    Text(startTime.ifBlank { "Tap to choose" },
-                        color = if (startTime.isBlank()) Gt.dim else Gt.text, fontSize = 14.sp,
-                        modifier = Modifier.fillMaxWidth().clickable { showTimePicker = true }.padding(vertical = 10.dp))
-                }
-            }
-            if (showDatePicker) RideDatePickerDialog(rideDate,
-                onPick = { rideDate = it; showDatePicker = false },
+            // T5START-2026-12-18 (Fred 10:42 / 10:44): ONE field for the ride's START -- date, time and time zone, chosen together in one
+            // panel as a calendar entry is made. Was: Date *, Rollout time, and a separate time-zone line.
+            RideLabel("Start date and time *")   // T5START2-2026-12-18 (Fred 10:56)
+            Text(if (rideDate.isBlank()) "Tap to choose" else rideDate +
+                    (if (startTime.isBlank()) "" else " \u00b7 " + com.grouptrack.shared.ride.GtRideTime.display(startTime) + " " + com.grouptrack.shared.ride.GtRideTime.shortLabel(timeZone)),
+                color = if (rideDate.isBlank()) Gt.dim else Gt.text, fontSize = 14.sp,
+                modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true }.padding(vertical = 10.dp))
+            if (showDatePicker) RideStartDialog(rideDate, startTime, timeZone,
+                onPick = { d, t, z -> rideDate = d; startTime = t; timeZone = z; showDatePicker = false },
                 onDismiss = { showDatePicker = false })
-            if (showTimePicker) RideTimePickerDialog(startTime,
-                onPick = { startTime = it; showTimePicker = false },
-                onDismiss = { showTimePicker = false })
             // FORMTRIM-2026-09-27 (Fred): the zip is still derived from the trailhead and saved -- just not shown.
             // FORMTRIM-2026-09-27 (Fred): only when the route has no description -- then required to send the ride.
             if (!routeHasDescription || editRideId != null)   // EDITRIDE-2026-09-27: edit shows what riders get
@@ -393,9 +390,13 @@ fun ConvoyRideCreateScreen(
                     .background(Gt.panel).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // RIDESEARCH-2026-10-24: only the routes whose box overlaps the map area, unless SHOW ALL.
-                    val shown = if (showAll || area.size != 4) routes else routes.filter { r ->
+                    // ROUTEPICK-2026-12-18 (Fred 12:15): search by route NAME -- across all routes, whatever the map area.
+                    RideField("Search routes by name", routeQuery, "any part of the route's name") { routeQuery = it }
+                    val q = routeQuery.trim()
+                    val shown = if (q.isNotEmpty()) routes.filter { it.name.contains(q, ignoreCase = true) }
+                        else if (showAll || area.size != 4) routes else routes.filter { r ->
                         r.maxLat >= area[0] && r.minLat <= area[1] && r.maxLon >= area[2] && r.minLon <= area[3] }
-                    if (area.size == 4) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    if (q.isEmpty() && area.size == 4) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (showAll) "All routes: ${routes.size}" else "Routes in the map area: ${shown.size}",
                             color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(if (showAll) "MAP AREA ONLY" else "SHOW ALL", color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -403,6 +404,7 @@ fun ConvoyRideCreateScreen(
                     }
                     if (shown.isEmpty()) {
                         Text(if (routes.isEmpty()) "No routes yet \u2014 tap Add Route on the map, or make a route from a track."
+                             else if (q.isNotEmpty()) "No route name contains \u201c$q\u201d."   // ROUTEPICK-2026-12-18
                              else "No routes in this map area \u2014 move the map, or SHOW ALL.",
                             color = Gt.text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
@@ -430,6 +432,8 @@ fun ConvoyRideCreateScreen(
                     Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Gt.panel)
                         // ROUTELOCK-2026-09-24 (Fred): a ride's route is fixed -- say why, don't open a picker.
                         .clickable {
+                            // ROUTEPICK-2026-12-18: a ride opened WITHOUT a route may choose again until it is saved with one.
+                            if (routeChoosable) { pickerOpen = true; return@clickable }
                             b.toast("A ride's route can't be changed. To use a " +
                                 "different route, delete this ride and create a new one from the route on the " +
                                 "planning map.")
@@ -478,10 +482,14 @@ fun ConvoyRideCreateScreen(
                     // file is rewritten so a re-send carries the change.
                     if (editRideId != null) {
                         val ok = if (editSent) GtRideStore.updateRideDate(editRideId, rideDate)
-                                 else GtRideStore.updateRide(editRideId, rideName, rideDate, startTime, description, zipCode, !isPrivate, routeId)
+                                 else GtRideStore.updateRide(editRideId, rideName, rideDate, startTime, timeZone, description, zipCode, !isPrivate, routeId)   // T5DATA
                         gtLogger("ConvoyRideCreate").i { "EDITRIDE: $editRideId sent=$editSent ok=$ok" }
                         if (ok) {
                             GtRideJson.save(b.files, editRideId)
+                            // T5CAL-2026-12-18: what was SAVED (a sent ride keeps its time and zone) -- offered only if the start changed.
+                            val k = GtRideStore.rideForEdit(editRideId)?.let { a -> a.date + "|" +
+                                com.grouptrack.shared.ride.GtRideTime.normalize(a.startTime) + "|" + a.timeZone }.orEmpty()
+                            if (k != startKey) { com.grouptrack.shared.ride.GtRideCalendar.ask(com.grouptrack.shared.ride.GtRideCalendar.forRide(b.files, editRideId), com.grouptrack.shared.ride.GtRideCalendar.CHANGED); startKey = k }
                             status = "\u2713 Ride updated" + (if (editSent) " \u2014 send it again so riders get the new date" else "")
                             onRideCreated(editRideId)
                         } else status = "\u2717 Not saved"
@@ -489,7 +497,7 @@ fun ConvoyRideCreateScreen(
                     }
                     val wasOrganizer = GtRideStore.isOrganizer()   // RIDENET-2026-09-27: first ride -> say so once
                     val id = GtRideStore.saveRide(
-                        rideName = rideName, rideDate = rideDate, startTime = startTime,
+                        rideName = rideName, rideDate = rideDate, startTime = startTime, timeZone = timeZone,   // T5DATA-2026-12-18
                         description = description, zipCode = zipCode,
                         isPublic = !isPrivate,
                         rideNetworkId = if (useDefaultNetwork) GtNetworkGenerator.DEFAULT_CHANNEL   // DEFAULTNET-2026-10-10
@@ -500,6 +508,7 @@ fun ConvoyRideCreateScreen(
                         // RIDEFILE-2026-09-23: the ride JSON is stored on every Save.
                         val missing = GtRideJson.save(b.files, id)
                         b.adoptPreview(routeId, id)   // RIDEPREVIEW-2026-09-24
+                        com.grouptrack.shared.ride.GtRideCalendar.ask(com.grouptrack.shared.ride.GtRideCalendar.forRide(b.files, id), com.grouptrack.shared.ride.GtRideCalendar.NEW)   // T5CAL-2026-12-18: offered, never automatic
                         status = when {
                             missing == null -> "\u2713 Ride saved \u2014 \u2717 ride file not written"
                             missing.isEmpty() -> "\u2713 Ride saved \u2014 ready to send"
@@ -535,35 +544,69 @@ fun ConvoyRideCreateScreen(
 }
 
 /**
- * CALDATE-2026-09-24 -- the ride's date from a calendar. Always returns yyyy-MM-dd.
- * initialMillis is nullable BY DESIGN (CODE RULE 1): a new ride has no date yet, and the picker
- * then opens on today with nothing selected.
+ * T5START2-2026-12-18 (Fred 10:42 / 10:44 / 10:56) -- the ride's START on ONE clear page: DATE (the calendar), TIME (the clock with AM/PM,
+ * always shown) and TIME ZONE (2.8 STEP 22: preset to this phone's zone, changeable), then Cancel / OK. Wide screens: calendar left,
+ * time and zone right; narrow: stacked and scrolling. OK returns the date yyyy-MM-dd, the time "HH:mm" and the named zone.
+ * CODE RULE 1: the date may start blank (a new ride) -- the calendar opens on today with nothing selected, and OK asks for a date.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun RideDatePickerDialog(initial: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+private fun RideStartDialog(initialDate: String, initialTime: String, initialZone: String,
+                            onPick: (String, String, String) -> Unit, onDismiss: () -> Unit) {
     val initialMillis: Long? = try {
-        // RIDESCONV-2026-11-23: GtTime.gregorianEpochDay is the certified shared twin of
-        // LocalDate.parse(...).atStartOfDay(UTC).toEpochMilli().
-        val p = initial.trim().split("-")
+        // RIDESCONV-2026-11-23: GtTime.gregorianEpochDay is the certified shared twin of LocalDate.parse(...).atStartOfDay(UTC).toEpochMilli().
+        val p = initialDate.trim().split("-")
         GtTime.gregorianEpochDay(p[0].toLong(), p[1].toInt(), p[2].toInt()) * 86_400_000L
     } catch (e: Exception) { null }
-    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-    androidx.compose.material3.DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                val ms = state.selectedDateMillis
-                if (ms != null) {
-                    val (yy, mm, dd) = GtTime.gregorianCivil(ms / 86_400_000L)
-                    onPick(yy.toString() + "-" + two(mm) + "-" + two(dd))
-                } else onDismiss()
-            }) { Text("OK") }
-        },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } }
-    ) {
-        androidx.compose.material3.DatePicker(state = state)
+    val dateState = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val hm = remember(initialTime) { com.grouptrack.shared.ride.GtRideTime.parse(initialTime) }
+    val timeState = androidx.compose.material3.rememberTimePickerState(
+        initialHour = hm?.first ?: 8, initialMinute = hm?.second ?: 0, is24Hour = false)
+    var zone by remember { mutableStateOf(initialZone) }
+    var showZones by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    val head = @Composable { s: String -> Text(s, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+    val dateBlock = @Composable {
+        head("DATE")
+        androidx.compose.material3.DatePicker(state = dateState, title = null, headline = null, showModeToggle = false)
     }
+    val timeBlock = @Composable {
+        head("TIME")
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { androidx.compose.material3.TimePicker(state = timeState) }
+        head("TIME ZONE")
+        Text(com.grouptrack.shared.ride.GtRideTime.label(zone) + (if (zone == com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) " \u2014 your time zone" else "") + "  \u25BE",
+            fontSize = 15.sp,
+            modifier = Modifier.fillMaxWidth().clickable { showZones = true }.padding(vertical = 10.dp))
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Text("Start date and time", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.foundation.layout.BoxWithConstraints {
+                    if (maxWidth >= 720.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(modifier = Modifier.weight(1f)) { dateBlock() }
+                        Column(modifier = Modifier.weight(1f)) { timeBlock() }
+                    } else Column { dateBlock(); timeBlock() }
+                }
+                if (note.isNotEmpty()) Text(note, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val ms = dateState.selectedDateMillis
+                        if (ms == null) note = "Choose the ride's date."
+                        else {
+                            val (yy, mm, dd) = GtTime.gregorianCivil(ms / 86_400_000L)
+                            onPick(yy.toString() + "-" + two(mm) + "-" + two(dd), com.grouptrack.shared.ride.GtRideTime.store(timeState.hour, timeState.minute), zone)
+                        }
+                    }) { Text("OK") }
+                }
+            }
+        }
+    }
+    if (showZones) RideZonePickerDialog(zone, onPick = { zone = it; showZones = false }, onDismiss = { showZones = false })
 }
 
 /**
@@ -586,63 +629,28 @@ private fun spatialWrite(): GtWrite? =
 /** RIDESCONV-2026-11-23: zero-padded minutes, platform-free. */
 private fun two(v: Int): String = if (v < 10) "0" + v else v.toString()
 
-/**
- * RIDETIME-2026-11-23 (Fred 07:35: "time should be a picker also no keymh am pm etc") -- the ride's
- * rollout time from material3's TimePicker. NO FREE TEXT.
- *
- * ⛔ IT WRITES THE SAME STRING THE FORM HAS ALWAYS STORED ("8:00 AM"), so nothing downstream
- * sees a change and NO SCHEMA MOVES (Fred 07:36: "b no db changes just function changes").
- * STEP 22 is what adds the time ZONE and HH:mm storage, with its schema 1 -> 2 and its cert.
- *
- * CODE RULE 1: [initial] may be blank -- a new ride has no time yet, and the picker then opens at
- * 8:00, which is the placeholder the free-text field used to show.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+// T5DATA-2026-12-18: the form's own time parser and formatter moved to the ONE shared copy, GtRideTime (parse / store / display).
+
+/** T5DATA-2026-12-18 (STEP 22 decision 4): the ride's time zone -- the zones riders use, plus this phone's own zone. */
 @Composable
-private fun RideTimePickerDialog(initial: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val hm = remember(initial) { parseRideTime(initial) }
-    val state = androidx.compose.material3.rememberTimePickerState(
-        initialHour = hm?.first ?: 8, initialMinute = hm?.second ?: 0, is24Hour = false)
+internal fun RideZonePickerDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {   // T5CONVERT-2026-12-18: the start-up uses it too
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                onPick(formatRideTime(state.hour, state.minute))
-            }) { Text("OK") }
-        },
+        confirmButton = {},
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
-        text = { androidx.compose.material3.TimePicker(state = state) },
+        title = { Text("Time zone of the ride") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                val mine = com.grouptrack.shared.ride.GtRideTime.deviceZoneId()
+                for (z in com.grouptrack.shared.ride.GtRideTime.choices()) {
+                    Text((if (z.id == current) "\u2713 " else "    ") + z.label + (if (z.id == mine) " \u2014 your time zone" else ""),
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(z.id) }.padding(vertical = 10.dp))
+                }
+            }
+        },
     )
-}
-
-/**
- * RIDETIME-2026-11-23: read back what the form (or an older ride) stored. Handles the shapes STEP
- * 22 lists: "8:00 AM", "08:00", "8am", "8:00AM", "13:30". CODE RULE 1: null = unreadable, and the
- * picker then opens at 8:00 rather than guessing.
- */
-private fun parseRideTime(s0: String): Pair<Int, Int>? {
-    val s = s0.trim().uppercase()
-    if (s.isEmpty()) return null
-    val pm = s.contains("PM"); val am = s.contains("AM")
-    val digits = s.replace("AM", "").replace("PM", "").trim()
-    val parts = digits.split(":")
-    val h0 = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
-    val m = if (parts.size > 1) (parts[1].trim().toIntOrNull() ?: return null) else 0
-    if (m < 0 || m > 59) return null
-    var h = h0
-    if (am || pm) {
-        if (h < 1 || h > 12) return null
-        if (h == 12) h = 0
-        if (pm) h += 12
-    } else if (h < 0 || h > 23) return null
-    return h to m
-}
-
-/** RIDETIME-2026-11-23: the form's own stored shape -- "8:00 AM". */
-private fun formatRideTime(h: Int, m: Int): String {
-    val ap = if (h < 12) "AM" else "PM"
-    val h12 = if (h % 12 == 0) 12 else h % 12
-    return h12.toString() + ":" + two(m) + " " + ap
 }
 
 /** The vignette: the chosen route drawn from stored geometry. Confirmation, not a map. */

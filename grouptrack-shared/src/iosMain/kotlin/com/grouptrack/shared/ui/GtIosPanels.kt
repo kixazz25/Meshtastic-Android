@@ -733,6 +733,7 @@ internal fun installIosStateImportSeams() {
     // SHAREDPICKER-2026-12-01: the shared picker service's device half, and the existing share sink.
     com.geeksville.mesh.convoy.GtFolderService.folders = { com.grouptrack.shared.platform.IosFolders() }
     com.geeksville.mesh.convoy.GtFolderService.sink = { com.grouptrack.shared.platform.IosArtifactSink() }
+    com.grouptrack.shared.ride.GtRideCalendar.host = { com.grouptrack.shared.platform.IosCalendarAdd() }   // T5CAL-2026-12-18: Quick Look's Add to Calendar
     // IMPMOVE-2026-12-01: the iPad's host values for the shared Import files screen.
     val h = com.geeksville.mesh.convoy.GtTrackImportHost
     h.io = { Dispatchers.Default }   // Dispatchers.IO is internal on native (MAPWIRE-2026-11-19)
@@ -2230,6 +2231,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     )
                 }
                 com.geeksville.mesh.grouptrack.GtGroupModeActivatePopup()   // MENUSHAREC-2026-12-18: the ONE shared popup (was the iPad's copy)
+                com.geeksville.mesh.grouptrack.GtRideCalendarOfferPopup()   // T5CAL-2026-12-18: "Add to your calendar?" (shared)
                 // IOSRIDEFORM-2026-11-22: CREATE A RIDE, STEP 2. GtRideStart.begin() set wantSearch and
                 // the iPad opened Search; PROCEED sets wantProceed, and until now nothing consumed it --
                 // which is why rides.ride stopped after Search (its comment said "step 1").

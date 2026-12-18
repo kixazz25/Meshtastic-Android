@@ -2,6 +2,7 @@ package com.geeksville.mesh.grouptrack
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable   // T5CONVERT-2026-12-18
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,7 +119,7 @@ interface GtStartupPrims {
 object GtStartup {
     private val log = gtLogger("Startup")
 
-    enum class Step { CHECKING, UNSUPPORTED, READY, BACKGROUND, RADIO, HOME_STATE, PROFILE, DONE }
+    enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES
     enum class Action { STOP_UNSUPPORTED }
 
     /** One version-specific check. [test] true = the condition is present and [action] is needed. */
@@ -137,6 +138,18 @@ object GtStartup {
     private var backgroundSkipped = false
     private var radioAnswered = false
     private var homeStateDone = false
+    // T5CONVERT-2026-12-18 (Fred 12-18 08:34): rides saved before 2.8.5 have no time zone -- asked ONCE, first after housekeeping.
+    private var rideZonesDone = false
+    val rideZoneCount = mutableStateOf(0)
+    private fun rideZonesPending(): Int = try {
+        HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.pending(it) } ?: 0
+    } catch (e: Exception) { log.w { "T5CONVERT: count failed: " + e.message }; 0 }
+    /** The chosen zone goes on every ride without one; then the start-up goes on (never asked again this run). */
+    fun rideZonesApply(zoneId: String) {
+        try { HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.apply(it, zoneId) } }
+        catch (e: Exception) { log.e { "T5CONVERT: apply failed: " + e.message } }
+        rideZonesDone = true
+    }
     private var started = false
 
     // -- the install ledger --------------------------------------------------------------------------------------
@@ -221,6 +234,8 @@ object GtStartup {
     suspend fun next(p: GtStartupPrims) {
         val s = withContext(Dispatchers.Default) {
             when {
+                // T5CONVERT-2026-12-18 (Fred 10:12): FIRST after housekeeping -- the column now exists -- and before the map.
+                !rideZonesDone && rideZonesPending().also { rideZoneCount.value = it } > 0 -> Step.RIDE_ZONES
                 !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
                 p.profileLoad() == null -> Step.PROFILE   // PROFILEFIRST-2026-12-03 (Fred 08:57): profile, then radio, then state
                 radioNeedsAsking(p) -> Step.RADIO
@@ -294,6 +309,27 @@ fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit
                     "again from Google Play to get the current version.", color = Gt.text, fontSize = 15.sp)
                 if (p.canExit) GtButton("TERMINATE UPDATE", onExit)
             }
+        GtStartup.Step.RIDE_ZONES -> {
+            // T5CONVERT-2026-12-18 (Fred 08:34): ONE zone for every ride saved before rides had one -- preset to this phone's, changeable.
+            val zone = androidx.compose.runtime.remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
+            val pick = androidx.compose.runtime.remember { mutableStateOf(false) }
+            val n = GtStartup.rideZoneCount.value
+            StartupPanel("Your rides need a time zone", "install.ridezones", exit, p.canExit) {
+                Text((if (n == 1) "1 ride on this tablet was" else "$n rides on this tablet were") +
+                    " saved before rides had a time zone. Choose the time zone " +
+                    (if (n == 1) "its start time is in \u2014 it is applied to that ride." else "their start times are in \u2014 it is applied to all of them."),
+                    color = Gt.text, fontSize = 15.sp)
+                Text("Time zone", color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(com.grouptrack.shared.ride.GtRideTime.label(zone.value) +
+                    (if (zone.value == com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) " \u2014 your time zone" else "") + "  \u25BE",
+                    color = Gt.text, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { pick.value = true }.padding(vertical = 10.dp))
+                GtButton(if (n == 1) "APPLY TO THE RIDE" else "APPLY TO ALL $n RIDES", {
+                    scope.launch { withContext(Dispatchers.Default) { GtStartup.rideZonesApply(zone.value) }; GtStartup.next(p) } })
+            }
+            if (pick.value) com.geeksville.mesh.convoy.RideZonePickerDialog(zone.value,
+                onPick = { zone.value = it; pick.value = false }, onDismiss = { pick.value = false })
+        }
         GtStartup.Step.BACKGROUND -> {
             val ask = p.rememberBackgroundLocationRequest { advance() }
             StartupPanel("Location all the time", "install.permissions", exit, p.canExit) {

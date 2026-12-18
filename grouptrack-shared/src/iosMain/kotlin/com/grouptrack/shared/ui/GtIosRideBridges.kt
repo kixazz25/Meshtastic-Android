@@ -158,7 +158,7 @@ private fun sendRide(
             if (!fs.exists(stored)) "The ride file is missing." else {
                 val text = fs.readText(stored)
                 val name = r.rideName.ifBlank { "Ride" }
-                val label = sendLabel(name, r.rideDate)
+                val label = com.grouptrack.shared.ride.GtRideInvite.label(name, r.rideDate)   // T5INVITE-2026-12-18: the ONE label rule (Android's -- "Wed 7 Oct")
 
                 // ride_send holds only THIS send, as Android empties its cache folder per send.
                 val dir = fs.child(fs.ridesDir(), "ride_send")
@@ -192,27 +192,21 @@ private fun sendRide(
                     }
                 }
 
-                // RIDEPUBLIC-2026-09-27: open rides may be forwarded; private rides may not.
-                val forward = if (GtOrgJson.optBoolean(ride, "isPublic", false))
-                    "This is an open ride. Feel free to forward this email to friends who would like to come."
-                else
-                    "This is a private ride for the riders invited. Please don't forward this email."
-                val convoyWord = if (hasGpx) ".convoy " else ""
-                // RIDEMAIL-2026-09-25: the email COACHES the rider. Verbatim, ConvoyRideSend.kt:72-90.
-                val invite = "You're invited: " + name + " (" + r.rideDate + ")\n\n" + forward + "\n\n" +
-                    "Don't be left behind! Click the link below to download GroupTrack Off Grid on your Android, " +
-                    "and reap the benefits beginning with this ride!\n" + PLAY_URL + "\n\n" +
-                    "If you're a GroupTrack OG user, tap the " + convoyWord +
-                    "attachment below, choose GroupTrack OG, then tap \"Always\". " +
-                    "This imports the route, and downloads the maps for offline use during this ride.\n\n" +
-                    "Riding with a mesh radio? Check in at the trailhead and GroupTrack OG sets your radio up for this ride.\n\n" +
-                    (if (hasGpx) NO_GT_TEXT + "\n\n" else "") +
-                    "Enjoy the ride!"
+                // T5INVITE-2026-12-18 (STEP 22; Fred 10:24-10:25): the ride's calendar entry is the 4th attachment, and every word of
+                // the invite comes from the ONE shared builder (GtRideInvite) -- as Android.
+                val hasWpts = handles.size >= 3   // .convoy, route, trailhead and waypoints
+                val ics = GtRideJson.ics(text, com.geeksville.mesh.convoy.HomeStateImportController.env().clock.epochMs())
+                if (ics != null) {
+                    val icsFile = fs.child(dir, com.grouptrack.shared.ride.GtRideIcs.fileName(label))
+                    fs.writeText(icsFile, ics)
+                    handles.add(icsFile)
+                }
+                val invite = com.grouptrack.shared.ride.GtRideInvite.text(name, r.rideDate, GtOrgJson.optBoolean(ride, "isPublic", false), label, hasGpx, hasWpts, ics != null)
 
                 // MAILCOMPOSE-2026-12-10: the Mail composer carries the subject, so it no longer leads the body.
                 // Android also sends an HTML invite; its own note says apps that ignore HTML
                 // show the plain text, so taking the plain text always is the designed fallback.
-                val subject = "GroupTrack OG ride: " + name + " — " + r.rideDate
+                val subject = com.grouptrack.shared.ride.GtRideInvite.subject(name, r.rideDate)   // T5INVITE-2026-12-18
                 val ok = IosArtifactSink().emailAll(handles, subject, invite)
 
                 // THE LOCK (ConvoyRideSend.kt:126) -- shared, so the iPad locks as the droid does.

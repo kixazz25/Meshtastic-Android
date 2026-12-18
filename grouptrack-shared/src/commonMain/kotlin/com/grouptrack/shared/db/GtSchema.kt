@@ -17,11 +17,15 @@ import com.grouptrack.shared.log.gtLogger
  *   tablet, both platforms, and must itself be "if missing" (a half-run step must converge, as the Android additions always have).
  */
 object GtSchema {
-    const val CURRENT = 1
+    const val CURRENT = 2   // T5BASE-2026-12-18: version 2 = rides.time_zone
     private val log = gtLogger("Schema")
 
     /** Steps after version 1: (version it brings the databases to, the step). Empty until the first post-2.8 change. */
-    val UPGRADES: List<Pair<Int, (SQLiteConnection, SQLiteConnection) -> Unit>> = emptyList()
+    val UPGRADES: List<Pair<Int, (SQLiteConnection, SQLiteConnection) -> Unit>> = listOf(
+        // T5BASE-2026-12-18 (2.8 STEP 22, Fred 12-17/12-18): the ride's NAMED time zone (America/Denver -- never an offset). rides
+        // lives in the data database (schema_device_additions.sql). Old rows stay NULL until the start-up conversion fills them.
+        2 to { _, d -> addColumn(d, "rides", "time_zone", "TEXT") },
+    )
 
     /**
      * @param readSchemaFile reads one of the shipped schema files by name (Android: the app's assets; iPad: the app bundle).

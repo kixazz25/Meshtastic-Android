@@ -110,7 +110,7 @@ fun GtCartRoles(
             onToggleActive = onToggleActive,
             nodes = nodes,
             rideTitle = pickRide?.name ?: (if (myRole != null) "No scheduled ride" else ""),
-            rideSub = pickRide?.let { r -> listOf(r.date, if (r.startTime.isNotBlank()) "rollout " + r.startTime else "")
+            rideSub = pickRide?.let { r -> listOf(r.date, if (r.startTime.isNotBlank()) "rollout " + com.grouptrack.shared.ride.GtRideTime.display(r.startTime) else "")   // T5DATA
                 .filter { it.isNotBlank() }.joinToString(" \u00b7 ") } ?: "",
             myRole = myRole ?: "",
             onSelect = { selectedNode ->

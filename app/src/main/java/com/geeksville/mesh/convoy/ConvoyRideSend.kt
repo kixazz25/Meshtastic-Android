@@ -42,12 +42,7 @@ object ConvoyRideSend {
             val date = ride?.optString("date", "") ?: ""
             // INVITE2-2026-10-03 (Fred): the attachment is named after the ride -- "panguitch 1 - Wed 7 Oct.convoy".
             // File-safe like the 10-01 GPX fix; the .convoy ending is what opens it in GroupTrack.
-            val dayShort = runCatching {
-                java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US))
-            }.getOrDefault(date)
-            val label = (name.trim() + (if (dayShort.isNotBlank()) " - $dayShort" else ""))
-                .replace(Regex("[^A-Za-z0-9 ._-]"), "_").replace(Regex("\\s+"), " ").trim().take(60)
-                .ifBlank { "GroupTrack OG ride" }
+            val label = com.grouptrack.shared.ride.GtRideInvite.label(name, date)   // T5INVITE-2026-12-18: the ONE label rule (shared)
             GtPathsAndroid.cache(context).listFiles { f -> f.name.endsWith(".convoy") }?.forEach { it.delete() }
             val out = File(GtPathsAndroid.cache(context), "$label.convoy")
             stored.copyTo(out, overwrite = true)
@@ -67,45 +62,22 @@ object ConvoyRideSend {
                     gpxUris += FileProvider.getUriForFile(context, "${context.packageName}.provider", wptFile)
                 }
             }
-            // INVITE2-2026-10-03 (Fred): the same invite twice -- plain text (unchanged, URL visible) and HTML in which
-            // "GroupTrack Off-Road Navigation" is a link to Google Play. Apps that ignore HTML show the plain text.
-            // RIDEMAIL-2026-09-25 (Fred): the email COACHES the rider -- tap the attachment, choose GroupTrack, "Always".
-            val play = "https://play.google.com/store/apps/details?id=com.grouptrack.android&hl=en_US"
-            val day = runCatching {
-                java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.US))
-            }.getOrDefault(date)
-            // RIDEPUBLIC-2026-09-27 (Fred): public rides may be forwarded; private rides may not.
-            val forward = if (ride?.optBoolean("isPublic", false) == true)
-                "This is an open ride. Feel free to forward this email to friends who would like to come."
-            else
-                "This is a private ride for the riders invited. Please don't forward this email."
-            val inviteText = "You're invited: $name ($day)\n\n" + forward + "\n\n" +
-                "Don't be left behind! Click the link below to download GroupTrack Off Grid on your Android, " +
-                "and reap the benefits beginning with this ride!\n" + play + "\n\n" +
-                "If you're a GroupTrack OG user, tap the " + (if (gpxUris.isEmpty()) "" else ".convoy ") +   // STEP14E-B-2026-11-08
-                "attachment below, choose GroupTrack OG, then tap \"Always\". " +
-                "This imports the route, and downloads the maps for offline use during this ride.\n\n" +
-                "Riding with a mesh radio? Check in at the trailhead and GroupTrack OG sets your radio up for this ride.\n\n" +
-                (if (gpxUris.isEmpty()) "" else NO_GT_TEXT + "\n\n") +   // STEP14E-2026-11-08
-                "Enjoy the ride!"
-            fun esc(s: String): String = android.text.TextUtils.htmlEncode(s)
-            val inviteHtml = "<p>You're invited: <b>" + esc(name) + "</b> (" + esc(day) + ")</p>" +
-                "<p>" + esc(forward) + "</p>" +
-                "<p>Don't be left behind! Click the link below to download " +
-                "<a href=\"" + play + "\">GroupTrack Off Grid</a> on your Android, " +
-                "and reap the benefits beginning with this ride!<br>" +
-                "<a href=\"" + play + "\">" + esc(play) + "</a></p>" +
-                "<p>If you're a GroupTrack OG user, tap the " + (if (gpxUris.isEmpty()) "" else ".convoy ") +   // STEP14E-B-2026-11-08
-                "attachment below, choose GroupTrack OG, then tap &quot;Always&quot;. " +
-                "This imports the route, and downloads the maps for offline use during this ride.</p>" +
-                "<p>Riding with a mesh radio? Check in at the trailhead and GroupTrack OG sets your radio up for this ride.</p>" +
-                (if (gpxUris.isEmpty()) "" else "<p>" + esc(NO_GT_TEXT) + "</p>") +   // STEP14E-2026-11-08
-                "<p>Enjoy the ride!</p>"
+            // T5INVITE-2026-12-18 (STEP 22; Fred 10:24-10:25): the ride's calendar entry is the 4th attachment, and every word of the
+            // invite comes from the ONE shared builder -- two attachments explained for GroupTrack riders, three for everyone else.
+            val hasRoute = gpxUris.isNotEmpty(); val hasWpts = gpxUris.size >= 2
+            val ics = com.grouptrack.shared.ride.GtRideJson.ics(stored.readText(), com.geeksville.mesh.convoy.HomeStateImportController.env().clock.epochMs())
+            if (ics != null) {
+                val icsFile = File(sendDir, com.grouptrack.shared.ride.GtRideIcs.fileName(label)).also { it.writeText(ics) }
+                gpxUris += FileProvider.getUriForFile(context, "${context.packageName}.provider", icsFile)
+            }
+            val isPublic = ride?.optBoolean("isPublic", false) == true
+            val inviteText = com.grouptrack.shared.ride.GtRideInvite.text(name, date, isPublic, label, hasRoute, hasWpts, ics != null)
+            val inviteHtml = com.grouptrack.shared.ride.GtRideInvite.html(name, date, isPublic, label, hasRoute, hasWpts, ics != null)
             // STEP14E-2026-11-08: with GPX files the share carries several attachments (SEND_MULTIPLE + ClipData so the chosen app may
             // read every one); a ride with no GPX goes exactly as before (SEND, the ride's own MIME type).
             val intent = if (gpxUris.isEmpty()) Intent(Intent.ACTION_SEND).apply {
                 type = MIME
-                putExtra(Intent.EXTRA_SUBJECT, "GroupTrack OG ride: $name \u2014 $date")
+                putExtra(Intent.EXTRA_SUBJECT, com.grouptrack.shared.ride.GtRideInvite.subject(name, date))   // T5INVITE-2026-12-18
                 putExtra(Intent.EXTRA_TEXT, inviteText)
                 putExtra(Intent.EXTRA_HTML_TEXT, inviteHtml)
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -113,7 +85,7 @@ object ConvoyRideSend {
             } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 val all = ArrayList<android.net.Uri>().apply { add(uri); addAll(gpxUris) }
                 type = "*/*"
-                putExtra(Intent.EXTRA_SUBJECT, "GroupTrack OG ride: $name \u2014 $date")
+                putExtra(Intent.EXTRA_SUBJECT, com.grouptrack.shared.ride.GtRideInvite.subject(name, date))   // T5INVITE-2026-12-18
                 putExtra(Intent.EXTRA_TEXT, inviteText)
                 putExtra(Intent.EXTRA_HTML_TEXT, inviteHtml)
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, all)
