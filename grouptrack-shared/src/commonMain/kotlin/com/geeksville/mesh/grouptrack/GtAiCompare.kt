@@ -266,11 +266,19 @@ object GtAiRecipe {
     /** Android's recipe test (rememberRecipeFile): a recipe has anchorLat AND milesHigh, bare or under "recipe".
      *  false = "That file is not a GroupTrack route recipe." -- the caller says so. */
     fun buildFromRecipeText(text: String, applyFilter: Boolean): Boolean {
-        val o = (runCatching { GtOrgJson.parse(text) }.getOrNull()) as? JsonObject ?: return false
-        val r = (o["recipe"] as? JsonObject) ?: o
-        if (r["anchorLat"] == null || r["milesHigh"] == null) return false
+        val r = recipeOf(text) ?: return false
         buildFromRecipe(r, applyFilter)
         return true
+    }
+
+    /** RECIPETEST-2026-12-18: THE recipe test, one copy -- a recipe has anchorLat AND milesHigh (bare or under "recipe"). A route's
+     *  notes can hold a "recipe" block of the trailhead alone (GtWrite.setRouteAnchor -- the ride form records it on any route), which is
+     *  NOT a recipe: BUILD FROM RECIPE shows only when this is true. CODE RULE 1: null text = no notes = false. */
+    fun isRecipe(text: String?): Boolean = text != null && recipeOf(text) != null
+    private fun recipeOf(text: String): JsonObject? {
+        val o = (runCatching { GtOrgJson.parse(text) }.getOrNull()) as? JsonObject ?: return null
+        val r = (o["recipe"] as? JsonObject) ?: o
+        return if (r["anchorLat"] == null || r["milesHigh"] == null) null else r
     }
 
     /** RouteModule.buildFromRecipeJson. An open AI compare set comes first, as always. Nothing is deleted. */

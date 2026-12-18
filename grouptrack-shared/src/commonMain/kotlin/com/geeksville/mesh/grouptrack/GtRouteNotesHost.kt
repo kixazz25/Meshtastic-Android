@@ -51,7 +51,7 @@ fun GtRouteNotesHost(backHandler: @Composable (Boolean, () -> Unit) -> Unit) {
         if (nm == null) "Route details" else nm + (if (also.isEmpty()) "" else " (also: " + also.joinToString(", ") + ")") + " \u2014 route details"
     }
     val sections = remember(rid) { gtNotesFromNarrative(read?.routeNarrative(rid)) }
-    val recipe = remember(rid) { read?.routeRecipeText(rid)?.ifBlank { null } }
+    val recipe = remember(rid) { read?.routeRecipeText(rid)?.takeIf { GtAiRecipe.isRecipe(it) } }   // RECIPETEST-2026-12-18: a real recipe, not a trailhead alone
     GtNotesPanel(
         title = title,
         sections = sections,

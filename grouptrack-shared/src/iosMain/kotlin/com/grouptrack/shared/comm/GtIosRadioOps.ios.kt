@@ -27,6 +27,13 @@ class GtIosRadioOps(private val link: GtIosCommLink, private val clientOf: () ->
     private fun <T> AdminResult<T>.ok(what: String): T =
         if (this is AdminResult.Success) value else throw IllegalStateException(what + ": " + this)
 
+    /** RADIOACK-2026-12-18: a WRITE. A settings commit restarts the radio at once, often before it answers -- no answer is not a failure:
+     *  the engine waits for the radio to come back and VERIFIES what it holds (as Android's writer). Logged, never thrown. */
+    private fun <T> AdminResult<T>.sent(what: String) {
+        if (this !is AdminResult.Success) com.grouptrack.shared.log.gtLogger("RadioOps").w {
+            "RADIOACK-2026-12-18 " + what + ": no answer (" + this + ") -- the radio restarts on a commit; the verify decides" }
+    }
+
     override val connected: Flow<Boolean> = link.link.map { it == Link.CONNECTED }
     override fun isConnected(): Boolean = link.link.value == Link.CONNECTED
     override fun ownNodeNum(): Int? = clientOf()?.ownNode?.value?.num
@@ -34,7 +41,7 @@ class GtIosRadioOps(private val link: GtIosCommLink, private val clientOf: () ->
     override suspend fun setOwner(longName: String) {
         val cl = c()
         val u = cl.admin.getOwner().ok("owner.read")
-        cl.admin.setOwner(u.newBuilder().also { b -> b.long_name = longName }.build()).ok("owner.write")
+        cl.admin.setOwner(u.newBuilder().also { b -> b.long_name = longName }.build()).sent("owner.write")
     }
 
     override suspend fun writeSettings(lora: GtLoraWrite?, device: GtDeviceWrite?, position: GtPositionWrite?) {
@@ -66,14 +73,14 @@ class GtIosRadioOps(private val link: GtIosCommLink, private val clientOf: () ->
             loraNew?.let { setConfig(Config.Builder().also { w -> w.lora = it }.build()) }
             devNew?.let { setConfig(Config.Builder().also { w -> w.device = it }.build()) }
             posNew?.let { setConfig(Config.Builder().also { w -> w.position = it }.build()) }
-        }.ok("settings.write")
+        }.sent("settings.write")
     }
 
     override suspend fun writeSerial(enabled: Boolean) {
         val cl = c()
         val cur = (cl.admin.getModuleConfig(AdminMessage.ModuleConfigType.SERIAL_CONFIG) as? AdminResult.Success)?.value?.serial
         val ser = (cur?.newBuilder() ?: ModuleConfig.SerialConfig.Builder()).also { b -> b.enabled = enabled }.build()
-        cl.admin.editSettings { setModuleConfig(ModuleConfig.Builder().also { w -> w.serial = ser }.build()) }.ok("serial.write")
+        cl.admin.editSettings { setModuleConfig(ModuleConfig.Builder().also { w -> w.serial = ser }.build()) }.sent("serial.write")
     }
 
     override suspend fun writeBluetooth(w: GtBluetoothWrite) {
@@ -82,7 +89,7 @@ class GtIosRadioOps(private val link: GtIosCommLink, private val clientOf: () ->
         val bt = (cur?.newBuilder() ?: Config.BluetoothConfig.Builder()).also { b ->
             b.enabled = true; b.mode = Config.BluetoothConfig.PairingMode.valueOf(w.mode)
         }.build()
-        cl.admin.editSettings { setConfig(Config.Builder().also { x -> x.bluetooth = bt }.build()) }.ok("bluetooth.write")
+        cl.admin.editSettings { setConfig(Config.Builder().also { x -> x.bluetooth = bt }.build()) }.sent("bluetooth.write")
     }
 
     override suspend fun writeChannel(w: GtChannelWrite) {
@@ -93,7 +100,7 @@ class GtIosRadioOps(private val link: GtIosCommLink, private val clientOf: () ->
             b.name = w.name; b.psk = w.key.toByteString()
             b.module_settings = (s.module_settings?.newBuilder() ?: ModuleSettings.Builder()).also { m -> m.position_precision = w.positionPrecision }.build()
         }.build()
-        cl.admin.setChannel(ch.newBuilder().also { b -> b.settings = ns }.build()).ok("channel.write")
+        cl.admin.setChannel(ch.newBuilder().also { b -> b.settings = ns }.build()).sent("channel.write")
     }
 
     override suspend fun disconnect() { link.holdReconnects(); link.disconnect() }

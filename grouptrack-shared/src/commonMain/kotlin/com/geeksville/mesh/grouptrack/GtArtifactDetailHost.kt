@@ -52,7 +52,7 @@ fun GtArtifactDetailHost(
             try { if (env.files.fs.exists(f)) env.files.fs.read(f) { readUtf8() } else null } catch (e: Exception) { null }
         }, com.geeksville.mesh.convoy.GtFolderService.sink())
     }
-    val recipe = remember(artifactType, id) { if (artifactType == "Routes") read()?.routeRecipeText(id)?.ifBlank { null } else null }
+    val recipe = remember(artifactType, id) { if (artifactType == "Routes") read()?.routeRecipeText(id)?.takeIf { GtAiRecipe.isRecipe(it) } else null }   // RECIPETEST-2026-12-18: a real recipe, not a trailhead alone
     fun close() = onDismiss(null, null)
 
     ArtifactDetailPanel(

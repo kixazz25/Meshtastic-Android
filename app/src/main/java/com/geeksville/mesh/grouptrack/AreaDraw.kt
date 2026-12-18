@@ -42,17 +42,14 @@ fun GtAreaHost(js: (String) -> Unit, barModifier: Modifier) {
         "trailsrc" -> GtMapLaunch()   // TRAILCLEAN2-2026-12-01 (was GtTrailSourcesScreen, TRAILCLEAN-2026-11-04)
         "import" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
         "recipes" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01: the shared map launch
-        "emergency" -> GtEmergencyScreen(done)   // VECEMERGENCY-2026-10-31
+        // RETIRE4-2026-12-18: "emergency", "gpxtrails", "convert" and "refresh" retired with their menu rows.
         "state" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
         "gpx" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
         "downloads" -> GtMapLaunch()   // MAPLAUNCH-2026-12-01 (was GtImportLaunch)
         "rider" -> GtMapLaunch()   // RIDERSYNC-2026-12-01 (was GtRiderTrailsScreen, GTIMPORTS-2026-10-23)
-        "gpxtrails" -> GtImportGpxTrailsScreen(done)   // MAPIMPORTS-2026-10-30
-        "convert" -> GtConvertGpxScreen(done)   // MAPIMPORTS-2026-10-30
         "sync" -> GtMapLaunch()   // RIDERSYNC-2026-12-01 (was GtSyncTracksScreen, GTSYNC-2026-10-23)
         "radius" -> GtMapLaunch()   // ARERADIUS2-2026-12-01 (was GtAreaRadiusScreen, GTRADIUS-2026-10-23)
         "rmtrack" -> GtRemoveTrackScreen(done)   // GTHEAVY-2026-10-23
-        "refresh" -> GtRefreshSourceScreen(done)   // GTHEAVY-2026-10-23
         "backup" -> GtMapLaunch()   // BACKUPDR-2026-12-01 (was a toast from GtBackup.start)
         "drrestore" -> GtMapLaunch()   // DRZIP-2026-12-04: a tapped GTDR -- the shared restore checklist
         "exportall" -> GtMapLaunch()   // EXPORTSHARE-2026-12-01 (was GtExportFeaturesScreen, EXPORTONE-2026-11-18)

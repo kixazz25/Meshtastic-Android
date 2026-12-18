@@ -661,31 +661,6 @@ private fun gpNearestTrailhead(lat: Double, lon: Double, withinMi: Double): Map<
     return best
 }
 
-/**
- * AIFAIL-2026-11-03 (Fred 06:48): Route > Build from a recipe file -- the recipe an ISSUE report attached (issue_..._ai_recipe.json,
- * or any JSON holding a route recipe). Its FILTER values are set, the AI build opens at its summary; FIND MY RIDES repeats the search.
- */
-@androidx.compose.runtime.Composable
-fun rememberRecipeFile(): () -> Unit {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val msg = try {
-                val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                    ?: throw IllegalStateException("could not read the file")
-                val o = org.json.JSONObject(text)
-                val r = o.optJSONObject("recipe") ?: o
-                if (!r.has("anchorLat") || !r.has("milesHigh")) "That file is not a GroupTrack OG route recipe."
-                else { GtRoute.buildFromRecipeJson(context, r, true); "" }
-            } catch (e: Exception) {
-                "Could not read the recipe: ${e.message}"
-            }
-            if (msg.isNotEmpty()) android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-    val notice = com.geeksville.mesh.convoy.rememberPickerNotice("to choose the route recipe file (.json) you were sent", "file")
-    return { notice.ask { picker.launch(arrayOf("*/*")) } }
-}
+// RECIPEPICK-2026-12-18: rememberRecipeFile (the system file picker for a recipe .json) retired -- Route > Build from a recipe lists the
+// saved routes that carry a recipe (grouptrack-shared GtRecipePick.kt). A SENT recipe file opens through GtFileOpen, unchanged.
 

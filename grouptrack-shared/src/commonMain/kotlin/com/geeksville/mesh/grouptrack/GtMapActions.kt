@@ -54,4 +54,20 @@ object GtMapActions {
         else if (online) setOffline(true)
         else say("No internet \u2014 the map is using downloaded maps.")
     }
+
+    /** INETSHARE-2026-12-18: the rider's "stored maps only" choice -- held by the SHARED view model (offline mode + local tiles, kept
+     *  together: PERSISTVIEW-2026-10-23) and remembered by the ride map. Both hosts' tile servers follow vm.isOfflineMode. */
+    fun setOffline(vm: com.geeksville.mesh.convoy.ConvoyViewModelShared, goOffline: Boolean) {
+        vm.setOfflineMode(goOffline)
+        vm.setLocalTiles(goOffline)
+        val k = com.geeksville.mesh.convoy.MapStateStore.rideKey()
+        com.geeksville.mesh.convoy.MapStateStore.saveView(k, com.geeksville.mesh.convoy.MapStateStore.readView(k).mapType, goOffline)
+    }
+
+    /** INETSHARE-2026-12-18: at map start -- no internet, or the remembered choice -> stored maps only (Android's map-load rule). */
+    fun startOffline(vm: com.geeksville.mesh.convoy.ConvoyViewModelShared, online: Boolean) {
+        if (!online || com.geeksville.mesh.convoy.MapStateStore.readView(com.geeksville.mesh.convoy.MapStateStore.rideKey()).offline) {
+            vm.setLocalTiles(true); vm.setOfflineMode(true)
+        }
+    }
 }

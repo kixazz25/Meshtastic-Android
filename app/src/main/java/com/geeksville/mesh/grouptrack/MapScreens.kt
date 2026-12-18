@@ -192,21 +192,7 @@ fun GtImportDownloadsScreen(onDone: () -> Unit) {
     }
 }
 
-/** MAPIMPORTS-2026-10-30 (Fred 08:30): Create trails from GPX files -- the same import screen, the trails switch ON. */
-@Composable
-fun GtImportGpxTrailsScreen(onDone: () -> Unit) {
-    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtScreenFrame("Import trails from GPX files", "map.gpxtrails", onDone)   /* TRAILSNAME-2026-10-30 */ { com.geeksville.mesh.convoy.ConvoyTrackImportScreen(onDismiss = onDone, fromDownloads = false) }   // ONEIMPORT-2026-11-04: off the menu   // GTSTD
-    }
-}
-
-/** MAPIMPORTS-2026-10-30 (Fred 08:33): Convert files to GPX -- KML / KMZ / GeoJSON to a GPX in Download; imports nothing. */
-@Composable
-fun GtConvertGpxScreen(onDone: () -> Unit) {
-    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GtScreenFrame("Convert files to GPX", "map.convert", onDone) { com.geeksville.mesh.convoy.ConvertToGpxScreen(onDone) }   // GTSTD
-    }
-}
+// RETIRE4-2026-12-18: GtImportGpxTrailsScreen and GtConvertGpxScreen retired (their rows left the menu 11-04, ONEIMPORT).
 
 /** GTIMPORTS-2026-10-23: Create trails from tracks -- RiderTrailsDialog + RiderTrailWriter.scanAll, copied from the import screen. */
 @Composable
@@ -370,104 +356,7 @@ fun GtRemoveTrackScreen(onDone: () -> Unit) {
     )
 }
 
-/**
- * GTHEAVY-2026-10-23: Refresh maps by source -- the planner's "Recreate Tiles by Source" (RECREATE-2026-08-11), copied as is.
- * Re-downloads every tile the store HOLDS for the slot, in place; ground with no tiles is never requested.
- */
-@Composable
-fun GtRefreshSourceScreen(onDone: () -> Unit) {
-    val context = LocalContext.current
-    val slot = remember { androidx.compose.runtime.mutableStateOf(com.geeksville.mesh.convoy.ConvoyConfig.ACTIVE_TILE_SOURCE) }
-    val rows = remember { androidx.compose.runtime.mutableStateOf(listOf<Pair<Int, Int>>()) }
-    val total = remember { androidx.compose.runtime.mutableStateOf(0L) }
-    val scanning = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val progress = remember { androidx.compose.runtime.mutableStateOf("") }
-    // RECREATE-2026-08-11F: the scan runs keyed on the chosen slot; picking another slot re-keys it and it scans again.
-    androidx.compose.runtime.LaunchedEffect(slot.value) {
-        val s = slot.value
-        if (s.isBlank()) return@LaunchedEffect
-        rows.value = emptyList(); total.value = 0L; progress.value = ""; scanning.value = true
-        Thread {
-            val rs = ArrayList<Pair<Int, Int>>()
-            var t = 0L
-            try {
-                val levels = com.geeksville.mesh.convoy.MBTilesStore.zoomLevelsPresent(s)
-                for ((idx, z) in levels.withIndex()) {
-                    val n = com.geeksville.mesh.convoy.MBTilesStore.countAtZoom(s, z)
-                    rs.add(z to n); t += n
-                    val soFar = ArrayList(rs); val runTotal = t
-                    val line = "level ${idx + 1} of ${levels.size} - $runTotal tile(s) so far"
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        if (slot.value == s) { rows.value = soFar; total.value = runTotal; progress.value = line }
-                    }
-                }
-            } catch (e: Exception) {
-                gtLogger("Recreate").e { "GTHEAVY recreate scan failed: ${e.message}" }
-            }
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                // a slower scan of the PREVIOUS slot must not overwrite the results of the one since picked
-                if (slot.value == s) { rows.value = rs; total.value = t; progress.value = ""; scanning.value = false }
-            }
-        }.start()
-    }
-    val jobs = if (total.value <= 0L) 0 else ((total.value + 50000 - 1) / 50000).toInt()
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { GtDialogTitle("Refresh maps", "map.repair", onDone) /* ONESOURCEUI-2026-10-30 */ },   // GTSTD
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    MapSourceManager.getSlotSources().takeIf { it.size > 1 }?.forEach { src ->   // ONESOURCEUI-2026-10-30: no picker for one
-                        val key = src.first
-                        TextButton(enabled = !scanning.value && key != slot.value, onClick = { slot.value = key }) {
-                            Text(if (key == slot.value) "[$key]" else key, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                if (scanning.value) {
-                    Text("Reading the store...")
-                    if (progress.value.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(progress.value, style = MaterialTheme.typography.bodySmall) }
-                    rows.value.forEach { (z, n) ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text("z$z", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodySmall)
-                            Text(n.toString(), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                } else if (rows.value.isEmpty()) {
-                    Text("No tiles are stored for ${slot.value}, so there is nothing to recreate.")
-                } else {
-                    Text("These are the tiles this source actually holds. Only these are re-downloaded -- ground with no tiles " +
-                        "is never requested.", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    rows.value.forEach { (z, n) ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text("z$z", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium)
-                            Text(n.toString(), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("${total.value} tile(s) in ${rows.value.size} zoom level(s)", style = MaterialTheme.typography.bodyMedium)
-                    Text("$jobs job(s) of up to 50000 tiles", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Your maps keep working while this runs -- each tile is replaced in place, so nothing is removed first.",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !scanning.value && rows.value.isNotEmpty(), onClick = {
-                val s = slot.value
-                onDone()
-                Thread {
-                    val queued = DownloadQueueManager.enqueueRecreateSource(context, s)
-                    gtLogger("Recreate").i { "GTHEAVY PROCEED $s -> $queued job(s) queued" }
-                }.start()
-            }) { Text("PROCEED TO COPY") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("CANCEL") } }
-    )
-}
+// RETIRE4-2026-12-18: GtRefreshSourceScreen retired (Refresh maps left the menu 11-04, HIDEREPAIR).
 
 // IMPORTSCREENS-2026-12-01: GtScreenFrame and GtImportFrame moved to grouptrack-shared grouptrack/GtImportScreens.kt (same package).
 

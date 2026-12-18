@@ -991,7 +991,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     val web = remember { mutableStateOf<WKWebView?>(null) }
     // SEARCHFIT2-2026-11-19: E.Status. GtVecServer.offline already means "stored tiles only,
     // even with internet" -- Android's VecOnline.localOnly. Nothing set it until now.
-    val offline = remember { mutableStateOf(false) }
+    // INETSHARE-2026-12-18: the private flag is gone -- `offline` is the shared view model's (declared after `vm`, below).
     fun js(script: String) {   // ROUTEMANUALLOG-2026-11-23
         com.grouptrack.shared.log.gtLogger("ROUTEMANUALLOG-2026-11-23").i {
             "js webview=" + (if (web.value == null) "NULL -- SCRIPT DROPPED" else "BOUND") +
@@ -1063,8 +1063,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // RIDEIMPORT4-2026-12-01: ridePickOpen retired -- the shared launch
     // ROUTECLEAR-2026-11-23: ADD ROUTE row 4's confirm, the same shape as trailClearAsk (:2105).
     // ROUTECLEAR2-2026-12-01: routeClearAsk retired -- RouteClearLauncher
-    // ROUTERECIPE-2026-11-23: ADD ROUTE row 3's route picker.
-    val recipePickOpen = remember { mutableStateOf(false) }
+    // RECIPEPICK-2026-12-18: recipePickOpen retired -- the shared screen (GtRecipePick.kt).
     // IOSMYRIDES-2026-11-22: Rides > My rides. LaunchModules.kt:136 declares the row.
     // LAUNCHSHARE-2026-12-01: myRidesOpen retired -- RidesLauncher, as Android
     // IOSRIDEFORM-2026-11-22: the ride form. CODE RULE 1: null = closed, "" = creating,
@@ -1295,6 +1294,9 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             set(v) { vm.hudTextWhiteByMap["VEC"] = v }
     }
     val showLeadTrack = vm.showLeadTrack.collectAsState()
+    // INETSHARE-2026-12-18: "stored maps only" is the SHARED view model's, remembered by the ride map; at start, Android's map-load rule.
+    val offline = vm.isOfflineMode.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.geeksville.mesh.grouptrack.GtMapActions.startOffline(vm, online.value) }
     val rideStatsNow: () -> String = { vm.rideStatsReport() }   // the view model's report (preset, interval, channel use), as Android
     val mapReadyN = remember { androidx.compose.runtime.mutableIntStateOf(0) }   // Android's mapReady: +1 each time the page finishes loading
     val checkInFiles = remember { com.grouptrack.shared.platform.IosRideFiles() }
@@ -1634,21 +1636,15 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // MENUSHAREB-2026-12-18 / MENUSHAREC-2026-12-18: the route seams are installed once, here, when the map host starts (they were installed on the
     // route.manual row, which is now the shared row). install() is idempotent -- every map tap calls it too.
     androidx.compose.runtime.LaunchedEffect(Unit) { IosRouteSeams.install { s -> js(s) } }
+    // INETSHARE-2026-12-18: the map asks for its tiles again when "stored maps only" changes (was in the iPad's own switch).
+    androidx.compose.runtime.LaunchedEffect(offline.value) { js(viewportJs) }
     val actions = com.geeksville.mesh.grouptrack.GtMenuActions.common({ s -> js(s) }, vm, rideImportOpen) + mapOf<String, () -> Unit>(   // MENUSHAREB-2026-12-18   // MENUSHARE-2026-12-18: the shared table + the rows still being brought in
         // GroupTrackScreen.kt:3125-3126
         // GroupTrackScreen.kt:3128-3130 -- the compass tap: north up, and My dir off if it was on.
         // SEARCHFIT2-2026-11-19: E.Status -- GroupTrackScreen.kt:3147-3150. Android also refuses
         // when there is no internet AND no offline mode; iOS has no reachability check yet, so
         // this is a straight toggle of "stored tiles only".
-        "internet.switch" to {
-            // IOSINTERNET-2026-11-21: GroupTrackScreen.kt:3160-3164, branch for branch. The toggle is MAPS
-            // only -- stored tiles instead of the internet; it changes no internet service.
-            // The third branch is a NOTIFICATION of the state and whether it can be changed,
-            // not a guard, and it carries Android's own words.
-            // MAPACTIONS-2026-12-02: the shared branches; the iPad's offline switch and status strip
-            com.geeksville.mesh.grouptrack.GtMapActions.internetSwitch(offline.value, online.value,
-                { v -> offline.value = v; js(viewportJs); onMessage("offline", v.toString()) }) { m -> say("offline", m) }
-        },
+        // INETSHARE-2026-12-18: "internet.switch" is in GtMenuActions.common (one row, both platforms).
         // IOSRIDEEMAIL-2026-11-22: Android is "rides.email" to { GtRideStatsSend.send(context, ...) }
         // (GroupTrackScreen.kt:3090). Fred 14:29: "this is the function we built all mail for" --
         // emailAll (EMAILALL-2026-11-20) is that service, so nothing new is built here.
@@ -1691,11 +1687,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // IOSRADIOWIRE-2026-11-23: the row opens the SHARED screen, as Android's row does. The
         // scan-and-report stand-in is gone -- RadioConfigScreen is the same code on both platforms,
         // and it is the screen that names the target and drives the apply.
-        // ROUTERECIPE-2026-11-23: ADD ROUTE row 3. Android is "route.recipefile" to { gtRecipeFile() }
-        // (GroupTrackScreen.kt:3104), whose picker takes a standalone .json -- the ISSUE-attachment
-        // path (MapRecipes.kt:111). The iPad uses GroupTrack's OWN routes, where a rider's recipe
-        // actually lives (notes.recipe, which the route GPX carries).
-        "route.recipefile" to { recipePickOpen.value = true },
+        // RECIPEPICK-2026-12-18: "route.recipefile" is in GtMenuActions.common (one shared screen).
         // GroupTrackScreen.kt:3131-3132
     )
 
@@ -1891,7 +1883,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
                 intervalSecs = vm.reportingNowSecs.collectAsState().value ?: 0,   // IOSVM-2026-12-06: as Android (gpsNowSecs)
                 channelUtil = vm.avgChannelUtil.collectAsState().value,
                 group = group.value,
-                onOpen = { say("gps", "the GPS interval panel is not built on the iPad yet") },
+                onOpen = { com.geeksville.mesh.grouptrack.GtGpsPanel.open(vm) },   // GPSPANELSHARE-2026-12-18: the shared panel
                 onToggleText = { hudOnDark.value = !hudOnDark.value },
             )
             // HUDSHARE-2026-12-04: THE HUD readout. NODE needs a tapped cart -- the iPad's map has no cart tap yet, so none.
@@ -2231,6 +2223,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     )
                 }
                 com.geeksville.mesh.grouptrack.GtGroupModeActivatePopup()   // MENUSHAREC-2026-12-18: the ONE shared popup (was the iPad's copy)
+                com.geeksville.mesh.grouptrack.GtGpsPanelHost(vm) { id -> iosHelp(id) }   // GPSPANELSHARE-2026-12-18: the shared GPS interval panel
                 com.geeksville.mesh.grouptrack.GtRideCalendarOfferPopup()   // T5CAL-2026-12-18: "Add to your calendar?" (shared)
                 // IOSRIDEFORM-2026-11-22: CREATE A RIDE, STEP 2. GtRideStart.begin() set wantSearch and
                 // the iPad opened Search; PROCEED sets wantProceed, and until now nothing consumed it --
@@ -2394,60 +2387,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                     onAiRoute = { com.geeksville.mesh.grouptrack.GtAiHost.startAi() },   // AIHOST-2026-12-02: Android's onAiRoute = R.startAi()
                     backHandler = { _, _ -> },
                 )
-                if (recipePickOpen.value) {
-                    // ROUTERECIPE-2026-11-23: the route picker. Both reads are existing services with
-                    // iOS actuals -- GtRideStore.listRoutes() and env.spatial.routeRecipe(id).
-                    val routes = remember(recipePickOpen.value) {
-                        runCatching { com.grouptrack.shared.ride.GtRideStore.listRoutes() }
-                            .getOrElse { emptyList() }
-                    }
-                    AlertDialog(
-                        onDismissRequest = { recipePickOpen.value = false },
-                        title = { androidx.compose.material3.Text("Build from a recipe") },
-                        text = {
-                            Column {
-                                if (routes.isEmpty()) {
-                                    androidx.compose.material3.Text(
-                                        "No saved routes on this device to take a recipe from.",
-                                    )
-                                } else {
-                                    androidx.compose.material3.Text(
-                                        "Pick the route whose recipe you want to build from:",
-                                    )
-                                    routes.forEach { r ->
-                                        androidx.compose.material3.TextButton(
-                                            onClick = {
-                                                val recipe = runCatching {
-                                                    com.grouptrack.shared.ride.GtRideStore.env.spatial
-                                                        .routeRecipe(r.routeId)
-                                                }.getOrNull()
-                                                recipePickOpen.value = false
-                                                when {
-                                                    recipe.isNullOrBlank() -> say(
-                                                        "route",
-                                                        "\"" + r.name + "\" carries no recipe -- only AI-built routes do",
-                                                    )
-                                                    // AIPORT2-2026-12-02 / AIRECIPE: Android's build from a recipe (the whole recipe, to the SUMMARY)
-                                                    !com.geeksville.mesh.grouptrack.GtAiRecipe
-                                                        .buildFromRecipeText(recipe, true) -> say(
-                                                        "route",
-                                                        "That file is not a GroupTrack route recipe.",
-                                                    )
-                                                    else -> {}
-                                                }
-                                            },
-                                        ) { androidx.compose.material3.Text(r.name) }
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { recipePickOpen.value = false },
-                            ) { androidx.compose.material3.Text("CANCEL") }
-                        },
-                    )
-                }
+                // RECIPEPICK-2026-12-18: the iPad's own recipe picker retired -- the shared one is drawn beside the group popup.
                 // ROUTESAVE-2026-12-02: the save choice and the missing-trailhead prompt -- Android's, shared.
     com.geeksville.mesh.grouptrack.GtRouteSaveLayer()
 

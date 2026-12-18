@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.collectLatest   // RADIOCHANGE-2026-12-18
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -62,11 +63,33 @@ class IosMeshHost(private val link: GtIosCommLink, scope: CoroutineScope) : GtMe
 
     override val nodeDb: Flow<Map<Int, GtNodeRec>> = db
     override fun nodeDbNow(): Map<Int, GtNodeRec>? = db.value
-    override val reportingSecs: Flow<Int?> = flowOf(null)   // CODE RULE 1: not read on the iPad yet -> the board's 6 s (as before 5b)
-    override val preset: Flow<String?> = flowOf(null)       // CODE RULE 1: not read on the iPad yet (as before 5b)
+    // RADIOCHANGE-2026-12-18: READ from the radio when the link is CONNECTED (5 s after, and after every reconnect -- an apply restarts the
+    // radio), with Android's rules (MeshCommMessaging.kt:53-57). CODE RULE 1: null = not read yet / the radio uses custom settings.
+    private val _reportingSecs = MutableStateFlow<Int?>(null)
+    private val _preset = MutableStateFlow<String?>(null)
+    override val reportingSecs: Flow<Int?> = _reportingSecs
+    override val preset: Flow<String?> = _preset
     override fun nameOf(num: Int): String? = takName[num] ?: db.value[num]?.longName?.takeIf { it.isNotBlank() }
 
+    /** RADIOCHANGE-2026-12-18: the radio's moving interval and preset (position + LoRa sections). A failed read leaves the last values. */
+    private suspend fun readReporting() {
+        val c = link.radioClient() ?: return
+        val pos = c.admin.getConfig(org.meshtastic.proto.AdminMessage.ConfigType.POSITION_CONFIG)
+        val lora = c.admin.getConfig(org.meshtastic.proto.AdminMessage.ConfigType.LORA_CONFIG)
+        if (pos is org.meshtastic.sdk.AdminResult.Success)
+            _reportingSecs.value = pos.value.position?.broadcast_smart_minimum_interval_secs?.takeIf { it > 0 }
+        if (lora is org.meshtastic.sdk.AdminResult.Success)
+            _preset.value = lora.value.lora?.takeIf { it.use_preset }?.modem_preset?.name
+        log.i { "RADIOCHANGE-2026-12-18 reporting read: every " + _reportingSecs.value + " s, preset " + _preset.value +
+            (if (pos !is org.meshtastic.sdk.AdminResult.Success || lora !is org.meshtastic.sdk.AdminResult.Success) " (position " + pos + ", lora " + lora + ")" else "") }
+    }
+
     init {
+        scope.launch {   // RADIOCHANGE-2026-12-18: the reporting read
+            link.link.collectLatest { l ->
+                if (l == com.grouptrack.comm.Link.CONNECTED) { kotlinx.coroutines.delay(5_000L); readReporting() }
+            }
+        }
         scope.launch {
             link.health.flatMapLatest { _ -> link.radioClient()?.packets ?: emptyFlow<MeshPacket>() }
                 .collect { p -> onPacket(p) }

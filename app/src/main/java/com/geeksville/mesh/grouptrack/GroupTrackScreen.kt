@@ -1556,17 +1556,7 @@ fun GroupTrackScreen(
         // SHELL-2026-10-22 (2.7c ONE MAP): with Settings > Layout = ONE MAP this screen's own controls are hidden and
         // GroupTrack.kt's launch layer is drawn over the same map (end of this Box). Map, recording, radio and dialogs keep running here.
         // SHELL2-2026-10-22: gtOneMap is now read above the REC column (it uses it).
-        // ATTACH3-2026-10-22: the LOCAL / NET toggle as ONE shared val -- the classic map bar and ONE MAP's STATUS both call it.
-        val offlineToggle: (Boolean) -> Unit = { goOffline ->
-            viewModel.setOfflineMode(goOffline)
-            viewModel.setLocalTiles(goOffline)   // PERSISTVIEW-2026-10-23 BUG FIX: the type change reads isLocalTiles -- keep the two together
-            MapStateStore.saveView(MapStateStore.rideKey(), ConvoyConfig.ACTIVE_TILE_SOURCE, goOffline)   // PERSISTVIEW: the rider's choice
-            val url = if (goOffline)
-                ConvoyConfig.LOCAL_TILE_BASE + ConvoyConfig.ACTIVE_TILE_SOURCE + "/{z}/{x}/{y}.png"
-            else
-                ConvoyConfig.TILE_SOURCES[ConvoyConfig.ACTIVE_TILE_SOURCE] ?: ""
-            mapJs("setTileUrl('$url', '${ConvoyConfig.ACTIVE_TILE_SOURCE}')")
-        }
+        // INETSHARE-2026-12-18: offlineToggle retired -- Map > internet switch is the shared row (GtMapActions.setOffline).
         // GTMAP-2026-10-22: the map bar's map-type change as ONE shared val -- the classic map bar and ONE MAP's Map › MAP TYPE.
         val gtSetMapType: (String) -> Unit = { label ->
             viewModel.setMapTypeLabel(label)
@@ -2225,16 +2215,8 @@ fun GroupTrackScreen(
         // GPSPANEL-2026-09-29 (Fred): the GPS button's panel -- "Sent every XX seconds" (3-10), applied to the radio ONCE.
         // REPORTNOW-2026-10-13 (P5.2): from the comm side (was read from ChannelViewModel's radio config). 0 = not read yet, as before.
         val gpsNowSecs = viewModel.reportingNowSecs.collectAsStateWithLifecycle().value ?: 0
-        val gpsNowPreset = viewModel.reportingPreset.collectAsStateWithLifecycle().value   // PRESETPANEL-2026-10-20 (null = not read yet)
-        val gpsStatus by viewModel.gpsApply.collectAsStateWithLifecycle()
-        val gpsBusy by viewModel.gpsApplyBusy.collectAsStateWithLifecycle()
-        var showGpsPanel by remember { mutableStateOf(false) }
-        if (showGpsPanel) GpsIntervalDialog(
-            currentSecs = gpsNowSecs, currentPreset = gpsNowPreset, channelUtil = avgChannelUtil, carts = convoyState.nodes.size,
-            status = gpsStatus, busy = gpsBusy,
-            onApply = { secs, preset -> viewModel.applyLocationInterval(secs, preset) },   // PRESETPANEL-2026-10-20
-            onDismiss = { showGpsPanel = false; viewModel.clearGpsApplyStatus() }
-        )
+        // GPSPANELSHARE-2026-12-18: the GPS interval panel is the SHARED one (GtGpsIntervalPanel.kt) -- it reads the view model itself.
+        com.geeksville.mesh.grouptrack.GtGpsPanelHost(viewModel) { id -> GtHelpButton(id) }
         // HUDSCHEME-2026-09-29 (Fred): the HUD's colour scheme follows the map -- SAT (or a hybrid) is dark imagery.
         // VIEWHOUSE-2026-10-30 (Fred 14:16): the vector map is a LIGHT map -- its key is VEC, so the HUD and the app default to the light-map set
         val hudMapKey = if (GtMapEngine.isVector(context)) "VEC" else mapTypeLabel.uppercase()
@@ -2250,7 +2232,7 @@ fun GroupTrackScreen(
                 val onRideHud = recordingState != RecordingState.CHECK_IN
                 GpsLocationRow(showGps = onRideHud && hudMode != HudMode.COLLAPSED && hudMode != HudMode.HIDDEN,   // HUDHIDE-2026-11-01: no GPS line when hidden
                     intervalSecs = gpsNowSecs, channelUtil = avgChannelUtil,
-                    onOpen = { if (!GroupMode.on.value) GroupMode.askToActivate() else { viewModel.clearGpsApplyStatus(); showGpsPanel = true } },   // GRPMODE-2026-10-13
+                    onOpen = { com.geeksville.mesh.grouptrack.GtGpsPanel.open(viewModel) },   // GPSPANELSHARE-2026-12-18 (was GRPMODE-2026-10-13's line, same rule)   // GRPMODE-2026-10-13
                     textWhite = hudOnDark,   // COSMETICS-2026-10-06: the HUD text toggle, beside the interval and meter
                     onToggleText = { viewModel.hudTextWhiteByMap[hudMapKey] = !hudOnDark })
             // HUDBACK-2026-11-03 (#2): a ~70 % backing behind the readout, opposite its text colour (flips with the black-and-white button)
@@ -2320,7 +2302,7 @@ fun GroupTrackScreen(
                     wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
                 },
             )
-        val gtRecipeFile = com.geeksville.mesh.grouptrack.rememberRecipeFile()   // AIFAIL-2026-11-03: Route > Build from a recipe file
+        // RECIPEPICK-2026-12-18: gtRecipeFile retired -- Route > Build from a recipe is the shared screen (GtRecipePick.kt).
         val gtRideImport = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01: the shared launch
           // GTRIDES-2026-10-22: Rides › Import a ride (ONE MAP has no menu to close)
         // SCAFFOLD-2026-11-19: what the launch layer used to do for itself, reinstated here VERBATIM.
@@ -2382,21 +2364,14 @@ fun GroupTrackScreen(
                             com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
                                 ?.maxByOrNull { it.lastModified() })) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
                 },   // GTRIDES: My rides -- Send / Edit / Delete
-                "route.recipefile" to { gtRecipeFile() },   // AIFAIL-2026-11-03
                 // MAPMOVE-2026-10-23: "map.features" (the original Map Features panel) came off the Map menu.
                 // GTAREA2-2026-10-23: the three area functions -- start a box for the one picked.
-                "map.restartconv" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "emergency" },   // VECEMERGENCY-2026-10-31: the screen (was a toast)
-                "map.gpxtrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpxtrails" },   // MAPIMPORTS-2026-10-30
-                "map.convert" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "convert" },   // MAPIMPORTS-2026-10-30
+                // RETIRE4-2026-12-18: map.restartconv, map.gpxtrails, map.convert and map.repair retired -- off the menu since 11-04 / 11-25.
                 // CORRRETIRE-2026-11-13: RETIRED -- corridor-by-area delete. Off the bridge, so the row greys out
                 // (GT_RETIRED in GroupTrack.kt words it). GtRemoveTrackScreen and ConvoyCorridorDelete.kt are
                 // untouched and now unreachable; they come out during the iPad certification pass.
                 // "map.rm_track" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rmtrack" },   // GTHEAVY-2026-10-23
-                "map.repair" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "refresh" },   // GTHEAVY-2026-10-23   // GTTRACKS-2026-10-23
-                "internet.switch" to {   // ATTACH3-2026-10-22: the old LOCAL / NET toggle
-                    GtMapActions.internetSwitch(isOfflineMode, hasInternet, { v -> offlineToggle(v) }) { m ->   // MAPACTIONS-2026-12-02
-                        android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
-                },
+                // INETSHARE-2026-12-18: "internet.switch" is in GtMenuActions.common (one row, both platforms).
             ),
             search = gtSearch,   // GTAI5-2026-10-23: hoisted (below the same engines) -- the AI trailhead step uses the same search
             centreLabel = "CENTRE ON ME",   // CENTREME-2026-11-03 (Fred 18:13): it centres on me, period -- no FOLLOWING labels
@@ -2545,117 +2520,8 @@ fun GpsLocationRow(showGps: Boolean,   // HUDRIDE-2026-11-01: false = only the l
     }
 }
 
-@Composable
-fun GpsIntervalDialog(currentSecs: Int, currentPreset: String?, channelUtil: Float, carts: Int, status: String?, busy: Boolean,
-                      onApply: (Int, String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(if (currentSecs in 3..10) currentSecs.toString() else "") }
-    // PRESETPANEL-2026-10-20: the preset choice. CODE RULE 1: null = nothing chosen yet (the radio's preset not read, or custom settings).
-    var preset by remember { mutableStateOf(currentPreset?.takeIf { p -> GpsPresets.choices.any { it.first == p } }) }
-    // GPSTIMING-2026-09-30 (Fred): the second reconnect's timing -- 20 s / 4 s from the bench (Nathan's default too),
-    // kept under a twistie so it can be raised on the trail if a cart ever fails to reappear. Defaults are in the code.
-    var timingOpen by remember { mutableStateOf(false) }
-    var waitText by remember { mutableStateOf(GpsReconnectTiming.waitSecs.toString()) }
-    var gapText by remember { mutableStateOf(GpsReconnectTiming.gapSecs.toString()) }
-    val secs = text.trim().toIntOrNull()
-    val valid = secs != null && secs in 3..10
-    val done = status?.startsWith("Done") == true
-    val c = gpsChColor(channelUtil)
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = {   // GPSSTD-2026-10-23 (Fred 12:49): HELP and X (X off while applying, as CANCEL is)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Sent every " + (if (currentSecs > 0) "$currentSecs" else "--") + " seconds \u00b7 " + GpsPresets.label(currentPreset),
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                com.geeksville.mesh.grouptrack.GtHelpButton("readout.gps")
-                com.geeksville.mesh.grouptrack.GtCloseButton(onDismiss, enabled = !busy)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {   // GPSSTD: scrolls
-                Text("Now: every " + (if (currentSecs > 0) "$currentSecs s" else "--") + " while moving \u00b7 " + GpsPresets.label(currentPreset))   // PRESETPANEL-2026-10-20
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Channel use ")
-                    Text("%.0f%%".format(channelUtil), color = c, fontWeight = FontWeight.Black)
-                    Text("  \u00b7  $carts carts")
-                }
-                Text("Green: leave it.  Yellow: send less often (a higher number).  Red: congestion.", fontSize = 12.sp)
-                androidx.compose.material3.OutlinedTextField(
-                    value = text,
-                    onValueChange = { v -> text = v.filter { it.isDigit() }.take(2) },
-                    label = { Text("Seconds (3 to 10)") },
-                    singleLine = true,
-                    enabled = !busy,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                )
-                if (text.isNotEmpty() && !valid) Text("Enter a number from 3 to 10.", color = GtScheme.current.value.bad /* CONTRAST2-2026-11-01 */)
-                // PRESETPANEL-2026-10-20 (Fred 10-20): the channel preset -- Long Fast reaches further, each message is on air ~3-4x longer.
-                Text("Preset", fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GpsPresets.choices.forEach { (key, words) ->
-                        val on = preset == key
-                        Box(modifier = Modifier
-                                .background(Gt.text.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                                .border(1.5.dp, Gt.line, RoundedCornerShape(8.dp))
-                                .clickable(enabled = !busy) { preset = key }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)) {
-                            Text((if (on) "\u2713 " else "") + words + (if (key == currentPreset) "  (now)" else ""), color = Gt.text,
-                                fontWeight = if (on) FontWeight.Black else FontWeight.Normal)
-                        }
-                    }
-                }
-                Text("Every radio in the group must be on the same preset -- a radio on another preset hears nobody. " +
-                    "This changes YOUR radio only, until your next check-in. The radio restarts and is checked.", fontSize = 12.sp, color = Color(0xFFFFAA00))
-                // GPSTIMING-2026-09-30: the twistie -- collapsed, it shows the values in use.
-                Text((if (timingOpen) "\u25BE" else "\u25B8") + "  Reconnect timing  \u00b7  wait ${GpsReconnectTiming.waitSecs} s  \u00b7  gap ${GpsReconnectTiming.gapSecs} s",
-                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().clickable { timingOpen = !timingOpen }.padding(vertical = 4.dp))
-                if (timingOpen) {
-                    Text("Raise the wait if your cart does not reappear after APPLY.", fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = waitText,
-                            onValueChange = { v -> waitText = v.filter { it.isDigit() }.take(2)
-                                waitText.toIntOrNull()?.takeIf { it in 1..60 }?.let { GpsReconnectTiming.waitSecs = it } },
-                            label = { Text("Wait after connected (s)", fontSize = 12.sp) },
-                            singleLine = true, enabled = !busy, modifier = Modifier.weight(1f),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                        )
-                        androidx.compose.material3.OutlinedTextField(
-                            value = gapText,
-                            onValueChange = { v -> gapText = v.filter { it.isDigit() }.take(2)
-                                gapText.toIntOrNull()?.takeIf { it in 1..60 }?.let { GpsReconnectTiming.gapSecs = it } },
-                            label = { Text("Gap (s)", fontSize = 12.sp) },
-                            singleLine = true, enabled = !busy, modifier = Modifier.weight(1f),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                        )
-                    }
-                }
-                if (status != null) Text(status, fontWeight = FontWeight.Bold)
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = { val p = preset; if (secs != null && p != null) onApply(secs, p) },   // PRESETPANEL-2026-10-20
-                enabled = valid && preset != null && !busy && !done && (secs != currentSecs || preset != currentPreset)) { Text("APPLY") }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss, enabled = !busy) { Text(if (done) "CLOSE" else "CANCEL") }
-        }
-    )
-}
-
-// GPSTIMING-2026-09-30 (Fred): the GPS apply's second reconnect -- the wait after the first reconnect is Connected,
-// and the gap between its disconnect and reconnect. Bench 09-30: 10 s failed, 15 s failed 1 of 2, 20 s worked 3 of 3
-// (Nathan's default too). The defaults live here; the GPS panel's twistie can raise them for the session.
-// ONEMAPHOST-2026-10-25: GpsPresets moved to convoy/RecordingState.kt (RideStats and the view model use it).
-
-object GpsReconnectTiming {
-    const val DEFAULT_WAIT_SECS = 20
-    const val DEFAULT_GAP_SECS = 4
-    var waitSecs by mutableStateOf(DEFAULT_WAIT_SECS)
-    var gapSecs by mutableStateOf(DEFAULT_GAP_SECS)
-}
+// GPSPANELSHARE-2026-12-18: GpsIntervalDialog and GpsReconnectTiming moved / retired -- the panel is grouptrack-shared GtGpsIntervalPanel.kt;
+// the reconnect twistie fed nothing (the radio setup writer has its own waits).
 
 // GPSMETER-CLEAR-2026-09-29: text that stays readable over the map with no background -- a dark STROKE drawn under the fill.
 // A crisp edge, not a blur (the blurred white halo is what reads as haze outdoors).

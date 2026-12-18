@@ -99,7 +99,7 @@ object LaunchModules {
             g("map", "repair", "MAP RECOVERY",   // MAPRECOVERY2-2026-10-23 (Fred 10:26-10:28)
                 // HIDECONV-2026-11-25 (Fred 15:37-15:38): OFF BOTH MENUS -- the emergency download recovers an interrupted conversion from
                 // the old SAT maps, which the iPad never had; a rider with SAT maps uninstalls and reinstalls (housekeeping to
-                // say so is its own item). GtEmergencyScreen and Android's map.restartconv action stay, unreachable, until removed.
+                // say so is its own item). GtEmergencyScreen and Android's map.restartconv action REMOVED (RETIRE4-2026-12-18).
                 // "restartconv" to "Emergency download \u2014 maps as of the conversion date (if the conversion was interrupted)",   // VECCONVERT-2026-10-31 (Fred 10-31 18:12)
                 "recipes" to "Saved map recipes \u2014 restore maps or send them by email (60 days)",   // GTRECIPES-2026-10-23 (Fred 11:43); RECIPESROW-2026-11-03 (Fred 11:26)
                 "backup" to "Save my GroupTrack OG data for disaster recovery \u2014 saved on this tablet every week by itself, and lost with the tablet: EMAIL the zipped copy to yourself to be protected. Opening it starts the restore",   // LABELS-2026-12-17 (Fred 14:53)   // BACKUP-2026-11-03 (Fred 11:38); BACKUPROW-2026-11-03 (Fred 17:41): in MAP RECOVERY

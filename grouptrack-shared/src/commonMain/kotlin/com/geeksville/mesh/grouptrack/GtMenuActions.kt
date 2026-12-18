@@ -53,6 +53,11 @@ object GtMenuActions {
         "rides.import" to { rideImport() },   // RIDEIMPORT4-2026-12-01: the shared launch
         "route.manual" to { GtRouteLaunch.manualStart() },   // MANUALSTART-2026-12-02: the one shared launch
         "route.clear" to { RouteClearLauncher.open() },   // ROUTECLEAR2-2026-12-01 (GtRoute.env is installed at start on both)
+        // RECIPEOFF-2026-12-18: "route.recipefile" retired -- off the menu (LaunchModules.kt:136); BUILD FROM RECIPE is on the route's own card.
+        // INETSHARE-2026-12-18 (T1 step 2): Map > internet switch -- the shared decision, the state in the shared view model, remembered.
+        "internet.switch" to {
+            GtMapActions.internetSwitch(vm.isOfflineMode.value, GtMapHost.online(), { v -> GtMapActions.setOffline(vm, v) }) { m -> GtRouteLaunch.toast(m) }
+        },
         "centre.me" to {   // CENTREME-2026-11-03 (Fred 18:13): "centre on me, period" -- Android's body
             GtFollow.searchHold.value = false   // SEARCHHOLD-2026-11-03: CENTRE ON ME ends the hold
             val me = vm.convoyState.value.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }

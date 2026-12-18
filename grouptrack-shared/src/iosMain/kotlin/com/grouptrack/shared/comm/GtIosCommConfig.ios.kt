@@ -58,67 +58,31 @@ class GtIosCommConfig(private val link: GtIosCommLink, private val clientOf: () 
      * afterwards is what makes this a verify and not a hope.
      */
     override suspend fun applyRadioChange(preset: String, movingIntervalSecs: Int): CommResult {
-        val c = clientOf() ?: return notConnected("applyRadioChange")
+        // RADIOCHANGE-2026-12-18: the SHARED process (GtRadioChange over GtIosRadioOps and GtRadioEngine), reported as applyRide reports.
+        _report.value = null
         val lines = mutableListOf<String>()
-        fun step(line: String) { lines.add(line); publish(running = true, lines = lines, checks = emptyList(), verified = false) }
-
-        val wanted = runCatching { Config.LoRaConfig.ModemPreset.valueOf(preset) }.getOrNull()
-            ?: return CommResult.Failed("UNKNOWN_PRESET:" + preset)
-
-        step("PRESETPANEL: preset " + preset + ", moving every " + movingIntervalSecs + " s")
-
-        // IOSCONFIG-2026-11-20 v2 -- READ, MODIFY, WRITE, done EXPLICITLY and deliberately NOT through the
-        // SDK's setLoraConfig / setPositionConfig helpers. Their `initial` is Config.X.Builder().build(),
-        // a FRESH EMPTY SECTION, so the block's result is what gets sent: using them to set two fields would
-        // reset every other field in that section to its proto default -- LoRa `region` among them, and an
-        // unset region means the radio will not transmit legally. So the current section is read FROM THE
-        // RADIO and only the two managed fields are changed on it.
-        val loraNow = c.admin.getConfig(AdminMessage.ConfigType.LORA_CONFIG)
-        if (loraNow !is AdminResult.Success) return stopped(lines, "lora.read", loraNow.toString())
-        val loraCur = loraNow.value.lora ?: return stopped(lines, "lora.read", "the radio returned no LoRa section")
-        step("read the radio's LoRa section (region " + loraCur.region.name + ")")
-        val a = c.admin.setConfig(
-            Config.Builder().also { w ->
-                w.lora = loraCur.newBuilder().also { b -> b.modem_preset = wanted; b.use_preset = true }.build()
-            }.build(),
-        )
-        if (a !is AdminResult.Success) return stopped(lines, "lora.write", a.toString())
-        step("wrote LoRa preset")
-
-        val posNow = c.admin.getConfig(AdminMessage.ConfigType.POSITION_CONFIG)
-        if (posNow !is AdminResult.Success) return stopped(lines, "position.read", posNow.toString())
-        val posCur = posNow.value.position ?: return stopped(lines, "position.read", "the radio returned no position section")
-        step("read the radio's position section")
-        val b = c.admin.setConfig(
-            Config.Builder().also { w ->
-                w.position = posCur.newBuilder().also { b -> b.broadcast_smart_minimum_interval_secs = movingIntervalSecs }.build()
-            }.build(),
-        )
-        if (b !is AdminResult.Success) return stopped(lines, "position.write", b.toString())
-        step("wrote the moving interval")
-
-        // VERIFY -- read both sections back and compare what the radio holds with what was asked for.
-        val checks = mutableListOf<ConfigCheck>()
-        val lora = c.admin.getConfig(AdminMessage.ConfigType.LORA_CONFIG)
-        if (lora is AdminResult.Success) {
-            checks.add(ConfigCheck("lora.modem_preset", preset, lora.value.lora?.modem_preset?.name ?: "<none>"))
-            checks.add(ConfigCheck("lora.use_preset", "true", (lora.value.lora?.use_preset ?: false).toString()))
-        } else checks.add(ConfigCheck("lora.modem_preset", preset, "<not read: " + lora + ">"))
-        val pos = c.admin.getConfig(AdminMessage.ConfigType.POSITION_CONFIG)
-        if (pos is AdminResult.Success) {
-            checks.add(ConfigCheck(
-                "position.broadcast_smart_minimum_interval_secs",
-                movingIntervalSecs.toString(),
-                (pos.value.position?.broadcast_smart_minimum_interval_secs ?: 0).toString(),
-            ))
-        } else checks.add(ConfigCheck("position.broadcast_smart_minimum_interval_secs", movingIntervalSecs.toString(), "<not read: " + pos + ">"))
-
-        val verified = checks.all { it.ok }
-        lines.add(if (verified) "verified" else "VERIFY FAILED -- the radio does not hold what was written")
-        publish(running = false, lines = lines, checks = checks, verified = verified)
-        log.i { "IOSCONFIG-2026-11-20 applyRadioChange verified=" + verified }
-        // CommResult.Applied carries exactly this distinction: it was applied, and whether it verified.
-        return CommResult.Applied(verified = verified, failedChecks = checks.filter { !it.ok }.map { it.field })
+        val ops = GtIosRadioOps(link, clientOf)
+        if (ops.ownNodeNum() == null) return notConnected("applyRadioChange")
+        fun addLog(s: String) { log.i { s }; lines.add(s.removePrefix("RADIOWRITER: ")); publish(running = true, lines = lines, checks = emptyList(), verified = false) }
+        publish(running = true, lines = lines, checks = emptyList(), verified = false)
+        return try {
+            when (val r = GtRadioChange.apply(ops, preset, movingIntervalSecs) { addLog(it) }) {
+                is GtWriteResult.Done -> {
+                    publish(running = false, lines = lines, checks = r.checks, verified = r.verified, groupsWritten = r.groupsWritten)
+                    CommResult.Applied(r.verified, r.checks.filter { !it.ok }.map { it.field })
+                }
+                is GtWriteResult.Stopped -> {
+                    publish(running = false, lines = lines, checks = emptyList(), verified = false, stoppedAt = r.group, stopReason = r.reason,
+                        groupsWritten = r.groupsWritten)
+                    CommResult.Failed("STOPPED")
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) {
+            addLog("ERROR: " + e.message)
+            publish(running = false, lines = lines, checks = emptyList(), verified = false)
+            CommResult.Failed(e.message ?: "APPLY_FAILED")
+        }
     }
 
     /** RADIONET-2026-10-12: the network the radio is on = the primary channel's name, as Android reads it. */
