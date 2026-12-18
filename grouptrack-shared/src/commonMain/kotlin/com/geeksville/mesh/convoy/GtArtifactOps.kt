@@ -30,18 +30,48 @@ object GtArtifactOps {
     /** CARDSCOPE-2026-12-17: the card's jobs live HERE, not in the card -- the card closes itself right after RENAME / DELETE /
      *  CHANGE TYPE, and a job in its own scope was cancelled before the result was shown (Fred 17:01). Main thread: the message
      *  and the map redraw are UI; the database work hops to the io dispatcher inside each job. */
-    val ui = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    val ui = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main +
+        kotlinx.coroutines.CoroutineExceptionHandler { _, e ->   // CARDSAFE-2026-12-18: a card job that fails SAYS so -- it never ends the app
+            log.e { "CARDSAFE card job failed: " + e.message }
+            com.geeksville.mesh.grouptrack.GtRouteLaunch.toast(failText("finish that", e))
+        })
 
     /** CODE RULE 1: null = no spatial database open -- each op then does nothing and says so where the rider asked. */
-    private fun read(): GtRead? = HomeStateImportController.spatialConn()?.let { GtRead(it, HomeStateImportController.extConn()) }
-    private fun write(): GtWrite? = HomeStateImportController.spatialConn()?.let { s ->
+    private fun read(): GtRead? = spatial()?.let { GtRead(it, ext()) }   // CARDSAFE-2026-12-18: through spatial() / ext()
+    private fun write(): GtWrite? = spatial()?.let { s ->
         val env = HomeStateImportController.env()
-        GtWrite(s, HomeStateImportController.extConn(), { env.ids.newId() }, { env.clock.nowInstant() })
+        GtWrite(s, ext(), { env.ids.newId() }, { env.clock.nowInstant() })
     }
     private const val NO_DB = "The database will not open for writing \u2014 nothing was changed."
 
+    /** CARDSAFE-2026-12-18 (Fred 09:13, first run after install: DELETE met the start-up jobs' write lock -- SQLITE_BUSY -- and the
+     *  app exited). The card's connections WAIT up to [BUSY_WAIT_MS] for another writer (SQLite's own busy_timeout, set once per
+     *  connection) instead of failing at once; and every card operation turns a failure into a message for the rider. */
+    const val BUSY_WAIT_MS = 5000
+    private var timedSpatial: androidx.sqlite.SQLiteConnection? = null
+    private var timedExt: androidx.sqlite.SQLiteConnection? = null
+    private fun waitWhenBusy(c: androidx.sqlite.SQLiteConnection) {
+        runCatching { val st = c.prepare("PRAGMA busy_timeout = " + BUSY_WAIT_MS); try { st.step() } finally { st.close() } }
+            .onFailure { log.w { "CARDSAFE busy_timeout not set: " + it.message } }
+    }
+    private fun spatial(): androidx.sqlite.SQLiteConnection? =
+        HomeStateImportController.spatialConn()?.also { if (it !== timedSpatial) { waitWhenBusy(it); timedSpatial = it } }
+    private fun ext(): androidx.sqlite.SQLiteConnection? =
+        HomeStateImportController.extConn()?.also { if (it !== timedExt) { waitWhenBusy(it); timedExt = it } }
+    /** The rider's words for a failed card action. */
+    fun failText(what: String, e: Throwable): String {
+        val m = e.message ?: ""
+        return if (m.contains("locked", true) || m.contains("busy", true))
+            "Could not " + what + " \u2014 the database is busy. Try again in a moment."
+        else "Could not " + what + " \u2014 " + m.ifEmpty { e::class.simpleName ?: "an error" }
+    }
+    private inline fun guarded(what: String, block: () -> String?): String? =
+        try { block() } catch (e: Exception) { log.e { "CARDSAFE " + what + " failed: " + e.message }; failText(what, e) }
+
     /** RENAME: change the display name. DB enforces rules. Caller refreshes its map. */
-    fun rename(artifactType: String, artifactId: String, newName: String): String? {
+    fun rename(artifactType: String, artifactId: String, newName: String): String? =
+        guarded("rename") { renameNow(artifactType, artifactId, newName) }   // CARDSAFE-2026-12-18
+    private fun renameNow(artifactType: String, artifactId: String, newName: String): String? {
         val w = write() ?: return NO_DB
         when (artifactType) {
             "Waypoints" -> w.renameWaypoint(artifactId, newName)
@@ -53,7 +83,9 @@ object GtArtifactOps {
     }
 
     /** DELETE. WPTTAP-2026-09-30 (Fred): a route's trailhead cannot be deleted while the route exists. */
-    fun delete(artifactType: String, artifactId: String): String? {
+    fun delete(artifactType: String, artifactId: String): String? =
+        guarded("delete") { deleteNow(artifactType, artifactId) }   // CARDSAFE-2026-12-18
+    private fun deleteNow(artifactType: String, artifactId: String): String? {
         if (artifactType == "Waypoints") {
             val usedBy = read()?.routeUsingTrailhead(artifactId)
             if (usedBy != null) {
@@ -73,7 +105,9 @@ object GtArtifactOps {
     }
 
     /** CHANGE TYPE. WPTTAP-2026-09-30 (Fred): a route's trailhead stays a Trailhead while the route exists. */
-    fun changeType(waypointId: String, newTypeId: String): String? {
+    fun changeType(waypointId: String, newTypeId: String): String? =
+        guarded("change the type") { changeTypeNow(waypointId, newTypeId) }   // CARDSAFE-2026-12-18
+    private fun changeTypeNow(waypointId: String, newTypeId: String): String? {
         if (newTypeId != "trailhead") {
             val usedBy = read()?.routeUsingTrailhead(waypointId)
             if (usedBy != null) {
@@ -88,13 +122,14 @@ object GtArtifactOps {
     }
 
     /** DELETE ALIAS: remove one alias row. Caller refreshes its alias list. */
-    fun deleteAlias(aliasId: String): String? { val w = write() ?: return NO_DB; w.deleteAlias(aliasId); return null }
+    fun deleteAlias(aliasId: String): String? = guarded("delete the name") { deleteAliasNow(aliasId) }   // CARDSAFE-2026-12-18
+    private fun deleteAliasNow(aliasId: String): String? { val w = write() ?: return NO_DB; w.deleteAlias(aliasId); return null }
 
     /** CARDHOST-2026-12-17: a trailhead waypoint at a track's first point (the card's ride-from-track dialog). Was Android's
      *  SpatialDbManager.insertWaypoint -> the shared GtTracks insert; now that insert directly. */
     fun insertTrailhead(name: String, lat: Double, lon: Double) {
-        val s = HomeStateImportController.spatialConn() ?: return
-        GtTracks.insertWaypointWith(GtImportDb(s, HomeStateImportController.extConn()), HomeStateImportController.env(), name, lat, lon, "trailhead")
+        val s = spatial() ?: return   // CARDSAFE-2026-12-18
+        GtTracks.insertWaypointWith(GtImportDb(s, ext()), HomeStateImportController.env(), name, lat, lon, "trailhead")
     }
 
     /** CARDHOST-2026-12-17: the box for a corridor download by geom_hash -- tracks first, then routes (ROUTECORR-2026-08-10C), padded
@@ -129,7 +164,10 @@ object GtArtifactOps {
      * never changed. TRACKDESC-2026-09-26: born with its narrative. ROUTETH-2026-09-27: its trailhead is part of it.
      * Returns the new route id, or null (logged).
      */
-    fun trackToRoute(trackId: String, name: String, description: String, trailhead: RouteTrailhead): String? {
+    fun trackToRoute(trackId: String, name: String, description: String, trailhead: RouteTrailhead): String? =
+        try { trackToRouteNow(trackId, name, description, trailhead) }   // CARDSAFE-2026-12-18: null = the card says it could not
+        catch (e: Exception) { log.e { "CARDSAFE trackToRoute failed: " + e.message }; null }
+    private fun trackToRouteNow(trackId: String, name: String, description: String, trailhead: RouteTrailhead): String? {
         val r = read() ?: return null
         val w = write() ?: return null
         val wkt = r.trackGeometry(trackId) ?: run { log.w { "TRACKROUTE: no geometry for track $trackId" }; return null }
@@ -155,7 +193,7 @@ object GtArtifactOps {
         val rows = w.writeRouteNotes(id, notes.toString())
         // ORDERFIX-2026-09-27: the trailhead AFTER the notes (writeRouteNotes replaces every row).
         if (trailhead.isNew) runCatching {
-            GtTracks.insertWaypointWith(GtImportDb(HomeStateImportController.spatialConn()!!, HomeStateImportController.extConn()),
+            GtTracks.insertWaypointWith(GtImportDb(spatial()!!, ext()),
                 HomeStateImportController.env(), trailhead.name, trailhead.lat, trailhead.lon, "trailhead")
         }.onFailure { log.e { "ROUTETH: new trailhead waypoint not saved: ${it.message}" } }
         val anchored = w.setRouteAnchor(id, trailhead.lat, trailhead.lon, trailhead.name)

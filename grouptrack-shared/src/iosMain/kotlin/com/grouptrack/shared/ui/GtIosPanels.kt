@@ -1051,7 +1051,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
     // connect/pair/forget, CommMenus and the Meshtastic side menu. THAT is the one thing Fred is
     // leaving out (14:44: "there is one item we are leaving... it is mesh[t]a[s]tic"), so it says so
     // by name on contact instead of being a silent no-op -- GtIosOsmPlatform.kt:17's rule.
-    val grpAskActivate = remember { mutableStateOf(false) }
+    // MENUSHAREC-2026-12-18 / MENUSHARED-2026-12-18: the iPad's own popup flag is gone -- GrpAwarenessLauncher.open() sets the shared GtGroupMode.askActivate
     // IOSGRP2-2026-11-22: the iPad's OWN GRP Awareness panel exists now (GtIosGrpAwareness.kt),
     // so group mode ON opens a panel instead of only logging that one was missing. Android untouched.
     val grpPanelOpen = com.geeksville.mesh.convoy.GrpAwarenessLauncher.showing   // IOSVM-2026-12-06: the SHARED switch (vm.setGroupMode closes it), not an iPad copy
@@ -1630,12 +1630,12 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             grpPanelOpen.value = false
         }
     }
-    val actions = mapOf<String, () -> Unit>(
+    // MENUSHAREB-2026-12-18 / MENUSHAREC-2026-12-18: the route seams are installed once, here, when the map host starts (they were installed on the
+    // route.manual row, which is now the shared row). install() is idempotent -- every map tap calls it too.
+    androidx.compose.runtime.LaunchedEffect(Unit) { IosRouteSeams.install { s -> js(s) } }
+    val actions = com.geeksville.mesh.grouptrack.GtMenuActions.common({ s -> js(s) }, vm, rideImportOpen) + mapOf<String, () -> Unit>(   // MENUSHAREB-2026-12-18   // MENUSHARE-2026-12-18: the shared table + the rows still being brought in
         // GroupTrackScreen.kt:3125-3126
-        "map.utahprivate" to { com.geeksville.mesh.grouptrack.GtUtahPrivate.open.value = true },   // UTAHSHARE-2026-12-02: Android's launch (GroupTrackScreen)
-        "view.3d" to { com.geeksville.mesh.grouptrack.GtMapActions.tilt() },   // MAPACTIONS-2026-12-02: the shared copy
         // GroupTrackScreen.kt:3128-3130 -- the compass tap: north up, and My dir off if it was on.
-        "view.north" to { com.geeksville.mesh.grouptrack.GtMapActions.north() },   // MAPACTIONS-2026-12-02
         // SEARCHFIT2-2026-11-19: E.Status -- GroupTrackScreen.kt:3147-3150. Android also refuses
         // when there is no internet AND no offline mode; iOS has no reachability check yet, so
         // this is a straight toggle of "stored tiles only".
@@ -1647,72 +1647,6 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
             // MAPACTIONS-2026-12-02: the shared branches; the iPad's offline switch and status strip
             com.geeksville.mesh.grouptrack.GtMapActions.internetSwitch(offline.value, online.value,
                 { v -> offline.value = v; js(viewportJs); onMessage("offline", v.toString()) }) { m -> say("offline", m) }
-        },
-        // IOSLOC-2026-11-19: GroupTrackScreen.kt:3134-3142. MAP_CART_ZOOM is SHARED, so this is
-        // Android's own zoom. No position yet -> say so; Android shows a "No position yet" toast
-        // and the iPad has no toast, so it goes to the status strip instead of being silent.
-        // IOSMODE-2026-11-19 (Fred 11-19 12:45): "we had the mode switch turned off on the map panel but
-        // the control [i]s setting is now active so both should [be] active." Android's own comment on this
-        // row says it IS the settings switch's call (ATTACH3-2026-10-22), so both reach ONE flag -- the same
-        // group.value the GRP Awareness colour, the launch layer and the settings switch all read.
-        // Transcribed with its guard: GroupTrackScreen.kt:3066-3069 allows the change only in CHECK_IN or
-        // IDLE and otherwise says "End the ride before changing mode." A mode flip mid-recording would
-        // change what the recorder is doing underneath a running track.
-        // IOSRIDE-2026-11-20: Create a ride, step 1. GtRideStart is SHARED and the shell turns wantSearch
-        // into the Search panel (GroupTrack.kt:174) -- which is exactly step 1 (RIDESEARCH-2026-10-24,
-        // Fred 10:30: "Search positions the map, then the form lists the routes in the map area").
-        // Step 2 (rides.ride.form) is deliberately NOT attached: Android hands off to ConvoyRideCreateScreen,
-        // 596 lines of Android that are not ported. An unattached row reads "not attached yet"
-        // (ATTACH1-2026-10-22), which is the truth; wiring it to nothing would not be.
-        "rides.ride" to { com.geeksville.mesh.grouptrack.GtRideStart.begin() },
-        // IOSRIDEPICK-2026-11-22: Android is "rides.import" to { gtRideImport() }
-        // (GroupTrackScreen.kt:3088). Same row, same id -- a picker over GroupTrack's own
-        // rides folder instead of Android's OpenDocument launcher (Fred 13:47, 14:03).
-        "rides.import" to { rideImportOpen() },   // RIDEIMPORT4-2026-12-01: Android's line (the shared launch)
-        // IOSQLAUNCH-2026-11-25: Android is "map.queues" to { queuesOpen = true } (GroupTrackScreen.kt)
-        "map.queues" to { com.geeksville.mesh.convoy.QueuesLauncher.open() },   // the shared launch standard (RidesLauncher)
-        // DLSETTINGS-2026-11-25: Android is "map.dl_settings" to { DlSettingsLauncher.open() } (GroupTrackScreen.kt). Same row, same id.
-        "map.dl_settings" to { com.geeksville.mesh.grouptrack.DlSettingsLauncher.open() },
-        // AREADL-2026-11-25: Android is "map.dl_area" to { GtArea.purpose.value = "download"; activateDrawMode() } (GroupTrackScreen.kt).
-        "map.dl_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "download"; js("activateDrawMode()") },
-        // AREARM-2026-11-25: Android is "map.rm_area" to { GtArea.purpose.value = "remove"; activateDrawMode() } (GroupTrackScreen.kt).
-        "map.rm_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "remove"; js("activateDrawMode()") },
-        // AREALAUNCH-2026-12-01: Android is "map.trails_area" to { GtArea.purpose.value = "import"; activateDrawMode() } (GroupTrackScreen.kt:3081).
-        "map.trails_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "import"; js("activateDrawMode()") },
-        // DLTRACKS-2026-11-25: Android is "map.dl_tracks" to { GtArea.ready.value = "tracks" } (GroupTrackScreen.kt) -- no box.
-        "map.dl_tracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "tracks" },
-        // MAPRECIPESHARE-2026-11-25: Android is "map.recipes" to { GtArea.ready.value = "recipes" } (GroupTrackScreen.kt) -- no box.
-        "map.recipes" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "recipes" },
-        // IOSSTATEIMPORT-2026-11-30: Android is "map.trails_state" to { GtArea.ready.value = "state" }
-        // (GroupTrackScreen.kt:3097, GTIMPORTS-2026-10-23) -- no box. GtArea is commonMain
-        // (GtAreaDraw.kt:41), so the action is the SAME LINE on both platforms.
-        "map.trails_state" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "state" },
-        // FILESLAUNCH-2026-12-01: Android's lines (GroupTrackScreen.kt) -- GtImportLaunch draws both.
-        "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },
-        "map.downloads" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "downloads" },
-        // RIDERSYNC-2026-12-01: Android's lines (GroupTrackScreen.kt) -- GtMapLaunch draws both.
-        "map.export_all" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "exportall" },   // EXPORTSHARE-2026-12-01: Android's line
-        "map.imported" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "bystate" },   // STATECOUNTS-2026-12-01: Android's line
-        // TRAILCLEAN2-2026-12-01: Android's lines (GroupTrackScreen.kt:3077-3078)
-        "map.rm_feat" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "rmfeat"; js("activateDrawMode()") },
-        "map.trailsrc" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "trailsrc" },
-        "map.flyover" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "radius" },   // ARERADIUS2-2026-12-01: Android's line (GroupTrackScreen.kt:3095)
-        "map.backup" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "backup" },   // BACKUPDR-2026-12-01: Android's line
-        "map.sources" to { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: Android's row, the shared panel
-        "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT2-2026-12-01: Android's line
-        "map.ridertrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rider" },
-        "map.synctracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "sync" },
-        // IOSMYRIDES-2026-11-22: Android is "rides.mine" to { RidesLauncher.open() }
-        // (GroupTrackScreen.kt:3089). Same row, same id.
-        "rides.mine" to { com.geeksville.mesh.convoy.RidesLauncher.open() },   // LAUNCHSHARE-2026-12-01: Android's line
-        "rides.carts" to { com.geeksville.mesh.convoy.CartPickerLauncher.open() },   // CARTVIEW-2026-12-04: Android's line (GroupTrackScreen "rides.carts")
-        // IOSRIDEFORM-2026-11-22: Android is "rides.ride.form" to { GtRideStart.handOff(...) }
-        // (GroupTrackScreen.kt:3086). The iPad opens the form directly; the area hand-off is
-        // what Search feeds it, below.
-        "rides.ride.form" to {   // RIDEFORM2-2026-12-01: Android's rule -- the form opens on the map's area
-            val b = bounds.value   // s, w, n, e
-            if (b != null) com.geeksville.mesh.grouptrack.GtRideStart.openForm(b[0], b[2], b[1], b[3])
-            else { com.geeksville.mesh.grouptrack.GtRideStart.cancel(); com.geeksville.mesh.grouptrack.RideFormLauncher.open() }   // no frame yet: every route
         },
         // IOSRIDEEMAIL-2026-11-22: Android is "rides.email" to { GtRideStatsSend.send(context, ...) }
         // (GroupTrackScreen.kt:3090). Fred 14:29: "this is the function we built all mail for" --
@@ -1761,91 +1695,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         // path (MapRecipes.kt:111). The iPad uses GroupTrack's OWN routes, where a rider's recipe
         // actually lives (notes.recipe, which the route GPX carries).
         "route.recipefile" to { recipePickOpen.value = true },
-        // ROUTEMANUAL-2026-11-23: ADD ROUTE row 1. Android is
-        // "route.manual" to { GtRoute.startNew(ROUTE_METHOD_P2P) } (GroupTrackScreen.kt:3103).
-        // \u26a0 Route mode comes on and the map is told; taps do not become pins until the tap
-        //   handler (RouteModule.onTap) is shared. RouteManager, the vertex engine, already is.
-        "route.manual" to {
-            com.grouptrack.shared.log.gtLogger("ROUTEMANUALLOG-2026-11-23").i { "ROW route.manual TAPPED" }   // ROUTEMANUALLOG-2026-11-23
-            // IOSMANUAL-2026-11-24: THE MANUAL START runs the recheck, the same body Android runs
-            // (MANUALRECHECK-2026-11-24: the recheck belongs to the manual start, not to the menu).
-            // install() first -- the iPad wires its route seams on this row and the recheck needs them.
-            IosRouteSeams.install { s -> js(s) }
-            // MANUALSTART-2026-12-02: the one shared launch (Android's row body). The resume runs from
-            // GtRouteLaunch.ResumeEffect() in this host; messages use the shared toast installed at start.
-            com.geeksville.mesh.grouptrack.GtRouteLaunch.manualStart()
-        },
-        // ROUTECLEAR-2026-11-23: ADD ROUTE row 4. Android is "route.clear" to { gtClearAsk = true }
-        // (GroupTrackScreen.kt:3105) -- the same ask-first row, over the shared json primitives.
-        "route.clear" to { com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // ROUTECLEAR2-2026-12-01
-        // AIFLOW-2026-11-23: ADD ROUTE row 2. Android is "route.ai" to { GtRoute.aiLaunch() }
-        // (GroupTrackScreen.kt:3100) -- the same launch, raising the same shared panel.
-        "route.ai" to { com.geeksville.mesh.grouptrack.GtAiHost.aiLaunch() },   // AIHOST-2026-12-02: Android's aiLaunch, shared
-        "group.configure" to {
-            com.geeksville.mesh.convoy.RadioConfigLauncher.open()
-        },
-        // IOSRADIOWIRE-2026-11-23: the saved setups come from CommConfig.savedSetups(), which
-        // GtIosCommConfig already answers -- so the row opens the SHARED screen, as Android's does.
-        "group.archive" to {
-            com.geeksville.mesh.convoy.ConfigReviewLauncher.open()
-        },
-        "mode.switch" to {   // MODESWITCH-2026-12-01: the shared rule, Android's line
-            com.geeksville.mesh.grouptrack.GtModeSwitch.toggle(recState.value, rideSettings, apply = applyMode,
-                say = { m -> say("toast", m) })
-        },
-        // IOSPROFILE-2026-11-19: Android is "menu.account" to { onNavigateToProfile() }
-        // (GroupTrackScreen.kt:3063). Same row, same id, an overlay instead of a navigation.
-        // IOSGRP-2026-11-19: Android is "grp.open" to { GrpAwarenessLauncher.open() }
-        // (GroupTrackScreen.kt:3161). Transcribed branch for branch.
-        "grp.open" to {
-            if (!group.value) {
-                grpAskActivate.value = true
-            } else {
-                gtLogger("GtIosPanels").e {
-                    "IOSGRP-2026-11-19 grp.open with group mode ON wants GrpAwarenessPanel -- " +
-                        "14 parameters of Meshtastic (RadioEntry list, scan state, connect/pair/forget, " +
-                        "CommMenus, the Meshtastic side menu). IOSCOMMWIRE-2026-11-20: the iOS comm " +
-                        "side NOW EXISTS (GtIosCommLink over the Meshtastic KMP SDK) and the link state " +
-                        "below is real; the full GrpAwarenessPanel is still to be ported."
-                }
-                // IOSCOMMWIRE-2026-11-20: the real link, from the comm module. On the simulator this
-                // reports BLUETOOTH_UNAVAILABLE, which is a true answer rather than a missing feature.
-                // GRPSHARE-2026-12-04: the scan follows the panel (LaunchedEffect below), as Main.kt
-                val h = comm.health.value
-                grpPanelOpen.value = true   // IOSGRP2-2026-11-22
-                onMessage(
-                    "grp",
-                    "Radio link: " + comm.link.value.name.lowercase() +
-                        (h.reason?.let { r -> " (" + r + ")" } ?: "") +
-                        " \u00b7 radio: " + (comm.selectedRadioId.value ?: "none selected") +
-                        (comm.scanProblem.value?.let { p -> " \u00b7 " + p } ?: ""),
-                )
-            }
-        },
-        "menu.account" to { com.geeksville.mesh.convoy.ProfileLauncher.open() },   // LAUNCHSHARE-2026-12-01
-        // IOSHELP-2026-11-19: Android is "menu.help" to { showDocsChooser = true }
-        // (GroupTrackScreen.kt:3062). Same row, same id, the SHARED chooser.
-        "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
-        // IOSSETTINGS-2026-11-19: Android is "menu.settings" to { onNavigateToSettings() }
-        // (GroupTrackScreen.kt:3061). The iPad opens the SHARED settings panel.
-        "menu.settings" to { com.geeksville.mesh.grouptrack.SettingsLauncher.open() },   // SETTINGSHARE-2026-12-02: the shared launch
-        // CENTREME-2026-11-22 (Fred 11:59): CENTRE ON ME is the home button -- it ALWAYS positions you,
-        // like "go home" on a GPS. Pressed while RECORDING it also switches to MY CART so centring
-        // and panning run under my-cart's rules (Android: GroupTrackScreen.kt:3158).
-        // The iPad has no autoPan yet -- that is its own row -- so the mode switch is what applies,
-        // and having it here means the switch is already correct when the follow lands.
-        // applyRequest only gates GROUP (GtHudView.kt:52), so MY_CART is set directly.
-        "centre.me" to {
-            com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = false   // IOSVM-2026-12-06: SEARCHHOLD -- CENTRE ON ME ends the hold
-            val h = GtIosLocation.here()
-            com.geeksville.mesh.grouptrack.GtMapActions.centreMe(h?.let { Pair(it[0], it[1]) }) { m -> say("centre", m) }   // MAPACTIONS-2026-12-02
-            if (recState.value == RecordingState.RECORDING) {
-                vm.setAutoPan(true)   // IOSVM-2026-12-06: as Android -- following resumes
-                vm.setHudMode(com.geeksville.mesh.convoy.HudMode.MY_CART)
-            }
-        },
         // GroupTrackScreen.kt:3131-3132
-        "view.heading" to { com.geeksville.mesh.grouptrack.GtMapActions.heading() },   // MAPACTIONS-2026-12-02
     )
 
     // IOSLOC-2026-11-19: my course + speed to the page, as GroupTrackScreen.kt:486 does every
@@ -2379,20 +2229,7 @@ if (detailId.value.isNotEmpty() && detailType.value.isNotEmpty()) {
                         onFilterChanged = { js(viewportJs) },
                     )
                 }
-                if (grpAskActivate.value) AlertDialog(
-                    onDismissRequest = { grpAskActivate.value = false },
-                    title = { Text("Group awareness is off") },
-                    // GroupMode.ACTIVATE_MESSAGE verbatim. ⚠ It is a const in the APP's GroupMode
-                    // object, so this is a SECOND copy of the string and the two can drift. The fix
-                    // is to move the const to commonMain and have Android read it from there -- one
-                    // line of Android, deliberately NOT done today because Droid 1 carries 2.8a into
-                    // tomorrow's ride and nothing Android-side should change before it.
-                    text = { Text("Group mode needs to be activated in Settings. Do not activate unless your mesh device is available.") },
-                    confirmButton = { TextButton(onClick = { grpAskActivate.value = false }) { Text("OK") } },
-                    containerColor = Gt.panel,
-                    titleContentColor = Gt.text,
-                    textContentColor = Gt.text,
-                )
+                com.geeksville.mesh.grouptrack.GtGroupModeActivatePopup()   // MENUSHAREC-2026-12-18: the ONE shared popup (was the iPad's copy)
                 // IOSRIDEFORM-2026-11-22: CREATE A RIDE, STEP 2. GtRideStart.begin() set wantSearch and
                 // the iPad opened Search; PROCEED sets wantProceed, and until now nothing consumed it --
                 // which is why rides.ride stopped after Search (its comment said "step 1").

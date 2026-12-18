@@ -2374,26 +2374,7 @@ fun GroupTrackScreen(
             onMapType = gtSetMapType,
             online = hasInternet && !isOfflineMode,   // ATTACH3-2026-10-22: Offline = no internet OR offline mode on
             viewLabel = when (hudMode) { HudMode.MY_CART -> "View: My Cart"; HudMode.HIDDEN -> "View: No HUD"; else -> "View: Group" },   // HUDHIDE-2026-11-01
-            actions = mapOf<String, () -> Unit>(   // ATTACH1-2026-10-22 THE BRIDGE -- process id -> today's function (RE-POINT)
-                "menu.settings" to { SettingsLauncher.open() },   // SETTINGSHARE-2026-12-02: the shared launch (was a navigation to ConvoySettingsScreen)
-                "menu.help" to { com.geeksville.mesh.grouptrack.DocsLauncher.open() },   // LAUNCHSHARE-2026-12-01
-                "menu.account" to { com.geeksville.mesh.convoy.ProfileLauncher.open() },   // LAUNCHSHARE-2026-12-01 (was a navigation to a separate screen)
-                "group.configure" to { com.geeksville.mesh.convoy.RadioConfigLauncher.open() },   // RADIOSETUP-2026-10-22: the radio configurator
-                "group.archive" to { com.geeksville.mesh.convoy.ConfigReviewLauncher.open() },   // RADIOSETUP-2026-10-22: Saved configs
-                "mode.switch" to {   // ATTACH3-2026-10-22: the Settings switch's call; blocked while recording
-                    com.geeksville.mesh.grouptrack.GtModeSwitch.toggle(recordingState,   // MODESWITCH-2026-12-01: the shared rule
-                        com.grouptrack.shared.settings.GtRideSettings(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context),
-                            com.grouptrack.shared.settings.GtRideSettings.STORE) { java.time.LocalDate.now().toEpochDay() },
-                        apply = { on -> viewModel.setGroupMode(on) },
-                        say = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() })
-                },
-                "rides.carts" to { CartPickerLauncher.open() },   // GTRIDES-2026-10-22: View checked-in carts / change roles
-                // RIDESEARCH-2026-10-24 (Fred 10:30): Create a ride = Search positions the map, then the form lists the routes in the map area.
-                "rides.ride" to { com.geeksville.mesh.grouptrack.GtRideStart.begin() },
-                "rides.ride.form" to { com.geeksville.mesh.grouptrack.GtRideStart.openForm(lastViewportSouth, lastViewportNorth,
-                    lastViewportWest, lastViewportEast) },   // RIDEFORM2-2026-12-01: the shared launch (was a navigation)
-                "rides.import" to { gtRideImport() },   // GTRIDES: Import a ride (the shared action)
-                "rides.mine" to { RidesLauncher.open() },
+            actions = com.geeksville.mesh.grouptrack.GtMenuActions.common({ s -> mapJs(s) }, viewModel, gtRideImport) + mapOf<String, () -> Unit>(   // MENUSHAREB-2026-12-18 / MENUSHAREC-2026-12-18 / MENUSHARED-2026-12-18   // MENUSHARE-2026-12-18: the shared table + the rows still being brought in   // ATTACH1-2026-10-22 THE BRIDGE
                 "rides.email" to {   // RIDESTATSSEND-2026-10-26 (Fred 13:26): the email app opens with the ride's map, statistics and tracks
                     com.geeksville.mesh.grouptrack.GtRideStatsSend.send(   // RIDESTATS2-2026-12-01: the shared send, Android's pieces
                         com.geeksville.mesh.grouptrack.GtRideStatsAndroid(context, viewModel.rideStatsReport(), viewModel.rideStatsJson(),
@@ -2401,85 +2382,21 @@ fun GroupTrackScreen(
                             com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
                                 ?.maxByOrNull { it.lastModified() })) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
                 },   // GTRIDES: My rides -- Send / Edit / Delete
-                // ROUTESTART-2026-10-22: ADD ROUTE -> the planning map's Route+ (all its start-up checks), method set and locked.
-                // Same gates as the old Ride Planning button: a known position, and internet.
-                // ROUTEPARK-2026-10-22 (Fred 14:31): route.manual / route.ai PARKED -- they opened the planning map and stranded
-                // the rider there. They return when Route+ is hosted in ONE MAP. (gtStartRoute is kept for that.)
-                // AILAUNCH-2026-11-23: the row raises the launch panel; the panel's effect runs the
-                // same eval startAi always ran -- compare table, or a new build at step 1/6.
-                "route.ai" to { com.geeksville.mesh.grouptrack.GtRoute.aiLaunch() },   // GTAI3-2026-10-23: AI route design -- compare table or a new build
-                // MANUALRECHECK-2026-11-24: the recheck is part of the MANUAL START, not the menu.
-                // true = it handled it (resume, or the WIP picker); false = nothing pending, start new.
-                // precheck()'s body is unchanged -- this only moves WHERE it is called from.
-                "route.manual" to { com.geeksville.mesh.grouptrack.GtRouteLaunch.manualStart() },   // MANUALSTART-2026-12-02: the one shared launch (same body, moved)   // GTROUTE1-2026-10-23: Build it myself, LOCKED (one mode)
                 "route.recipefile" to { gtRecipeFile() },   // AIFAIL-2026-11-03
-                "route.clear" to { com.geeksville.mesh.convoy.RouteExplorer.hashCode()   // ROUTECLEAR2-2026-12-01: touching RouteExplorer installs GtRoute.env (its init)
-                    com.geeksville.mesh.grouptrack.RouteClearLauncher.open() },   // CLEARROUTES-2026-10-22   // GTRIDES (Fred 13:22): ADD ROUTE -- New route or In progress, as +ROUTE
                 // MAPMOVE-2026-10-23: "map.features" (the original Map Features panel) came off the Map menu.
-                "map.queues" to { com.geeksville.mesh.convoy.QueuesLauncher.open() },   // GTMAP: the download queues panel -- DROIDQLAUNCH-2026-11-25: the shared launch, as the iPad
-                "map.dl_settings" to { com.geeksville.mesh.grouptrack.DlSettingsLauncher.open() },   // DLDEFAULTS-2026-10-24 -- DLSETTINGS-2026-11-25: the shared launch, as the iPad
                 // GTAREA2-2026-10-23: the three area functions -- start a box for the one picked.
-                "map.dl_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "download"; mapJs("activateDrawMode()") },
-                "map.rm_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "remove"; mapJs("activateDrawMode()") },
-                "map.rm_feat" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "rmfeat"; mapJs("activateDrawMode()") },   // TRAILCLEAN-2026-11-04
-                "map.trailsrc" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "trailsrc" },   // TRAILCLEAN-2026-11-04
-                "map.utahprivate" to { com.geeksville.mesh.grouptrack.GtUtahPrivate.open.value = true },   // UTAHPRIV-2026-10-24
-                "map.imported" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "bystate" },   // AREASKIP-2026-10-24
-                "map.trails_area" to { com.geeksville.mesh.grouptrack.GtArea.purpose.value = "import"; mapJs("activateDrawMode()") },
-                "map.dl_tracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "tracks" },
                 "map.restartconv" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "emergency" },   // VECEMERGENCY-2026-10-31: the screen (was a toast)
-                "map.recipes" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "recipes" },   // GTRECIPES-2026-10-23
-                "map.trails_state" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "state" },   // GTIMPORTS-2026-10-23
-                "map.backup" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "backup" },   // BACKUPDR-2026-12-01: the shared screen   // BACKUP-2026-11-03
-                "map.export_all" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "exportall" },   // EXPORTONE-2026-11-18: four rows became one screen
-                "map.features" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "features" },   // SAVEDFEAT-2026-11-18
-                "map.gpx" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpx" },   // GTIMPORTS-2026-10-23
-                "map.downloads" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "downloads" },   // IMPDL-2026-12-01
-                "map.ridertrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rider" },   // GTIMPORTS-2026-10-23
                 "map.gpxtrails" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "gpxtrails" },   // MAPIMPORTS-2026-10-30
                 "map.convert" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "convert" },   // MAPIMPORTS-2026-10-30
-                "map.synctracks" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "sync" },   // GTSYNC-2026-10-23
-                "map.flyover" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "radius" },   // GTRADIUS-2026-10-23
                 // CORRRETIRE-2026-11-13: RETIRED -- corridor-by-area delete. Off the bridge, so the row greys out
                 // (GT_RETIRED in GroupTrack.kt words it). GtRemoveTrackScreen and ConvoyCorridorDelete.kt are
                 // untouched and now unreachable; they come out during the iPad certification pass.
                 // "map.rm_track" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "rmtrack" },   // GTHEAVY-2026-10-23
                 "map.repair" to { com.geeksville.mesh.grouptrack.GtArea.ready.value = "refresh" },   // GTHEAVY-2026-10-23   // GTTRACKS-2026-10-23
-                // CORRCREDITS-2026-11-13: LIVE. The source-change function is gone from this screen already (its picker
-                // is unreachable -- selectedSlot is never set), so what this row opens is the map's CREDITS page, which
-                // OpenMapTiles' licence requires be visible and which manual#map.sources tells the reader to open.
-                "map.sources" to { com.geeksville.mesh.grouptrack.GtMapCredits.open.value = true },   // MAPCREDITS-2026-12-02: the shared credits panel
-                // VIEWHOUSE-2026-10-30: the two buttons where "Map: SAT" was -- PLACEHOLDERS, the page does the work when it is built
-                "view.3d" to { GtMapActions.tilt() },   // MAPACTIONS-2026-12-02: the shared copy
-                // VECCOMPASS-2026-10-30: the compass tap -- north up (My dir off if it was on)
-                "view.north" to { GtMapActions.north() },   // MAPACTIONS-2026-12-02
-                "view.heading" to { GtMapActions.heading() },   // MAPACTIONS-2026-12-02
-                // MAPMOVE-2026-10-23: "map.planner" (Open the planning map) came off the Map menu -- the planner is removed next.
-                "centre.me" to {   // CENTREME-2026-11-03 (Fred 18:13): "centre on me, period" -- back to where I am now
-                    com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = false   // SEARCHHOLD-2026-11-03: CENTRE ON ME ends the hold
-                    val me = convoyState.nodes.firstOrNull { it.isMyCart && it.latitude != 0.0 && it.longitude != 0.0 }
-                    val here = if (me != null) Pair(me.latitude, me.longitude) else try {
-                        val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-                        (lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER))
-                            ?.let { Pair(it.latitude, it.longitude) }
-                    } catch (e: SecurityException) { null }
-                    GtMapActions.centreMe(here) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_SHORT).show() }   // MAPACTIONS-2026-12-02
-                    // while RECORDING my cart / the group drive the view: the button also resumes that
-                    // CENTREME-2026-11-22 (Fred 11:59): pressed while recording it ALSO switches to MY CART,
-                    // so centring and panning then run under my-cart's rules. setAutoPan alone resumed
-                    // following in whatever mode was current -- from GROUP that meant the follow dragged
-                    // the view straight back to the group fit after bringing the rider home.
-                    // setHudMode only intercepts GROUP (ConvoyViewModel:717), so MY_CART passes through.
-                    if (recordingState == RecordingState.RECORDING) {
-                        viewModel.setAutoPan(true)
-                        viewModel.setHudMode(HudMode.MY_CART)
-                    }
-                },   // ATTACH4-2026-10-22: follow again (the readout's view)
                 "internet.switch" to {   // ATTACH3-2026-10-22: the old LOCAL / NET toggle
                     GtMapActions.internetSwitch(isOfflineMode, hasInternet, { v -> offlineToggle(v) }) { m ->   // MAPACTIONS-2026-12-02
                         android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
                 },
-                "grp.open" to { com.geeksville.mesh.convoy.GrpAwarenessLauncher.open() },   // GRPONEMAP-2026-10-22: same as the old button
             ),
             search = gtSearch,   // GTAI5-2026-10-23: hoisted (below the same engines) -- the AI trailhead step uses the same search
             centreLabel = "CENTRE ON ME",   // CENTREME-2026-11-03 (Fred 18:13): it centres on me, period -- no FOLLOWING labels

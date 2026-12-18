@@ -53,10 +53,5 @@ object GroupMode {
 fun GroupModeActivatePopup() {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { GroupMode.load(ctx) }
-    if (GroupMode.askActivate.value) AlertDialog(
-        onDismissRequest = { GroupMode.askActivate.value = false },
-        title = { Text("Group awareness is off") },
-        text = { Text(GroupMode.ACTIVATE_MESSAGE) },
-        confirmButton = { TextButton(onClick = { GroupMode.askActivate.value = false }) { Text("OK") } },
-    )
+    com.geeksville.mesh.grouptrack.GtGroupModeActivatePopup()   // MENUSHAREC-2026-12-18: the ONE shared popup (was this dialog)
 }
