@@ -16215,6 +16215,9 @@ SHARED:db/GtSchema.kt:103:    private fun runFile(c: SQLiteConnection, text: Str
 SHARED:db/GtSchema.kt:104:        val sql = text.lines().filter { !it.trim().startsWith("--") }.joinToString("\n")
 SHARED:db/GtSchema.kt:108:                val st = raw.trim(); if (st.isEmpty()) continue
 SHARED:db/GtDb.kt:12:expect fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection
+SHARED:db/GtDb.kt:17:const val GT_DB_BUSY_WAIT_MS = 5000
+SHARED:db/GtDb.kt:21:internal fun gtWaitWhenBusy(c: SQLiteConnection): SQLiteConnection {
+SHARED:db/GtDb.kt:23:        val st = c.prepare("PRAGMA busy_timeout = " + GT_DB_BUSY_WAIT_MS)
 SHARED:log/GtLog.kt:14:fun gtLogger(tag: String): Logger = Logger(loggerConfigInit(platformLogWriter(), minSeverity = Severity.Verbose), tag)
 SHARED:artifact/GtArtifactFiles.kt:36:    fun saveToMapFeatures(fileName: String, text: String): String?
 SHARED:artifact/GtArtifactFiles.kt:44:    fun email(handle: String, fileName: String, subject: String, body: String): Boolean
@@ -21869,7 +21872,6 @@ SHARED-android:nodes/GtNodesPlatform.android.kt:14:actual suspend fun gtCopyText
 SHARED-android:concurrent/GtLock.android.kt:9:actual class GtLock actual constructor() {
 SHARED-android:concurrent/GtLock.android.kt:11:    private val lock = ReentrantLock()
 SHARED-android:concurrent/GtLock.android.kt:13:    actual fun <T> withLock(block: () -> T): T {
-SHARED-android:db/GtDb.android.kt:7:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection = AndroidSQLiteDriver().open(path)
 SHARED-android:text/GtJavaText.android.kt:4:actual fun gtJavaDoubleText(x: Double): String = x.toString()
 SHARED-android:text/GtJavaText.android.kt:6:actual fun gtJavaFloatText(x: Float): String = x.toString()
 SHARED-android:text/GtRx.android.kt:4:actual fun gtRxFindAll(regex: Regex, input: CharSequence): Sequence<GtRxMatch> = sequence {
@@ -23300,7 +23302,6 @@ SHARED-ios:comm/GtMeshBle.ios.kt:32:    fun transportFor(peripheral: Peripheral,
 SHARED-ios:concurrent/GtLock.ios.kt:14:actual class GtLock actual constructor() {
 SHARED-ios:concurrent/GtLock.ios.kt:16:    private val lock = NSRecursiveLock()
 SHARED-ios:concurrent/GtLock.ios.kt:18:    actual fun <T> withLock(block: () -> T): T {
-SHARED-ios:db/GtDb.ios.kt:10:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection =
 SHARED-ios:text/GtMathPow.kt:28:internal object GtMathPow {
 SHARED-ios:text/GtMathPow.kt:29:    private fun f(u: ULong): Double = Double.fromBits(u.toLong())
 SHARED-ios:text/GtMathPow.kt:30:    private const val N = 128

@@ -57026,6 +57026,16 @@ SHARED:db/GtDb.kt:8: *    shared code is one more connection on that engine. [re
 SHARED:db/GtDb.kt:9: *    queries only read.
 SHARED:db/GtDb.kt:10: *  - iPad: the bundled SQLite, read-only when asked.
 SHARED:db/GtDb.kt:12:expect fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection
+SHARED:db/GtDb.kt:14:/** DBWAIT-2026-12-20 (Fred 12-20 "resolve this at the db layer"; the iPad 5 TestFlight crash: the map's trail read met the start-up
+SHARED:db/GtDb.kt:15: *  import's write lock and the uncaught SQLITE_BUSY ended the app). Every connection opened by [gtOpenDatabase] WAITS up to this long
+SHARED:db/GtDb.kt:16: *  for another writer (SQLite's own busy_timeout, set once per connection) instead of failing at once. Same value as CARDSAFE's. */
+SHARED:db/GtDb.kt:17:const val GT_DB_BUSY_WAIT_MS = 5000
+SHARED:db/GtDb.kt:19:/** DBWAIT-2026-12-20: set the busy wait on a freshly opened connection and hand it back. Setting it never fails the open -- a failure
+SHARED:db/GtDb.kt:20: *  is logged and the connection is returned as it was (the 2.8.5 behaviour). */
+SHARED:db/GtDb.kt:21:internal fun gtWaitWhenBusy(c: SQLiteConnection): SQLiteConnection {
+SHARED:db/GtDb.kt:23:        val st = c.prepare("PRAGMA busy_timeout = " + GT_DB_BUSY_WAIT_MS)
+SHARED:db/GtDb.kt:24:        try { st.step() } finally { st.close() }
+SHARED:db/GtDb.kt:26:        com.grouptrack.shared.log.gtLogger("GtDb").w { "DBWAIT busy_timeout not set: " + e.message }
 SHARED:log/GtLog.kt:1:package com.grouptrack.shared.log
 SHARED:log/GtLog.kt:3:import co.touchlab.kermit.Logger
 SHARED:log/GtLog.kt:4:import co.touchlab.kermit.Severity
@@ -78020,7 +78030,8 @@ SHARED-android:concurrent/GtLock.android.kt:18:            lock.unlock()
 SHARED-android:db/GtDb.android.kt:1:package com.grouptrack.shared.db
 SHARED-android:db/GtDb.android.kt:3:import androidx.sqlite.SQLiteConnection
 SHARED-android:db/GtDb.android.kt:4:import androidx.sqlite.driver.AndroidSQLiteDriver
-SHARED-android:db/GtDb.android.kt:7:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection = AndroidSQLiteDriver().open(path)
+SHARED-android:db/GtDb.android.kt:7:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection =   // DBWAIT-2026-12-20: every connection waits when busy
+SHARED-android:db/GtDb.android.kt:8:    gtWaitWhenBusy(AndroidSQLiteDriver().open(path))
 SHARED-android:text/GtJavaText.android.kt:1:package com.grouptrack.shared.text
 SHARED-android:text/GtJavaText.android.kt:3:/** STEP15A-2026-11-08: on Android the shared code runs on ART, so Kotlin's Double.toString IS java.lang.Double.toString. */
 SHARED-android:text/GtJavaText.android.kt:4:actual fun gtJavaDoubleText(x: Double): String = x.toString()
@@ -83231,8 +83242,8 @@ SHARED-ios:db/GtDb.ios.kt:4:import androidx.sqlite.driver.bundled.BundledSQLiteD
 SHARED-ios:db/GtDb.ios.kt:5:import androidx.sqlite.driver.bundled.SQLITE_OPEN_CREATE
 SHARED-ios:db/GtDb.ios.kt:6:import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
 SHARED-ios:db/GtDb.ios.kt:7:import androidx.sqlite.driver.bundled.SQLITE_OPEN_READWRITE
-SHARED-ios:db/GtDb.ios.kt:10:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection =
-SHARED-ios:db/GtDb.ios.kt:11:    BundledSQLiteDriver().open(path, if (readOnly) SQLITE_OPEN_READONLY else (SQLITE_OPEN_READWRITE or SQLITE_OPEN_CREATE))
+SHARED-ios:db/GtDb.ios.kt:10:actual fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection =   // DBWAIT-2026-12-20: every connection waits when busy
+SHARED-ios:db/GtDb.ios.kt:11:    gtWaitWhenBusy(BundledSQLiteDriver().open(path, if (readOnly) SQLITE_OPEN_READONLY else (SQLITE_OPEN_READWRITE or SQLITE_OPEN_CREATE)))
 SHARED-ios:text/GtJavaText.ios.kt:1:package com.grouptrack.shared.text
 SHARED-ios:text/GtJavaText.ios.kt:4: * STEP15A-2026-11-08 / STEP15A-B-2026-11-08: java.lang.Double.toString on the iPad = what Android 14 prints.
 SHARED-ios:text/GtJavaText.ios.kt:5: * The 18:08 golden run showed Kotlin/Native's own Double.toString giving 17 digits where Android gives the shortest (28 of 188,137
