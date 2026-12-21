@@ -47,11 +47,13 @@ if (keystorePropertiesFile.exists()) {
 
 val buildNow = Date()   // RELLABEL2-2026-11-12: ONE instant for BUILD_STAMP and the Settings label
 val buildStamp: String = SimpleDateFormat("yyyyMMdd.HHmm").format(buildNow)
-// RELLABEL2-2026-11-12: the release in Settings = grouptrack_release.txt (one line, e.g. 2.8a or 2.7e HF1), then the build's date and time.
-// Missing, empty or not like 2.8a / 2.7e HF1 -> the build stops, so the label is never a guess.
-val gtRelease: String = rootProject.file("grouptrack_release.txt").let { f ->
-    if (!f.exists()) error("RELLABEL2-2026-11-12: grouptrack_release.txt is missing at the repository root")
-    f.readText().trim().also { if (!Regex("\\d+\\.\\d+[a-z]?( HF\\d+)?").matches(it)) error("RELLABEL2-2026-11-12: grouptrack_release.txt says \"$it\" -- one line like 2.8a or 2.7e HF1") }
+// RELLABEL3-2026-12-21 (Fred 11:29 "we have automated the release and build assignment but not updated the values in the settings
+// footer"): the release in Settings = VERSION_NAME_BASE in config.properties -- the value versionName falls back to and the version
+// script sets together with the iPad's MARKETING_VERSION -- then the build's date and time. Replaces RELLABEL2-2026-11-12's
+// grouptrack_release.txt, which was never updated after 11-12 (2.8.5 shipped saying "Rel. 2.8a") and could not hold 2.8.6.
+// Missing, empty or not like 2.8.6 / 2.8a / 2.7e HF1 -> the build stops, so the label is never a guess.
+val gtRelease: String = (configProperties.getProperty("VERSION_NAME_BASE") ?: "").trim().also {
+    if (!Regex("\\d+\\.\\d+(\\.\\d+)?[a-z]?( HF\\d+)?").matches(it)) error("RELLABEL3-2026-12-21: VERSION_NAME_BASE in config.properties says \"$it\" -- like 2.8.6")
 }
 val gtBuilt: String = SimpleDateFormat("MM/dd/yyyy HH:mm").format(buildNow)
 configure<ApplicationExtension> {
@@ -85,7 +87,7 @@ configure<ApplicationExtension> {
         buildConfigField("String", "MIN_FW_VERSION", "\"${configProperties.getProperty("MIN_FW_VERSION")}\"")
         
         buildConfigField("String", "BUILD_STAMP", "\"$buildStamp\"")
-        buildConfigField("String", "GROUPTRACK_RELEASE", "\"$gtRelease\"")   // RELLABEL2-2026-11-12: grouptrack_release.txt
+        buildConfigField("String", "GROUPTRACK_RELEASE", "\"$gtRelease\"")   // RELLABEL3-2026-12-21: VERSION_NAME_BASE (config.properties)
         buildConfigField("String", "GROUPTRACK_BUILT", "\"$gtBuilt\"")       // RELLABEL2-2026-11-12: the build date and time
         buildConfigField("String", "ABS_MIN_FW_VERSION", "\"${configProperties.getProperty("ABS_MIN_FW_VERSION")}\"")
         // We have to list all translated languages here,
