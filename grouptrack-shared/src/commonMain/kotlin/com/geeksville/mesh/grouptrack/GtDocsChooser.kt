@@ -81,6 +81,7 @@ val DOCS_ROWS: List<Triple<String, String, String>> = listOf(
     Triple("notes", "Release Notes", "What changed, newest first"),
     Triple("manual", "Full Manual", "Everything, in detail"),
     Triple("videos", "Videos", "Short demos on grouptrack.org (needs internet)"),
+    Triple("legal", "Legal & licenses", "Copyright, the GPL license, source code, credits"),   // LEGALROW-2026-12-21
 )
 
 /** HELPVIDEOS-2026-11-05. */
@@ -92,5 +93,6 @@ fun docsAssetFor(key: String): String? = when (key) {
     "quickstart" -> "grouptrack_quickstart.html"
     "notes" -> "grouptrack_release_notes.html"
     "manual" -> "grouptrack_manual.html"
+    "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21: Legal & licenses (GPLv3 s.5(d) notices, Meshtastic credit, TM)
     else -> null
 }

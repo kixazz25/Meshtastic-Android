@@ -1691,6 +1691,7 @@ fun GroupTrackScreen(
             val docFrag = docsView!!.substringAfter("#", "")
             val assetFile = when (docKey) {
                 "notes" -> "grouptrack_release_notes.html"
+                "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21
                 "quickstart" -> "grouptrack_quickstart.html"
                 else -> "grouptrack_manual.html"
             } + (if (docFrag.isNotEmpty()) "#$docFrag" else "")
@@ -1744,6 +1745,7 @@ fun GroupTrackScreen(
                                             name.startsWith("grouptrack_manual") -> "manual"
                                             name.startsWith("grouptrack_quickstart") -> "quickstart"
                                             name.startsWith("grouptrack_release_notes") -> "notes"
+                                            name.startsWith("grouptrack_legal") -> "legal"   // LEGALROW-2026-12-21
                                             else -> return false
                                         }
                                         if (target == docKey) return false   // same doc: let it scroll

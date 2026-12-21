@@ -55,6 +55,7 @@ fun GtHelpViewer() {
     val url = "file:///android_asset/" + when (key) {
         "notes" -> "grouptrack_release_notes.html"
         "quickstart" -> "grouptrack_quickstart.html"
+        "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21
         else -> "grouptrack_manual.html"
     } + (if (frag.isNotEmpty()) "#$frag" else "")
     // HELPTOP-2026-10-27 (Fred 12:18): its own full-screen window, so HELP is above every dialog (check-in and the rest), not under it.
