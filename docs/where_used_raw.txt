@@ -8550,435 +8550,437 @@ grouptrack/GroupTrackScreen.kt:1690:            val docKey = docsView!!.substrin
 grouptrack/GroupTrackScreen.kt:1691:            val docFrag = docsView!!.substringAfter("#", "")
 grouptrack/GroupTrackScreen.kt:1692:            val assetFile = when (docKey) {
 grouptrack/GroupTrackScreen.kt:1693:                "notes" -> "grouptrack_release_notes.html"
-grouptrack/GroupTrackScreen.kt:1694:                "quickstart" -> "grouptrack_quickstart.html"
-grouptrack/GroupTrackScreen.kt:1695:                else -> "grouptrack_manual.html"
-grouptrack/GroupTrackScreen.kt:1696:            } + (if (docFrag.isNotEmpty()) "#$docFrag" else "")
-grouptrack/GroupTrackScreen.kt:1697:            androidx.compose.material3.Surface(
-grouptrack/GroupTrackScreen.kt:1698:                modifier = Modifier.fillMaxSize().zIndex(10f),   // DOCSTOP-2026-10-25 (Fred 20:48): the document is the top layer -- nothing on the map covers it
-grouptrack/GroupTrackScreen.kt:1699:                color = Gt.panel
-grouptrack/GroupTrackScreen.kt:1701:                androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-grouptrack/GroupTrackScreen.kt:1702:                    androidx.compose.foundation.layout.Row(
-grouptrack/GroupTrackScreen.kt:1706:                        modifier = Modifier.fillMaxWidth().padding(8.dp),
-grouptrack/GroupTrackScreen.kt:1707:                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-grouptrack/GroupTrackScreen.kt:1709:                        androidx.compose.material3.TextButton(onClick = { docsBack() }) {
-grouptrack/GroupTrackScreen.kt:1710:                            androidx.compose.material3.Text("Close")
-grouptrack/GroupTrackScreen.kt:1713:                    androidx.compose.ui.viewinterop.AndroidView(
-grouptrack/GroupTrackScreen.kt:1714:                        modifier = Modifier.fillMaxSize(),
-grouptrack/GroupTrackScreen.kt:1716:                            android.webkit.WebView(ctx).apply {
-grouptrack/GroupTrackScreen.kt:1717:                                settings.javaScriptEnabled = true
-grouptrack/GroupTrackScreen.kt:1722:                                    settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-grouptrack/GroupTrackScreen.kt:1723:                                settings.allowFileAccess = true
-grouptrack/GroupTrackScreen.kt:1725:                                settings.allowFileAccessFromFileURLs = true
-grouptrack/GroupTrackScreen.kt:1736:                                    override fun shouldOverrideUrlLoading(
-grouptrack/GroupTrackScreen.kt:1737:                                        view: android.webkit.WebView?, url: String?
-grouptrack/GroupTrackScreen.kt:1742:                                        val f = name.substringAfter("#", "")
-grouptrack/GroupTrackScreen.kt:1743:                                        val target = when {
-grouptrack/GroupTrackScreen.kt:1744:                                            name.startsWith("grouptrack_manual") -> "manual"
-grouptrack/GroupTrackScreen.kt:1745:                                            name.startsWith("grouptrack_quickstart") -> "quickstart"
-grouptrack/GroupTrackScreen.kt:1746:                                            name.startsWith("grouptrack_release_notes") -> "notes"
-grouptrack/GroupTrackScreen.kt:1749:                                        if (target == docKey) return false   // same doc: let it scroll
-grouptrack/GroupTrackScreen.kt:1750:                                        docsOpen(if (f.isEmpty()) target else "$target#$f")
-grouptrack/GroupTrackScreen.kt:1767:        DownloadQueuePanel(
-grouptrack/GroupTrackScreen.kt:1768:            expanded = false,
-grouptrack/GroupTrackScreen.kt:1769:            onToggle = { com.geeksville.mesh.convoy.QueuesLauncher.open() },
-grouptrack/GroupTrackScreen.kt:1770:            modifier = Modifier.align(Alignment.TopStart).padding(start = 110.dp, top = 8.dp).width(300.dp)
-grouptrack/GroupTrackScreen.kt:1775:            com.geeksville.mesh.grouptrack.GtRoute.js = { c -> mapJs(c) }
-grouptrack/GroupTrackScreen.kt:1776:            com.geeksville.mesh.grouptrack.GtRoute.persist = { saveConvoyState() }
-grouptrack/GroupTrackScreen.kt:1778:            com.geeksville.mesh.grouptrack.GtRoute.wv = { webViewRef.value }
-grouptrack/GroupTrackScreen.kt:1779:            com.geeksville.mesh.grouptrack.GtRoute.openDetail = { t, id -> pendingDetailType = t; pendingDetailId = id }   // HOME1-2026-10-23
-grouptrack/GroupTrackScreen.kt:1781:            androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtDetailOpen.id.value) {
-grouptrack/GroupTrackScreen.kt:1782:                val o = com.geeksville.mesh.grouptrack.GtDetailOpen
-grouptrack/GroupTrackScreen.kt:1783:                if (o.id.value.isNotEmpty()) { pendingDetailType = o.type.value; pendingDetailId = o.id.value; o.clear() }
-grouptrack/GroupTrackScreen.kt:1785:            com.geeksville.mesh.grouptrack.GtRoute.addRide = { rid -> onAddRide("Route", rid) }   // ROUTERIDE-2026-11-05
-grouptrack/GroupTrackScreen.kt:1786:            com.geeksville.mesh.grouptrack.GtRoute.layersNow = { listOf(trailState, trackState, waypointState, routeState) }
-grouptrack/GroupTrackScreen.kt:1790:        com.geeksville.mesh.grouptrack.GtAreaHost(
-grouptrack/GroupTrackScreen.kt:1791:            js = { c -> mapJs(c) },
-grouptrack/GroupTrackScreen.kt:1792:            barModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)
-grouptrack/GroupTrackScreen.kt:1795:        if (com.geeksville.mesh.convoy.QueuesLauncher.showing) {
-grouptrack/GroupTrackScreen.kt:1798:            com.geeksville.mesh.convoy.GtDownloadQueueMonitor(
-grouptrack/GroupTrackScreen.kt:1799:                empty = DownloadQueueManager.queue.collectAsState().value.isEmpty(),
-grouptrack/GroupTrackScreen.kt:1800:                onClose = { com.geeksville.mesh.convoy.QueuesLauncher.close() },
-grouptrack/GroupTrackScreen.kt:1803:                modifier = Modifier.zIndex(5f),   // PANELTOP-2026-11-01 (Fred 19:02): above the HUD
-grouptrack/GroupTrackScreen.kt:1805:                DownloadQueuePanel(
-grouptrack/GroupTrackScreen.kt:1806:                    expanded = true,
-grouptrack/GroupTrackScreen.kt:1807:                    onToggle = { com.geeksville.mesh.convoy.QueuesLauncher.close() }
-grouptrack/GroupTrackScreen.kt:1812:        var gtHideSaved by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-grouptrack/GroupTrackScreen.kt:1815:        val gtFitOne: (String, String) -> Unit = { fittedType, fittedId ->
-grouptrack/GroupTrackScreen.kt:1816:                            gtHideSaved = emptyMap()
-grouptrack/GroupTrackScreen.kt:1824:                            trailState = DS_OFF; trailCheckedIds = null
-grouptrack/GroupTrackScreen.kt:1825:                            trackState = DS_OFF; trackCheckedIds = null
-grouptrack/GroupTrackScreen.kt:1826:                            waypointState = DS_OFF; waypointCheckedIds = null
-grouptrack/GroupTrackScreen.kt:1827:                            routeState = DS_OFF; routeCheckedIds = null
-grouptrack/GroupTrackScreen.kt:1829:                                "Trails"    -> { trailState = DS_SELECTED; trailCheckedIds = sel }
-grouptrack/GroupTrackScreen.kt:1830:                                "Tracks"    -> { trackState = DS_SELECTED; trackCheckedIds = sel }
-grouptrack/GroupTrackScreen.kt:1831:                                "Waypoints" -> { waypointState = DS_SELECTED; waypointCheckedIds = sel }
-grouptrack/GroupTrackScreen.kt:1832:                                "Routes"    -> { routeState = DS_SELECTED; routeCheckedIds = sel }
-grouptrack/GroupTrackScreen.kt:1837:                                val _bb = SpatialDbManager.bboxForArtifact(fittedType, fittedId)
-grouptrack/GroupTrackScreen.kt:1840:                                    val _latPad=((_n-_s).let{ if(it>0.0) it*0.10 else 0.01 })
-grouptrack/GroupTrackScreen.kt:1841:                                    val _lonPad=((_e-_w).let{ if(it>0.0) it*0.10 else 0.01 })
-grouptrack/GroupTrackScreen.kt:1842:                                    val _fS=_s-_latPad; val _fN=_n+_latPad; val _fW=_w-_lonPad; val _fE=_e+_lonPad
-grouptrack/GroupTrackScreen.kt:1844:                                    mapJs("fitBounds(["+_fS+","+_fN+"],["+_fW+","+_fE+"])")
-grouptrack/GroupTrackScreen.kt:1847:                            saveConvoyState()
-grouptrack/GroupTrackScreen.kt:1848:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1851:        val gtSetDisplay: (String, Int) -> Unit = gtSetDisplay@{ typeName, newState ->
-grouptrack/GroupTrackScreen.kt:1852:                        when(typeName) {
-grouptrack/GroupTrackScreen.kt:1853:                            "Trails" -> { trailState = newState }
-grouptrack/GroupTrackScreen.kt:1854:                            "Tracks" -> { trackState = newState }
-grouptrack/GroupTrackScreen.kt:1855:                            "Waypoints" -> { waypointState = newState }
-grouptrack/GroupTrackScreen.kt:1856:                            "Routes" -> { routeState = newState }
-grouptrack/GroupTrackScreen.kt:1858:                        saveConvoyState()
-grouptrack/GroupTrackScreen.kt:1859:                        val wv = webViewRef.value ?: return@gtSetDisplay
-grouptrack/GroupTrackScreen.kt:1860:                        if (newState == DS_OFF) {
-grouptrack/GroupTrackScreen.kt:1861:                            mapJs("hide" + typeName + "()")
-grouptrack/GroupTrackScreen.kt:1863:                            mapJs("show" + typeName + "()")
-grouptrack/GroupTrackScreen.kt:1864:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1871:        com.geeksville.mesh.grouptrack.GtRoute.layersOnForAi = {
-grouptrack/GroupTrackScreen.kt:1872:            com.geeksville.mesh.convoy.TrailFilterState.forRouteBuild()   // ROUTEFILTER-2026-11-03 v2: the current selection made visible first
-grouptrack/GroupTrackScreen.kt:1873:            com.geeksville.mesh.grouptrack.GtOpenModule.trailsTick.intValue++   // the map re-reads its trails and land areas
-grouptrack/GroupTrackScreen.kt:1874:            gtHideSaved = emptyMap()
-grouptrack/GroupTrackScreen.kt:1875:            gtSetDisplay("Trails", DS_ON)
-grouptrack/GroupTrackScreen.kt:1876:            gtSetDisplay("Waypoints", DS_ON)
-grouptrack/GroupTrackScreen.kt:1879:        com.geeksville.mesh.grouptrack.GtRoute.trailsShow = { on -> gtSetDisplay("Trails", if (on) DS_ON else DS_OFF) }
-grouptrack/GroupTrackScreen.kt:1880:        com.geeksville.mesh.grouptrack.GtRoute.hideAll = {
-grouptrack/GroupTrackScreen.kt:1881:            val g = com.geeksville.mesh.grouptrack.GtRoute
-grouptrack/GroupTrackScreen.kt:1882:            g.compareHid = gtHideSaved.isEmpty()
-grouptrack/GroupTrackScreen.kt:1884:                val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
-grouptrack/GroupTrackScreen.kt:1885:                gtHideSaved = was
-grouptrack/GroupTrackScreen.kt:1886:                was.keys.forEach { gtSetDisplay(it, DS_OFF) }
-grouptrack/GroupTrackScreen.kt:1888:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
-grouptrack/GroupTrackScreen.kt:1889:            g.compareOffGrid = booleanArrayOf(og.available.value, og.downloading.value)
-grouptrack/GroupTrackScreen.kt:1890:            if (g.compareOffGrid[0]) og.setAvailable(false)
-grouptrack/GroupTrackScreen.kt:1891:            if (g.compareOffGrid[1]) og.setDownloading(false)
-grouptrack/GroupTrackScreen.kt:1893:        com.geeksville.mesh.grouptrack.GtRoute.restoreAll = {
-grouptrack/GroupTrackScreen.kt:1894:            val g = com.geeksville.mesh.grouptrack.GtRoute
-grouptrack/GroupTrackScreen.kt:1895:            if (g.compareHid && gtHideSaved.isNotEmpty()) {
-grouptrack/GroupTrackScreen.kt:1896:                val was = gtHideSaved
-grouptrack/GroupTrackScreen.kt:1897:                gtHideSaved = emptyMap()
-grouptrack/GroupTrackScreen.kt:1898:                was.forEach { (t, v) -> gtSetDisplay(t, v) }
-grouptrack/GroupTrackScreen.kt:1901:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
-grouptrack/GroupTrackScreen.kt:1902:            if (g.compareOffGrid.size == 2) {
-grouptrack/GroupTrackScreen.kt:1903:                if (g.compareOffGrid[0]) og.setAvailable(true)
-grouptrack/GroupTrackScreen.kt:1904:                if (g.compareOffGrid[1]) og.setDownloading(true)
-grouptrack/GroupTrackScreen.kt:1909:        val gtEditDisplay: (String) -> Unit = gtEditDisplay@{ typeName ->
-grouptrack/GroupTrackScreen.kt:1913:                        if (typeName == "Trails") {
-grouptrack/GroupTrackScreen.kt:1914:                            showTrailFilter = true
-grouptrack/GroupTrackScreen.kt:1915:                            return@gtEditDisplay
-grouptrack/GroupTrackScreen.kt:1917:                        val table = when(typeName) { "Tracks"->"tracks"; "Trails"->"trails"; "Waypoints"->"waypoints"; "Routes"->"routes"; else->return@gtEditDisplay }
-grouptrack/GroupTrackScreen.kt:1920:                        val wvb = webViewRef.value ?: return@gtEditDisplay
-grouptrack/GroupTrackScreen.kt:1921:                        mapJs(
-grouptrack/GroupTrackScreen.kt:1922:                            "(function(){try{var b=map.getBounds();return b.getSouth()+','+b.getWest()+','+b.getNorth()+','+b.getEast();}catch(e){return '';}})()"
-grouptrack/GroupTrackScreen.kt:1924:                            val parts = (raw?.trim('"') ?: "").split(",")
-grouptrack/GroupTrackScreen.kt:1925:                            if (parts.size != 4) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
-grouptrack/GroupTrackScreen.kt:1926:                            val s = parts[0].toDoubleOrNull(); val w = parts[1].toDoubleOrNull(); val n = parts[2].toDoubleOrNull(); val e = parts[3].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:1927:                            if (s == null || w == null || n == null || e == null) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
-grouptrack/GroupTrackScreen.kt:1928:                            kotlinx.coroutines.MainScope().launch {
-grouptrack/GroupTrackScreen.kt:1929:                                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-grouptrack/GroupTrackScreen.kt:1930:                                    SpatialDbManager.init(context)
-grouptrack/GroupTrackScreen.kt:1931:                                    SpatialDbManager.queryArtifactList(table, s, w, n, e)
-grouptrack/GroupTrackScreen.kt:1933:                                if (list.isNotEmpty()) {
-grouptrack/GroupTrackScreen.kt:1934:                                    artifactList = list
-grouptrack/GroupTrackScreen.kt:1936:                                    val curState = when(typeName) { "Trails"->trailState; "Tracks"->trackState; "Waypoints"->waypointState; "Routes"->routeState; else->DS_OFF }
-grouptrack/GroupTrackScreen.kt:1937:                                    val curChecked = when(typeName) { "Trails"->trailCheckedIds; "Tracks"->trackCheckedIds; "Waypoints"->waypointCheckedIds; "Routes"->routeCheckedIds; else->null }
-grouptrack/GroupTrackScreen.kt:1938:                                    selectedArtifactIds = when {
-grouptrack/GroupTrackScreen.kt:1939:                                        curState == DS_SELECTED && curChecked != null -> curChecked
-grouptrack/GroupTrackScreen.kt:1940:                                        curState == DS_ON -> list.mapNotNull { it["id"] }.toSet()
-grouptrack/GroupTrackScreen.kt:1943:                                    activeListType = typeName
-grouptrack/GroupTrackScreen.kt:1945:                                    android.widget.Toast.makeText(context, "No $typeName in current view", android.widget.Toast.LENGTH_SHORT).show()
-grouptrack/GroupTrackScreen.kt:1951:            modifier = Modifier
-grouptrack/GroupTrackScreen.kt:1955:                .padding(top = 52.dp, end = 210.dp),   // SELPOS-2026-10-22 (Fred 12:42): in ONE MAP the SELECT list sits LEFT of the right-column buttons, not under them
-grouptrack/GroupTrackScreen.kt:1963:                if (activeListType != null) {
-grouptrack/GroupTrackScreen.kt:1966:                    fun gtApplyList(checked: Set<String>) {
-grouptrack/GroupTrackScreen.kt:1967:                        selectedArtifactIds = checked
-grouptrack/GroupTrackScreen.kt:1968:                        val allIds = artifactList.mapNotNull { it["id"] }.toSet()
-grouptrack/GroupTrackScreen.kt:1969:                        val newState = when { checked.isEmpty() -> DS_OFF; checked.containsAll(allIds) && allIds.size == checked.size -> DS_ON; else -> DS_SELECTED }
-grouptrack/GroupTrackScreen.kt:1970:                        val typeName = activeListType ?: return
-grouptrack/GroupTrackScreen.kt:1971:                        when (typeName) {
-grouptrack/GroupTrackScreen.kt:1972:                            "Trails" -> { trailState = newState; trailCheckedIds = if (newState == DS_SELECTED) checked else null }
-grouptrack/GroupTrackScreen.kt:1973:                            "Tracks" -> { trackState = newState; trackCheckedIds = if (newState == DS_SELECTED) checked else null }
-grouptrack/GroupTrackScreen.kt:1974:                            "Waypoints" -> { waypointState = newState; waypointCheckedIds = if (newState == DS_SELECTED) checked else null }
-grouptrack/GroupTrackScreen.kt:1975:                            "Routes" -> { routeState = newState; routeCheckedIds = if (newState == DS_SELECTED) checked else null }
-grouptrack/GroupTrackScreen.kt:1977:                        saveConvoyState()
-grouptrack/GroupTrackScreen.kt:1978:                        val wv = webViewRef.value ?: return
-grouptrack/GroupTrackScreen.kt:1979:                        mapJs((if (newState == DS_OFF) "hide" else "show") + typeName + "()")
-grouptrack/GroupTrackScreen.kt:1980:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
-grouptrack/GroupTrackScreen.kt:1982:                    ArtifactListPanel(
-grouptrack/GroupTrackScreen.kt:1983:                        artifactType = activeListType!!,
-grouptrack/GroupTrackScreen.kt:1984:                        artifacts = artifactList,
-grouptrack/GroupTrackScreen.kt:1985:                        selectedIds = selectedArtifactIds,
-grouptrack/GroupTrackScreen.kt:1986:                        onDismiss = { gtApplyList(selectedArtifactIds); activeListType = null },   // LIVESEL-2026-10-22
-grouptrack/GroupTrackScreen.kt:1987:                        onToggleItem = { id, checked -> gtApplyList(if (checked) selectedArtifactIds + id else selectedArtifactIds - id) },   // LIVESEL
-grouptrack/GroupTrackScreen.kt:1988:                        onSelectAll = { gtApplyList(artifactList.mapNotNull { it["id"] }.toSet()) },   // LIVESEL
-grouptrack/GroupTrackScreen.kt:1989:                        onDeselectAll = { gtApplyList(emptySet()) },   // LIVESEL
-grouptrack/GroupTrackScreen.kt:1990:                        mapKey = MapStateStore.rideKey(),   // PERSISTKEY-2026-10-23
-grouptrack/GroupTrackScreen.kt:1992:                        help = { hid -> com.geeksville.mesh.grouptrack.GtHelpButton(hid) },
-grouptrack/GroupTrackScreen.kt:1993:                        onOpenDetail = { t, id -> activeListType = null; pendingDetailType = t; pendingDetailId = id }
-grouptrack/GroupTrackScreen.kt:1998:                if (showDownloadConfirm && downloadBbox.isValid) {
-grouptrack/GroupTrackScreen.kt:1999:                    val slotSources = remember { MapSourceManager.getSlotSources() }
-grouptrack/GroupTrackScreen.kt:2000:                    val estimate = remember(downloadBbox) { ConvoyTileCalculator.quickEstimate(
-grouptrack/GroupTrackScreen.kt:2001:                        downloadBbox.north, downloadBbox.south,
-grouptrack/GroupTrackScreen.kt:2002:                        downloadBbox.east, downloadBbox.west) }
-grouptrack/GroupTrackScreen.kt:2003:                    val slots = remember(slotSources) { slotSources.map { (legacyKey, shortLabel, _) ->
-grouptrack/GroupTrackScreen.kt:2005:                            slotName = legacyKey,
-grouptrack/GroupTrackScreen.kt:2006:                            sourceName = shortLabel,
-grouptrack/GroupTrackScreen.kt:2007:                            directory = legacyKey,
-grouptrack/GroupTrackScreen.kt:2008:                            tileCount = 0,
-grouptrack/GroupTrackScreen.kt:2009:                            sizeMB = 0f,
-grouptrack/GroupTrackScreen.kt:2010:                            preSelected = true
-grouptrack/GroupTrackScreen.kt:2050:                    androidx.compose.ui.window.Dialog(
-grouptrack/GroupTrackScreen.kt:2052:                            showDownloadConfirm = false
-grouptrack/GroupTrackScreen.kt:2053:                            pendingCorridorHash = null
-grouptrack/GroupTrackScreen.kt:2055:                        properties = androidx.compose.ui.window.DialogProperties(
-grouptrack/GroupTrackScreen.kt:2059:                    ConvoyDownloadConfirm(
-grouptrack/GroupTrackScreen.kt:2060:                        estimatedTiles = estimate.tileCount,
-grouptrack/GroupTrackScreen.kt:2061:                        estimatedMB = estimate.estimatedMB,
-grouptrack/GroupTrackScreen.kt:2062:                        areaDesc = String.format("%.3f deg N to %.3f deg N", downloadBbox.south, downloadBbox.north),
-grouptrack/GroupTrackScreen.kt:2063:                        bbox = downloadBbox,
-grouptrack/GroupTrackScreen.kt:2064:                        slots = slots,
-grouptrack/GroupTrackScreen.kt:2065:                        onProceed = { bbox, selectedSlots, replace ->
-grouptrack/GroupTrackScreen.kt:2066:                            showDownloadConfirm = false
-grouptrack/GroupTrackScreen.kt:2072:                            val corrHash = pendingCorridorHash
-grouptrack/GroupTrackScreen.kt:2073:                            pendingCorridorHash = null
-grouptrack/GroupTrackScreen.kt:2075:                                if (corrHash != null) {
-grouptrack/GroupTrackScreen.kt:2076:                                    for (slot in selectedSlots) {
-grouptrack/GroupTrackScreen.kt:2077:                                        DownloadQueueManager.enqueueCorridor(
-grouptrack/GroupTrackScreen.kt:2078:                                            context, corrHash, slot, replace
-grouptrack/GroupTrackScreen.kt:2082:                                    DownloadQueueManager.submitDownload(
-grouptrack/GroupTrackScreen.kt:2083:                                        context, bbox.north, bbox.south, bbox.east, bbox.west,
-grouptrack/GroupTrackScreen.kt:2084:                                        selectedSlots, replace
-grouptrack/GroupTrackScreen.kt:2087:                            }.start()
-grouptrack/GroupTrackScreen.kt:2091:                        onCancel = { showDownloadConfirm = false; pendingCorridorHash = null },
-grouptrack/GroupTrackScreen.kt:2094:                        modifier = Modifier.padding(16.dp)
-grouptrack/GroupTrackScreen.kt:2096:                    }   // CONFIRM-WINDOW-2026-07-25: close the Dialog window
-grouptrack/GroupTrackScreen.kt:2119:            gtLogger("DetailGate").d { "CONVOY gate type=$pendingDetailType id=$pendingDetailId" }
-grouptrack/GroupTrackScreen.kt:2123:                com.geeksville.mesh.grouptrack.GtArtifactDetailHost(
-grouptrack/GroupTrackScreen.kt:2126:                    js = { s -> mapJs(s) },
-grouptrack/GroupTrackScreen.kt:2127:                    onDeleted = { did -> artifactList = artifactList.filter { it["id"] != did }; selectedArtifactIds = selectedArtifactIds - did },
-grouptrack/GroupTrackScreen.kt:2130:                            gtFitOne(fittedType, fittedId)   // SEARCHFIT2-2026-11-03: the one FIT, shared with the search
-grouptrack/GroupTrackScreen.kt:2133:                            val rs = MapStateStore.readMap(MapStateStore.rideKey())
-grouptrack/GroupTrackScreen.kt:2134:                            trailState = rs.types["Trails"]?.state ?: DS_OFF
-grouptrack/GroupTrackScreen.kt:2135:                            trackState = rs.types["Tracks"]?.state ?: DS_OFF
-grouptrack/GroupTrackScreen.kt:2136:                            waypointState = rs.types["Waypoints"]?.state ?: DS_OFF
-grouptrack/GroupTrackScreen.kt:2137:                            routeState = rs.types["Routes"]?.state ?: DS_OFF
-grouptrack/GroupTrackScreen.kt:2138:                            trailCheckedIds = MapStateStore.checkedIdsFor(rs, "Trails")
-grouptrack/GroupTrackScreen.kt:2139:                            trackCheckedIds = MapStateStore.checkedIdsFor(rs, "Tracks")
-grouptrack/GroupTrackScreen.kt:2140:                            waypointCheckedIds = MapStateStore.checkedIdsFor(rs, "Waypoints")
-grouptrack/GroupTrackScreen.kt:2141:                            routeCheckedIds = MapStateStore.checkedIdsFor(rs, "Routes")
-grouptrack/GroupTrackScreen.kt:2156:        if (showConvoyMenu && showImportSplash && pendingImportBanner != null) {
-grouptrack/GroupTrackScreen.kt:2157:            androidx.compose.ui.window.Dialog(onDismissRequest = {
-grouptrack/GroupTrackScreen.kt:2158:                showImportSplash = false
-grouptrack/GroupTrackScreen.kt:2159:                viewModel.clearImportBanner()
-grouptrack/GroupTrackScreen.kt:2161:                androidx.compose.material3.Surface(
-grouptrack/GroupTrackScreen.kt:2162:                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-grouptrack/GroupTrackScreen.kt:2163:                    color = Gt.panel
-grouptrack/GroupTrackScreen.kt:2165:                    androidx.compose.foundation.layout.Column(
-grouptrack/GroupTrackScreen.kt:2166:                        modifier = androidx.compose.ui.Modifier.padding(32.dp),
-grouptrack/GroupTrackScreen.kt:2167:                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-grouptrack/GroupTrackScreen.kt:2169:                        androidx.compose.material3.Text("✓",
-grouptrack/GroupTrackScreen.kt:2170:                            color = androidx.compose.ui.graphics.Color(0xFF97D5A5),
-grouptrack/GroupTrackScreen.kt:2172:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-grouptrack/GroupTrackScreen.kt:2173:                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(12.dp))
-grouptrack/GroupTrackScreen.kt:2174:                        androidx.compose.material3.Text(pendingImportBanner!!,
-grouptrack/GroupTrackScreen.kt:2175:                            color = androidx.compose.ui.graphics.Color(0xFF97D5A5),
-grouptrack/GroupTrackScreen.kt:2177:                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-grouptrack/GroupTrackScreen.kt:2178:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-grouptrack/GroupTrackScreen.kt:2179:                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-grouptrack/GroupTrackScreen.kt:2186:        androidx.compose.runtime.LaunchedEffect(pendingImportNav) {
-grouptrack/GroupTrackScreen.kt:2187:            if (pendingImportNav) { pendingImportNav = false; onNavigateToTrackImport() }
-grouptrack/GroupTrackScreen.kt:2193:        GtCartRoles(
-grouptrack/GroupTrackScreen.kt:2194:            nodes = convoyState.nodes,
-grouptrack/GroupTrackScreen.kt:2195:            myRole = viewModel.checkIn.value?.role,     // CODE RULE 1: null = not checked in
-grouptrack/GroupTrackScreen.kt:2196:            rideId = viewModel.checkIn.value?.rideId,   // CODE RULE 1: null = not checked in / no scheduled ride
-grouptrack/GroupTrackScreen.kt:2197:            setMyRole = { r ->   // as RoleChangeDialog's onApply and ROLECONFLICT's release: the check-in's role, then the role reports
-grouptrack/GroupTrackScreen.kt:2198:                viewModel.checkIn.value?.let { ci ->
-grouptrack/GroupTrackScreen.kt:2199:                    viewModel.checkIn.value = ci.copy(role = r)
-grouptrack/GroupTrackScreen.kt:2200:                    viewModel.startRoleReports(r)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not
-grouptrack/GroupTrackScreen.kt:2203:            removed = viewModel.removedCarts.collectAsStateWithLifecycle().value,   // CARTACTIVE-2026-09-30
-grouptrack/GroupTrackScreen.kt:2205:                val removing = !viewModel.removedCarts.value.containsKey(id)
-grouptrack/GroupTrackScreen.kt:2206:                viewModel.toggleCartActive(id, cs)
-grouptrack/GroupTrackScreen.kt:2207:                if (removing) mapJs("removeMarker('$id')")   // as the old REMOVE did
-grouptrack/GroupTrackScreen.kt:2209:            toast = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() },
-grouptrack/GroupTrackScreen.kt:2210:            help = { id -> GtHelpButton(id) },
-grouptrack/GroupTrackScreen.kt:2213:        val avgChannelUtil by viewModel.avgChannelUtil.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2214:        val currentIntervalSecs by viewModel.currentIntervalSecs.collectAsStateWithLifecycle()
-grouptrack/GroupTrackScreen.kt:2217:        val gpsNowSecs = viewModel.reportingNowSecs.collectAsStateWithLifecycle().value ?: 0
-grouptrack/GroupTrackScreen.kt:2219:        com.geeksville.mesh.grouptrack.GtGpsPanelHost(viewModel) { id -> GtHelpButton(id) }
-grouptrack/GroupTrackScreen.kt:2222:        val hudMapKey = if (GtMapEngine.isVector(context)) "VEC" else mapTypeLabel.uppercase()
-grouptrack/GroupTrackScreen.kt:2223:        val hudDefaultWhite = hudMapKey.let { it.startsWith("SAT") || it.contains("HYB") }
-grouptrack/GroupTrackScreen.kt:2225:        val hudOnDark = viewModel.hudTextWhiteByMap[hudMapKey] ?: hudDefaultWhite
-grouptrack/GroupTrackScreen.kt:2227:        Box(modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 72.dp)) {   // SHELL7-2026-10-22: the HUD (GPS line + MY CART / GROUP) shows in ONE MAP too, above the bottom bar
-grouptrack/GroupTrackScreen.kt:2228:            androidx.compose.runtime.CompositionLocalProvider(LocalHudOnDark provides hudOnDark) {   // HUDSCHEME-2026-09-29
-grouptrack/GroupTrackScreen.kt:2232:                val onRideHud = recordingState != RecordingState.CHECK_IN
-grouptrack/GroupTrackScreen.kt:2233:                GpsLocationRow(showGps = onRideHud && hudMode != HudMode.COLLAPSED && hudMode != HudMode.HIDDEN,   // HUDHIDE-2026-11-01: no GPS line when hidden
-grouptrack/GroupTrackScreen.kt:2234:                    intervalSecs = gpsNowSecs, channelUtil = avgChannelUtil,
-grouptrack/GroupTrackScreen.kt:2235:                    onOpen = { com.geeksville.mesh.grouptrack.GtGpsPanel.open(viewModel) },   // GPSPANELSHARE-2026-12-18 (was GRPMODE-2026-10-13's line, same rule)   // GRPMODE-2026-10-13
-grouptrack/GroupTrackScreen.kt:2236:                    textWhite = hudOnDark,   // COSMETICS-2026-10-06: the HUD text toggle, beside the interval and meter
-grouptrack/GroupTrackScreen.kt:2237:                    onToggleText = { viewModel.hudTextWhiteByMap[hudMapKey] = !hudOnDark })
-grouptrack/GroupTrackScreen.kt:2240:            GtHudLayer(
-grouptrack/GroupTrackScreen.kt:2241:                view = GtHudView.valueOf(hudMode.name),
-grouptrack/GroupTrackScreen.kt:2242:                onRide = onRideHud,
-grouptrack/GroupTrackScreen.kt:2243:                state = convoyState,
-grouptrack/GroupTrackScreen.kt:2244:                myCartId = viewModel.myCartId.collectAsStateWithLifecycle().value,
-grouptrack/GroupTrackScreen.kt:2245:                selectedNode = selectedNode,
-grouptrack/GroupTrackScreen.kt:2246:                onDark = hudOnDark,
-grouptrack/GroupTrackScreen.kt:2247:                defaultWhite = hudDefaultWhite,
-grouptrack/GroupTrackScreen.kt:2248:                groupOn = GroupMode.on.value,
-grouptrack/GroupTrackScreen.kt:2249:                onView = { v -> viewModel.setHudMode(HudMode.valueOf(v.name)) },
-grouptrack/GroupTrackScreen.kt:2252:            } // HUDSCHEME-2026-09-29: end of the HUD's colour scheme
-grouptrack/GroupTrackScreen.kt:2259:        if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
-grouptrack/GroupTrackScreen.kt:2260:            com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
-grouptrack/GroupTrackScreen.kt:2261:        fun gtStartRoute(method: Int) {   // ROUTESTART-2026-10-22
-grouptrack/GroupTrackScreen.kt:2262:            if (!planPosKnown) android.widget.Toast.makeText(context, "Waiting for your position \u2014 route building opens once GPS or Wi-Fi location is available.", android.widget.Toast.LENGTH_LONG).show()
-grouptrack/GroupTrackScreen.kt:2263:            else if (!hasInternet) android.widget.Toast.makeText(context, "Route building needs internet access", android.widget.Toast.LENGTH_LONG).show()
-grouptrack/GroupTrackScreen.kt:2264:            else { com.geeksville.mesh.grouptrack.RouteStart.method = method; onNavigateToMapViewer() }
-grouptrack/GroupTrackScreen.kt:2267:        val gtSearch = com.geeksville.mesh.grouptrack.GtSearchBridge(   // GTSEARCH-2026-10-22: the one-box search -- same engines as the old search
-grouptrack/GroupTrackScreen.kt:2268:                mapCenter = { doubleArrayOf((lastViewportSouth + lastViewportNorth) / 2.0, (lastViewportWest + lastViewportEast) / 2.0) },
-grouptrack/GroupTrackScreen.kt:2269:                online = hasInternet && !isOfflineMode,
-grouptrack/GroupTrackScreen.kt:2270:                openArtifact = { r ->
-grouptrack/GroupTrackScreen.kt:2271:                    val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
-grouptrack/GroupTrackScreen.kt:2273:                        viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHHOLD-2026-11-03
-grouptrack/GroupTrackScreen.kt:2276:                        val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()
-grouptrack/GroupTrackScreen.kt:2277:                        fun inTable(tb: String, col: String) = try { db?.rawQuery("SELECT 1 FROM $tb WHERE $col=? LIMIT 1", arrayOf(r.id))?.use { it.moveToFirst() } == true } catch (e: Exception) { false }
-grouptrack/GroupTrackScreen.kt:2278:                        val typeName = when { inTable("tracks", "track_id") -> "Tracks"; inTable("routes", "route_id") -> "Routes"; inTable("waypoints", "waypoint_id") -> "Waypoints"; inTable("trails", "trail_id") -> "Trails"; else -> "" }
-grouptrack/GroupTrackScreen.kt:2280:                        gtLogger("GtSearch").i { "SEARCHFIT2 ${r.type} '${r.name}' -> FIT $typeName ${r.id}" }
-grouptrack/GroupTrackScreen.kt:2281:                        if (typeName.isNotEmpty()) gtFitOne(typeName, r.id)
-grouptrack/GroupTrackScreen.kt:2282:                        else mapJs("fitBounds([$s0,$n0],[$w0,$e0])")
-grouptrack/GroupTrackScreen.kt:2291:                initSearch = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)
-grouptrack/GroupTrackScreen.kt:2292:                    { com.geeksville.mesh.convoy.SpatialDbManager.init(context) } },
-grouptrack/GroupTrackScreen.kt:2293:                searchByName = { table, term -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)
-grouptrack/GroupTrackScreen.kt:2294:                    { com.geeksville.mesh.convoy.SpatialDbManager.searchByName(table, term) } },
-grouptrack/GroupTrackScreen.kt:2295:                states = { com.geeksville.mesh.convoy.GeofabrikCatalog.load(context) },
-grouptrack/GroupTrackScreen.kt:2296:                findPlaces = { t, st -> com.grouptrack.shared.platform.GtGeo.places(GtGeocoderAndroid(context), t, st) },   // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder
-grouptrack/GroupTrackScreen.kt:2297:                goToPlace = { la, lo ->
-grouptrack/GroupTrackScreen.kt:2298:                    viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
-grouptrack/GroupTrackScreen.kt:2299:                    val wv = webViewRef.value
-grouptrack/GroupTrackScreen.kt:2300:                    mapJs("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")")   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
-grouptrack/GroupTrackScreen.kt:2301:                    mapJs("try{showSearchCenter($la, $lo)}catch(e){}")
-grouptrack/GroupTrackScreen.kt:2302:                    wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
-grouptrack/GroupTrackScreen.kt:2306:        val gtRideImport = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01: the shared launch
-grouptrack/GroupTrackScreen.kt:2310:        com.geeksville.mesh.grouptrack.GtHelp.load(context)
-grouptrack/GroupTrackScreen.kt:2313:        androidx.compose.runtime.LaunchedEffect(Unit) {
-grouptrack/GroupTrackScreen.kt:2315:            com.geeksville.mesh.grouptrack.GtStartup.afterMapOpened(com.geeksville.mesh.grouptrack.GtStartupAndroid(context.applicationContext))
-grouptrack/GroupTrackScreen.kt:2318:        androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
-grouptrack/GroupTrackScreen.kt:2319:            if (com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
-grouptrack/GroupTrackScreen.kt:2320:                com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value = false
-grouptrack/GroupTrackScreen.kt:2321:                com.geeksville.mesh.grouptrack.GtOpenModule.closeTick.intValue++
-grouptrack/GroupTrackScreen.kt:2322:                com.geeksville.mesh.convoy.QueuesLauncher.open()
-grouptrack/GroupTrackScreen.kt:2326:        val rcvRoute = com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value
-grouptrack/GroupTrackScreen.kt:2327:        androidx.compose.runtime.LaunchedEffect(rcvRoute) {
-grouptrack/GroupTrackScreen.kt:2328:            if (rcvRoute.isNotEmpty()) {
-grouptrack/GroupTrackScreen.kt:2329:                com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value = ""
-grouptrack/GroupTrackScreen.kt:2330:                com.geeksville.mesh.grouptrack.GtOpenModule.closeTick.intValue++
-grouptrack/GroupTrackScreen.kt:2331:                try { com.geeksville.mesh.grouptrack.GtRoute.buildFromRecipeJson(context, org.json.JSONObject(rcvRoute), true) }
-grouptrack/GroupTrackScreen.kt:2332:                catch (e: Exception) { android.widget.Toast.makeText(context, "Could not open the route recipe: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
-grouptrack/GroupTrackScreen.kt:2336:        androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value) {
-grouptrack/GroupTrackScreen.kt:2337:            if (com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value) {
-grouptrack/GroupTrackScreen.kt:2338:                com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value = false
-grouptrack/GroupTrackScreen.kt:2339:                com.geeksville.mesh.grouptrack.GtOpenModule.req.value = "route"
-grouptrack/GroupTrackScreen.kt:2342:        if (docsView == null) com.geeksville.mesh.grouptrack.GroupTrackLaunchLayer(
-grouptrack/GroupTrackScreen.kt:2343:            onHelp = { name -> docsOpen(name) },
-grouptrack/GroupTrackScreen.kt:2345:            bearing = com.geeksville.mesh.grouptrack.GtMapView.bearing.value,
-grouptrack/GroupTrackScreen.kt:2346:            tilt = com.geeksville.mesh.grouptrack.GtMapView.tilt.value,
-grouptrack/GroupTrackScreen.kt:2347:            headingUp = com.geeksville.mesh.grouptrack.GtMapView.headingUp.value,
-grouptrack/GroupTrackScreen.kt:2349:            group = com.geeksville.mesh.convoy.GroupMode.on.value,
-grouptrack/GroupTrackScreen.kt:2350:            mapsDownloading = com.geeksville.mesh.convoy.DownloadQueueManager.queue.collectAsState().value.any {
-grouptrack/GroupTrackScreen.kt:2351:                it.status == com.geeksville.mesh.convoy.QueueStatus.DOWNLOADING || it.status == com.geeksville.mesh.convoy.QueueStatus.QUEUED },
-grouptrack/GroupTrackScreen.kt:2354:            mapType = if (hudOnDark) "SAT" else "VEC",
-grouptrack/GroupTrackScreen.kt:2355:            mapTypes = MapSourceManager.getSlotSources().map { it.first },   // GTMAP-2026-10-22: Map › MAP TYPE, the map bar's slots
-grouptrack/GroupTrackScreen.kt:2356:            onMapType = gtSetMapType,
-grouptrack/GroupTrackScreen.kt:2357:            online = hasInternet && !isOfflineMode,   // ATTACH3-2026-10-22: Offline = no internet OR offline mode on
-grouptrack/GroupTrackScreen.kt:2358:            viewLabel = when (hudMode) { HudMode.MY_CART -> "View: My Cart"; HudMode.HIDDEN -> "View: No HUD"; else -> "View: Group" },   // HUDHIDE-2026-11-01
-grouptrack/GroupTrackScreen.kt:2359:            actions = com.geeksville.mesh.grouptrack.GtMenuActions.common({ s -> mapJs(s) }, viewModel, gtRideImport) + mapOf<String, () -> Unit>(   // MENUSHAREB-2026-12-18 / MENUSHAREC-2026-12-18 / MENUSHARED-2026-12-18   // MENUSHARE-2026-12-18: the shared table + the rows still being brought in   // ATTACH1-2026-10-22 THE BRIDGE
-grouptrack/GroupTrackScreen.kt:2360:                "rides.email" to {   // RIDESTATSSEND-2026-10-26 (Fred 13:26): the email app opens with the ride's map, statistics and tracks
-grouptrack/GroupTrackScreen.kt:2361:                    com.geeksville.mesh.grouptrack.GtRideStatsSend.send(   // RIDESTATS2-2026-12-01: the shared send, Android's pieces
-grouptrack/GroupTrackScreen.kt:2362:                        com.geeksville.mesh.grouptrack.GtRideStatsAndroid(context, viewModel.rideStatsReport(), viewModel.rideStatsJson(),
-grouptrack/GroupTrackScreen.kt:2364:                            com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
-grouptrack/GroupTrackScreen.kt:2365:                                ?.maxByOrNull { it.lastModified() })) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
-grouptrack/GroupTrackScreen.kt:2366:                },   // GTRIDES: My rides -- Send / Edit / Delete
-grouptrack/GroupTrackScreen.kt:2376:            search = gtSearch,   // GTAI5-2026-10-23: hoisted (below the same engines) -- the AI trailhead step uses the same search
-grouptrack/GroupTrackScreen.kt:2377:            centreLabel = "CENTRE ON ME",   // CENTREME-2026-11-03 (Fred 18:13): it centres on me, period -- no FOLLOWING labels
-grouptrack/GroupTrackScreen.kt:2378:            keyStyleChanged = { mapJs("setTrailStyles(" + TrailFilterState.styleJson() + ")") },   // GTKEY-2026-10-22: as Map Keys does
-grouptrack/GroupTrackScreen.kt:2379:            filter = com.geeksville.mesh.grouptrack.GtFilterBridge(   // GTFILTER-2026-10-22: FILTER -- the same functions Map Features used
-grouptrack/GroupTrackScreen.kt:2381:                offGridAvailable = { com.geeksville.mesh.grouptrack.GtOffGrid.available.value },
-grouptrack/GroupTrackScreen.kt:2382:                setOffGridAvailable = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setAvailable(on) },
-grouptrack/GroupTrackScreen.kt:2383:                offGridDownloading = { com.geeksville.mesh.grouptrack.GtOffGrid.downloading.value },
-grouptrack/GroupTrackScreen.kt:2384:                setOffGridDownloading = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setDownloading(on) },
-grouptrack/GroupTrackScreen.kt:2385:                state = { t -> when (t) { "Trails" -> trailState; "Tracks" -> trackState; "Waypoints" -> waypointState; else -> routeState } },
-grouptrack/GroupTrackScreen.kt:2386:                setState = { t, v -> gtHideSaved = emptyMap(); gtSetDisplay(t, v) },
-grouptrack/GroupTrackScreen.kt:2387:                openSelect = { t -> gtHideSaved = emptyMap(); gtEditDisplay(t) },
-grouptrack/GroupTrackScreen.kt:2388:                hidden = gtHideSaved.isNotEmpty(),
-grouptrack/GroupTrackScreen.kt:2389:                toggleHide = {
-grouptrack/GroupTrackScreen.kt:2390:                    if (gtHideSaved.isEmpty()) {
-grouptrack/GroupTrackScreen.kt:2391:                        val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
-grouptrack/GroupTrackScreen.kt:2392:                        gtHideSaved = was
-grouptrack/GroupTrackScreen.kt:2393:                        was.keys.forEach { gtSetDisplay(it, DS_OFF) }
-grouptrack/GroupTrackScreen.kt:2395:                        val was = gtHideSaved
-grouptrack/GroupTrackScreen.kt:2396:                        gtHideSaved = emptyMap()
-grouptrack/GroupTrackScreen.kt:2397:                        was.forEach { (t, v) -> gtSetDisplay(t, v) }
-grouptrack/GroupTrackScreen.kt:2400:                trailsChanged = { mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") },
-grouptrack/GroupTrackScreen.kt:2402:            grpColor = com.geeksville.mesh.convoy.grpAwarenessColor(),   // GRPONEMAP-2026-10-22: the live green / red / grey
-grouptrack/GroupTrackScreen.kt:2403:            onRide = recordingState != RecordingState.CHECK_IN,   // SHELL11-2026-10-22: checked in or recording -> View replaces Add Route
-grouptrack/GroupTrackScreen.kt:2405:            onToggleView = { viewModel.setHudMode(when (hudMode) { HudMode.GROUP -> HudMode.MY_CART; HudMode.MY_CART -> HudMode.HIDDEN; else -> HudMode.GROUP }) },
-grouptrack/GroupTrackScreen.kt:2406:            onZoom = { d -> mapJs(if (d > 0) "map.zoomIn()" else "map.zoomOut()") }
-grouptrack/GroupTrackScreen.kt:2409:        com.geeksville.mesh.grouptrack.GtRouteHost(
-grouptrack/GroupTrackScreen.kt:2410:            search = gtSearch,   // GTAI5-2026-10-23
-grouptrack/GroupTrackScreen.kt:2411:            toolbarModifier = Modifier.align(Alignment.TopCenter).padding(top = 110.dp)
-grouptrack/GroupTrackScreen.kt:2434:fun convoyParseKml(text: String): List<Pair<Double, Double>> {
-grouptrack/GroupTrackScreen.kt:2435:    val coords = mutableListOf<Pair<Double, Double>>()
-grouptrack/GroupTrackScreen.kt:2436:    val pattern = Regex("""<coordinates>([\s\S]*?)</coordinates>""")
-grouptrack/GroupTrackScreen.kt:2437:    pattern.findAll(text).forEach { match ->
-grouptrack/GroupTrackScreen.kt:2438:        match.groupValues[1].trim().lines().forEach { line ->
-grouptrack/GroupTrackScreen.kt:2439:            val parts = line.trim().split(",")
-grouptrack/GroupTrackScreen.kt:2440:            if (parts.size >= 2) {
-grouptrack/GroupTrackScreen.kt:2441:                val lon = parts[0].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2442:                val lat = parts[1].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2444:                    coords.add(Pair(lat, lon))
-grouptrack/GroupTrackScreen.kt:2449:    return coords
-grouptrack/GroupTrackScreen.kt:2452:fun convoyParseGpx(text: String): List<Pair<Double, Double>> {
-grouptrack/GroupTrackScreen.kt:2453:    val coords = mutableListOf<Pair<Double, Double>>()
-grouptrack/GroupTrackScreen.kt:2454:    val pattern = Regex("""<trkpt\s+lat="([^"]+)"\s+lon="([^"]+)"""")
-grouptrack/GroupTrackScreen.kt:2455:    pattern.findAll(text).forEach { match ->
-grouptrack/GroupTrackScreen.kt:2456:        val lat = match.groupValues[1].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2457:        val lon = match.groupValues[2].toDoubleOrNull()
-grouptrack/GroupTrackScreen.kt:2459:            coords.add(Pair(lat, lon))
-grouptrack/GroupTrackScreen.kt:2462:    return coords
-grouptrack/GroupTrackScreen.kt:2467:private fun gpsChColor(util: Float): Color = when {
-grouptrack/GroupTrackScreen.kt:2468:    util > 40f -> Color(0xFFFF4444)      // red: a congestion problem
-grouptrack/GroupTrackScreen.kt:2469:    util > 25f -> Color(0xFFFFAA00)      // yellow: the range to adjust in
-grouptrack/GroupTrackScreen.kt:2470:    else       -> Color(0xFF00CC44)      // green: leave it
-grouptrack/GroupTrackScreen.kt:2474:fun GpsLocationRow(showGps: Boolean,   // HUDRIDE-2026-11-01: false = only the light / dark button, at the left. Required (CODE RULE 1).
-grouptrack/GroupTrackScreen.kt:2475:                   intervalSecs: Int, channelUtil: Float, onOpen: () -> Unit,
-grouptrack/GroupTrackScreen.kt:2477:    val c = gpsChColor(channelUtil)
-grouptrack/GroupTrackScreen.kt:2479:        modifier = Modifier.padding(start = 4.dp)) {
-grouptrack/GroupTrackScreen.kt:2480:        if (showGps) {   // HUDRIDE-2026-11-01: the GPS items -- ride only
-grouptrack/GroupTrackScreen.kt:2482:        Box(modifier = Modifier.size(54.dp)
-grouptrack/GroupTrackScreen.kt:2483:                .alpha(if (GroupMode.on.value) 1f else 0.35f)   // GRPMODE-2026-10-13: greyed while group awareness is off
-grouptrack/GroupTrackScreen.kt:2484:                .background(Color(0xE6111820), RoundedCornerShape(10.dp))
-grouptrack/GroupTrackScreen.kt:2487:            Text("\uD83D\uDEF0", fontSize = 28.sp)
-grouptrack/GroupTrackScreen.kt:2488:            Text("GPS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
-grouptrack/GroupTrackScreen.kt:2489:                modifier = Modifier.background(Color(0xDD2E75B6), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp))
-grouptrack/GroupTrackScreen.kt:2494:        Column(modifier = Modifier.background(Color(0xB3000000), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-grouptrack/GroupTrackScreen.kt:2495:            GpsOutlinedText(if (intervalSecs > 0) "${intervalSecs} s" else "-- s", Color.White, 18, FontWeight.Black)   // GPSMETER-LABEL-2026-09-29
-grouptrack/GroupTrackScreen.kt:2497:                Box(modifier = Modifier.size(12.dp)
-grouptrack/GroupTrackScreen.kt:2498:                    .background(Color(0xFF111111), RoundedCornerShape(3.dp))
-grouptrack/GroupTrackScreen.kt:2500:                    .background(c, RoundedCornerShape(2.dp)))
-grouptrack/GroupTrackScreen.kt:2501:                GpsOutlinedText("%.0f%%".format(channelUtil), c, 18, FontWeight.Black)
-grouptrack/GroupTrackScreen.kt:2504:        }   // HUDRIDE-2026-11-01: end of the GPS items; the light / dark button below is always drawn
-grouptrack/GroupTrackScreen.kt:2507:        Box(modifier = Modifier.size(40.dp)
-grouptrack/GroupTrackScreen.kt:2508:                .background(Color(0xE6111820), RoundedCornerShape(8.dp))
-grouptrack/GroupTrackScreen.kt:2513:            Row(modifier = Modifier.size(24.dp)
-grouptrack/GroupTrackScreen.kt:2514:                    .clip(androidx.compose.foundation.shape.CircleShape)
-grouptrack/GroupTrackScreen.kt:2515:                    .border(1.5.dp, Color(0xFF888888), androidx.compose.foundation.shape.CircleShape)) {
-grouptrack/GroupTrackScreen.kt:2516:                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color.White))
-grouptrack/GroupTrackScreen.kt:2517:                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF111111)))
-grouptrack/GroupTrackScreen.kt:2529:private fun GpsOutlinedText(text: String, color: Color, sizeSp: Int, weight: FontWeight) {
-grouptrack/GroupTrackScreen.kt:2531:        Text(text, color = Color(0xFF111111), fontSize = sizeSp.sp, fontWeight = weight,
-grouptrack/GroupTrackScreen.kt:2532:            style = androidx.compose.ui.text.TextStyle(
-grouptrack/GroupTrackScreen.kt:2533:                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
-grouptrack/GroupTrackScreen.kt:2534:                    width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round)))
-grouptrack/GroupTrackScreen.kt:2535:        Text(text, color = color, fontSize = sizeSp.sp, fontWeight = weight)
-grouptrack/GroupTrackScreen.kt:2543:/** MAPSTARTUP-2026-10-19: a saved ride-map frame worth restoring -- not 0,0,0,0, north > south, east > west, no more than 2 degrees
-grouptrack/GroupTrackScreen.kt:2544: *  tall or wide (a ride area, not a world view). */
-grouptrack/GroupTrackScreen.kt:2545:private fun mapFrameOk(s: Double, w: Double, n: Double, e: Double): Boolean =
+grouptrack/GroupTrackScreen.kt:1694:                "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21
+grouptrack/GroupTrackScreen.kt:1695:                "quickstart" -> "grouptrack_quickstart.html"
+grouptrack/GroupTrackScreen.kt:1696:                else -> "grouptrack_manual.html"
+grouptrack/GroupTrackScreen.kt:1697:            } + (if (docFrag.isNotEmpty()) "#$docFrag" else "")
+grouptrack/GroupTrackScreen.kt:1698:            androidx.compose.material3.Surface(
+grouptrack/GroupTrackScreen.kt:1699:                modifier = Modifier.fillMaxSize().zIndex(10f),   // DOCSTOP-2026-10-25 (Fred 20:48): the document is the top layer -- nothing on the map covers it
+grouptrack/GroupTrackScreen.kt:1700:                color = Gt.panel
+grouptrack/GroupTrackScreen.kt:1702:                androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+grouptrack/GroupTrackScreen.kt:1703:                    androidx.compose.foundation.layout.Row(
+grouptrack/GroupTrackScreen.kt:1707:                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+grouptrack/GroupTrackScreen.kt:1708:                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+grouptrack/GroupTrackScreen.kt:1710:                        androidx.compose.material3.TextButton(onClick = { docsBack() }) {
+grouptrack/GroupTrackScreen.kt:1711:                            androidx.compose.material3.Text("Close")
+grouptrack/GroupTrackScreen.kt:1714:                    androidx.compose.ui.viewinterop.AndroidView(
+grouptrack/GroupTrackScreen.kt:1715:                        modifier = Modifier.fillMaxSize(),
+grouptrack/GroupTrackScreen.kt:1717:                            android.webkit.WebView(ctx).apply {
+grouptrack/GroupTrackScreen.kt:1718:                                settings.javaScriptEnabled = true
+grouptrack/GroupTrackScreen.kt:1723:                                    settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+grouptrack/GroupTrackScreen.kt:1724:                                settings.allowFileAccess = true
+grouptrack/GroupTrackScreen.kt:1726:                                settings.allowFileAccessFromFileURLs = true
+grouptrack/GroupTrackScreen.kt:1737:                                    override fun shouldOverrideUrlLoading(
+grouptrack/GroupTrackScreen.kt:1738:                                        view: android.webkit.WebView?, url: String?
+grouptrack/GroupTrackScreen.kt:1743:                                        val f = name.substringAfter("#", "")
+grouptrack/GroupTrackScreen.kt:1744:                                        val target = when {
+grouptrack/GroupTrackScreen.kt:1745:                                            name.startsWith("grouptrack_manual") -> "manual"
+grouptrack/GroupTrackScreen.kt:1746:                                            name.startsWith("grouptrack_quickstart") -> "quickstart"
+grouptrack/GroupTrackScreen.kt:1747:                                            name.startsWith("grouptrack_release_notes") -> "notes"
+grouptrack/GroupTrackScreen.kt:1748:                                            name.startsWith("grouptrack_legal") -> "legal"   // LEGALROW-2026-12-21
+grouptrack/GroupTrackScreen.kt:1751:                                        if (target == docKey) return false   // same doc: let it scroll
+grouptrack/GroupTrackScreen.kt:1752:                                        docsOpen(if (f.isEmpty()) target else "$target#$f")
+grouptrack/GroupTrackScreen.kt:1769:        DownloadQueuePanel(
+grouptrack/GroupTrackScreen.kt:1770:            expanded = false,
+grouptrack/GroupTrackScreen.kt:1771:            onToggle = { com.geeksville.mesh.convoy.QueuesLauncher.open() },
+grouptrack/GroupTrackScreen.kt:1772:            modifier = Modifier.align(Alignment.TopStart).padding(start = 110.dp, top = 8.dp).width(300.dp)
+grouptrack/GroupTrackScreen.kt:1777:            com.geeksville.mesh.grouptrack.GtRoute.js = { c -> mapJs(c) }
+grouptrack/GroupTrackScreen.kt:1778:            com.geeksville.mesh.grouptrack.GtRoute.persist = { saveConvoyState() }
+grouptrack/GroupTrackScreen.kt:1780:            com.geeksville.mesh.grouptrack.GtRoute.wv = { webViewRef.value }
+grouptrack/GroupTrackScreen.kt:1781:            com.geeksville.mesh.grouptrack.GtRoute.openDetail = { t, id -> pendingDetailType = t; pendingDetailId = id }   // HOME1-2026-10-23
+grouptrack/GroupTrackScreen.kt:1783:            androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtDetailOpen.id.value) {
+grouptrack/GroupTrackScreen.kt:1784:                val o = com.geeksville.mesh.grouptrack.GtDetailOpen
+grouptrack/GroupTrackScreen.kt:1785:                if (o.id.value.isNotEmpty()) { pendingDetailType = o.type.value; pendingDetailId = o.id.value; o.clear() }
+grouptrack/GroupTrackScreen.kt:1787:            com.geeksville.mesh.grouptrack.GtRoute.addRide = { rid -> onAddRide("Route", rid) }   // ROUTERIDE-2026-11-05
+grouptrack/GroupTrackScreen.kt:1788:            com.geeksville.mesh.grouptrack.GtRoute.layersNow = { listOf(trailState, trackState, waypointState, routeState) }
+grouptrack/GroupTrackScreen.kt:1792:        com.geeksville.mesh.grouptrack.GtAreaHost(
+grouptrack/GroupTrackScreen.kt:1793:            js = { c -> mapJs(c) },
+grouptrack/GroupTrackScreen.kt:1794:            barModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)
+grouptrack/GroupTrackScreen.kt:1797:        if (com.geeksville.mesh.convoy.QueuesLauncher.showing) {
+grouptrack/GroupTrackScreen.kt:1800:            com.geeksville.mesh.convoy.GtDownloadQueueMonitor(
+grouptrack/GroupTrackScreen.kt:1801:                empty = DownloadQueueManager.queue.collectAsState().value.isEmpty(),
+grouptrack/GroupTrackScreen.kt:1802:                onClose = { com.geeksville.mesh.convoy.QueuesLauncher.close() },
+grouptrack/GroupTrackScreen.kt:1805:                modifier = Modifier.zIndex(5f),   // PANELTOP-2026-11-01 (Fred 19:02): above the HUD
+grouptrack/GroupTrackScreen.kt:1807:                DownloadQueuePanel(
+grouptrack/GroupTrackScreen.kt:1808:                    expanded = true,
+grouptrack/GroupTrackScreen.kt:1809:                    onToggle = { com.geeksville.mesh.convoy.QueuesLauncher.close() }
+grouptrack/GroupTrackScreen.kt:1814:        var gtHideSaved by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+grouptrack/GroupTrackScreen.kt:1817:        val gtFitOne: (String, String) -> Unit = { fittedType, fittedId ->
+grouptrack/GroupTrackScreen.kt:1818:                            gtHideSaved = emptyMap()
+grouptrack/GroupTrackScreen.kt:1826:                            trailState = DS_OFF; trailCheckedIds = null
+grouptrack/GroupTrackScreen.kt:1827:                            trackState = DS_OFF; trackCheckedIds = null
+grouptrack/GroupTrackScreen.kt:1828:                            waypointState = DS_OFF; waypointCheckedIds = null
+grouptrack/GroupTrackScreen.kt:1829:                            routeState = DS_OFF; routeCheckedIds = null
+grouptrack/GroupTrackScreen.kt:1831:                                "Trails"    -> { trailState = DS_SELECTED; trailCheckedIds = sel }
+grouptrack/GroupTrackScreen.kt:1832:                                "Tracks"    -> { trackState = DS_SELECTED; trackCheckedIds = sel }
+grouptrack/GroupTrackScreen.kt:1833:                                "Waypoints" -> { waypointState = DS_SELECTED; waypointCheckedIds = sel }
+grouptrack/GroupTrackScreen.kt:1834:                                "Routes"    -> { routeState = DS_SELECTED; routeCheckedIds = sel }
+grouptrack/GroupTrackScreen.kt:1839:                                val _bb = SpatialDbManager.bboxForArtifact(fittedType, fittedId)
+grouptrack/GroupTrackScreen.kt:1842:                                    val _latPad=((_n-_s).let{ if(it>0.0) it*0.10 else 0.01 })
+grouptrack/GroupTrackScreen.kt:1843:                                    val _lonPad=((_e-_w).let{ if(it>0.0) it*0.10 else 0.01 })
+grouptrack/GroupTrackScreen.kt:1844:                                    val _fS=_s-_latPad; val _fN=_n+_latPad; val _fW=_w-_lonPad; val _fE=_e+_lonPad
+grouptrack/GroupTrackScreen.kt:1846:                                    mapJs("fitBounds(["+_fS+","+_fN+"],["+_fW+","+_fE+"])")
+grouptrack/GroupTrackScreen.kt:1849:                            saveConvoyState()
+grouptrack/GroupTrackScreen.kt:1850:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1853:        val gtSetDisplay: (String, Int) -> Unit = gtSetDisplay@{ typeName, newState ->
+grouptrack/GroupTrackScreen.kt:1854:                        when(typeName) {
+grouptrack/GroupTrackScreen.kt:1855:                            "Trails" -> { trailState = newState }
+grouptrack/GroupTrackScreen.kt:1856:                            "Tracks" -> { trackState = newState }
+grouptrack/GroupTrackScreen.kt:1857:                            "Waypoints" -> { waypointState = newState }
+grouptrack/GroupTrackScreen.kt:1858:                            "Routes" -> { routeState = newState }
+grouptrack/GroupTrackScreen.kt:1860:                        saveConvoyState()
+grouptrack/GroupTrackScreen.kt:1861:                        val wv = webViewRef.value ?: return@gtSetDisplay
+grouptrack/GroupTrackScreen.kt:1862:                        if (newState == DS_OFF) {
+grouptrack/GroupTrackScreen.kt:1863:                            mapJs("hide" + typeName + "()")
+grouptrack/GroupTrackScreen.kt:1865:                            mapJs("show" + typeName + "()")
+grouptrack/GroupTrackScreen.kt:1866:                            mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1873:        com.geeksville.mesh.grouptrack.GtRoute.layersOnForAi = {
+grouptrack/GroupTrackScreen.kt:1874:            com.geeksville.mesh.convoy.TrailFilterState.forRouteBuild()   // ROUTEFILTER-2026-11-03 v2: the current selection made visible first
+grouptrack/GroupTrackScreen.kt:1875:            com.geeksville.mesh.grouptrack.GtOpenModule.trailsTick.intValue++   // the map re-reads its trails and land areas
+grouptrack/GroupTrackScreen.kt:1876:            gtHideSaved = emptyMap()
+grouptrack/GroupTrackScreen.kt:1877:            gtSetDisplay("Trails", DS_ON)
+grouptrack/GroupTrackScreen.kt:1878:            gtSetDisplay("Waypoints", DS_ON)
+grouptrack/GroupTrackScreen.kt:1881:        com.geeksville.mesh.grouptrack.GtRoute.trailsShow = { on -> gtSetDisplay("Trails", if (on) DS_ON else DS_OFF) }
+grouptrack/GroupTrackScreen.kt:1882:        com.geeksville.mesh.grouptrack.GtRoute.hideAll = {
+grouptrack/GroupTrackScreen.kt:1883:            val g = com.geeksville.mesh.grouptrack.GtRoute
+grouptrack/GroupTrackScreen.kt:1884:            g.compareHid = gtHideSaved.isEmpty()
+grouptrack/GroupTrackScreen.kt:1886:                val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
+grouptrack/GroupTrackScreen.kt:1887:                gtHideSaved = was
+grouptrack/GroupTrackScreen.kt:1888:                was.keys.forEach { gtSetDisplay(it, DS_OFF) }
+grouptrack/GroupTrackScreen.kt:1890:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
+grouptrack/GroupTrackScreen.kt:1891:            g.compareOffGrid = booleanArrayOf(og.available.value, og.downloading.value)
+grouptrack/GroupTrackScreen.kt:1892:            if (g.compareOffGrid[0]) og.setAvailable(false)
+grouptrack/GroupTrackScreen.kt:1893:            if (g.compareOffGrid[1]) og.setDownloading(false)
+grouptrack/GroupTrackScreen.kt:1895:        com.geeksville.mesh.grouptrack.GtRoute.restoreAll = {
+grouptrack/GroupTrackScreen.kt:1896:            val g = com.geeksville.mesh.grouptrack.GtRoute
+grouptrack/GroupTrackScreen.kt:1897:            if (g.compareHid && gtHideSaved.isNotEmpty()) {
+grouptrack/GroupTrackScreen.kt:1898:                val was = gtHideSaved
+grouptrack/GroupTrackScreen.kt:1899:                gtHideSaved = emptyMap()
+grouptrack/GroupTrackScreen.kt:1900:                was.forEach { (t, v) -> gtSetDisplay(t, v) }
+grouptrack/GroupTrackScreen.kt:1903:            val og = com.geeksville.mesh.grouptrack.GtOffGrid
+grouptrack/GroupTrackScreen.kt:1904:            if (g.compareOffGrid.size == 2) {
+grouptrack/GroupTrackScreen.kt:1905:                if (g.compareOffGrid[0]) og.setAvailable(true)
+grouptrack/GroupTrackScreen.kt:1906:                if (g.compareOffGrid[1]) og.setDownloading(true)
+grouptrack/GroupTrackScreen.kt:1911:        val gtEditDisplay: (String) -> Unit = gtEditDisplay@{ typeName ->
+grouptrack/GroupTrackScreen.kt:1915:                        if (typeName == "Trails") {
+grouptrack/GroupTrackScreen.kt:1916:                            showTrailFilter = true
+grouptrack/GroupTrackScreen.kt:1917:                            return@gtEditDisplay
+grouptrack/GroupTrackScreen.kt:1919:                        val table = when(typeName) { "Tracks"->"tracks"; "Trails"->"trails"; "Waypoints"->"waypoints"; "Routes"->"routes"; else->return@gtEditDisplay }
+grouptrack/GroupTrackScreen.kt:1922:                        val wvb = webViewRef.value ?: return@gtEditDisplay
+grouptrack/GroupTrackScreen.kt:1923:                        mapJs(
+grouptrack/GroupTrackScreen.kt:1924:                            "(function(){try{var b=map.getBounds();return b.getSouth()+','+b.getWest()+','+b.getNorth()+','+b.getEast();}catch(e){return '';}})()"
+grouptrack/GroupTrackScreen.kt:1926:                            val parts = (raw?.trim('"') ?: "").split(",")
+grouptrack/GroupTrackScreen.kt:1927:                            if (parts.size != 4) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
+grouptrack/GroupTrackScreen.kt:1928:                            val s = parts[0].toDoubleOrNull(); val w = parts[1].toDoubleOrNull(); val n = parts[2].toDoubleOrNull(); val e = parts[3].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:1929:                            if (s == null || w == null || n == null || e == null) { android.widget.Toast.makeText(context, "Map not ready", android.widget.Toast.LENGTH_SHORT).show(); return@mapJs }
+grouptrack/GroupTrackScreen.kt:1930:                            kotlinx.coroutines.MainScope().launch {
+grouptrack/GroupTrackScreen.kt:1931:                                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+grouptrack/GroupTrackScreen.kt:1932:                                    SpatialDbManager.init(context)
+grouptrack/GroupTrackScreen.kt:1933:                                    SpatialDbManager.queryArtifactList(table, s, w, n, e)
+grouptrack/GroupTrackScreen.kt:1935:                                if (list.isNotEmpty()) {
+grouptrack/GroupTrackScreen.kt:1936:                                    artifactList = list
+grouptrack/GroupTrackScreen.kt:1938:                                    val curState = when(typeName) { "Trails"->trailState; "Tracks"->trackState; "Waypoints"->waypointState; "Routes"->routeState; else->DS_OFF }
+grouptrack/GroupTrackScreen.kt:1939:                                    val curChecked = when(typeName) { "Trails"->trailCheckedIds; "Tracks"->trackCheckedIds; "Waypoints"->waypointCheckedIds; "Routes"->routeCheckedIds; else->null }
+grouptrack/GroupTrackScreen.kt:1940:                                    selectedArtifactIds = when {
+grouptrack/GroupTrackScreen.kt:1941:                                        curState == DS_SELECTED && curChecked != null -> curChecked
+grouptrack/GroupTrackScreen.kt:1942:                                        curState == DS_ON -> list.mapNotNull { it["id"] }.toSet()
+grouptrack/GroupTrackScreen.kt:1945:                                    activeListType = typeName
+grouptrack/GroupTrackScreen.kt:1947:                                    android.widget.Toast.makeText(context, "No $typeName in current view", android.widget.Toast.LENGTH_SHORT).show()
+grouptrack/GroupTrackScreen.kt:1953:            modifier = Modifier
+grouptrack/GroupTrackScreen.kt:1957:                .padding(top = 52.dp, end = 210.dp),   // SELPOS-2026-10-22 (Fred 12:42): in ONE MAP the SELECT list sits LEFT of the right-column buttons, not under them
+grouptrack/GroupTrackScreen.kt:1965:                if (activeListType != null) {
+grouptrack/GroupTrackScreen.kt:1968:                    fun gtApplyList(checked: Set<String>) {
+grouptrack/GroupTrackScreen.kt:1969:                        selectedArtifactIds = checked
+grouptrack/GroupTrackScreen.kt:1970:                        val allIds = artifactList.mapNotNull { it["id"] }.toSet()
+grouptrack/GroupTrackScreen.kt:1971:                        val newState = when { checked.isEmpty() -> DS_OFF; checked.containsAll(allIds) && allIds.size == checked.size -> DS_ON; else -> DS_SELECTED }
+grouptrack/GroupTrackScreen.kt:1972:                        val typeName = activeListType ?: return
+grouptrack/GroupTrackScreen.kt:1973:                        when (typeName) {
+grouptrack/GroupTrackScreen.kt:1974:                            "Trails" -> { trailState = newState; trailCheckedIds = if (newState == DS_SELECTED) checked else null }
+grouptrack/GroupTrackScreen.kt:1975:                            "Tracks" -> { trackState = newState; trackCheckedIds = if (newState == DS_SELECTED) checked else null }
+grouptrack/GroupTrackScreen.kt:1976:                            "Waypoints" -> { waypointState = newState; waypointCheckedIds = if (newState == DS_SELECTED) checked else null }
+grouptrack/GroupTrackScreen.kt:1977:                            "Routes" -> { routeState = newState; routeCheckedIds = if (newState == DS_SELECTED) checked else null }
+grouptrack/GroupTrackScreen.kt:1979:                        saveConvoyState()
+grouptrack/GroupTrackScreen.kt:1980:                        val wv = webViewRef.value ?: return
+grouptrack/GroupTrackScreen.kt:1981:                        mapJs((if (newState == DS_OFF) "hide" else "show") + typeName + "()")
+grouptrack/GroupTrackScreen.kt:1982:                        mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}")
+grouptrack/GroupTrackScreen.kt:1984:                    ArtifactListPanel(
+grouptrack/GroupTrackScreen.kt:1985:                        artifactType = activeListType!!,
+grouptrack/GroupTrackScreen.kt:1986:                        artifacts = artifactList,
+grouptrack/GroupTrackScreen.kt:1987:                        selectedIds = selectedArtifactIds,
+grouptrack/GroupTrackScreen.kt:1988:                        onDismiss = { gtApplyList(selectedArtifactIds); activeListType = null },   // LIVESEL-2026-10-22
+grouptrack/GroupTrackScreen.kt:1989:                        onToggleItem = { id, checked -> gtApplyList(if (checked) selectedArtifactIds + id else selectedArtifactIds - id) },   // LIVESEL
+grouptrack/GroupTrackScreen.kt:1990:                        onSelectAll = { gtApplyList(artifactList.mapNotNull { it["id"] }.toSet()) },   // LIVESEL
+grouptrack/GroupTrackScreen.kt:1991:                        onDeselectAll = { gtApplyList(emptySet()) },   // LIVESEL
+grouptrack/GroupTrackScreen.kt:1992:                        mapKey = MapStateStore.rideKey(),   // PERSISTKEY-2026-10-23
+grouptrack/GroupTrackScreen.kt:1994:                        help = { hid -> com.geeksville.mesh.grouptrack.GtHelpButton(hid) },
+grouptrack/GroupTrackScreen.kt:1995:                        onOpenDetail = { t, id -> activeListType = null; pendingDetailType = t; pendingDetailId = id }
+grouptrack/GroupTrackScreen.kt:2000:                if (showDownloadConfirm && downloadBbox.isValid) {
+grouptrack/GroupTrackScreen.kt:2001:                    val slotSources = remember { MapSourceManager.getSlotSources() }
+grouptrack/GroupTrackScreen.kt:2002:                    val estimate = remember(downloadBbox) { ConvoyTileCalculator.quickEstimate(
+grouptrack/GroupTrackScreen.kt:2003:                        downloadBbox.north, downloadBbox.south,
+grouptrack/GroupTrackScreen.kt:2004:                        downloadBbox.east, downloadBbox.west) }
+grouptrack/GroupTrackScreen.kt:2005:                    val slots = remember(slotSources) { slotSources.map { (legacyKey, shortLabel, _) ->
+grouptrack/GroupTrackScreen.kt:2007:                            slotName = legacyKey,
+grouptrack/GroupTrackScreen.kt:2008:                            sourceName = shortLabel,
+grouptrack/GroupTrackScreen.kt:2009:                            directory = legacyKey,
+grouptrack/GroupTrackScreen.kt:2010:                            tileCount = 0,
+grouptrack/GroupTrackScreen.kt:2011:                            sizeMB = 0f,
+grouptrack/GroupTrackScreen.kt:2012:                            preSelected = true
+grouptrack/GroupTrackScreen.kt:2052:                    androidx.compose.ui.window.Dialog(
+grouptrack/GroupTrackScreen.kt:2054:                            showDownloadConfirm = false
+grouptrack/GroupTrackScreen.kt:2055:                            pendingCorridorHash = null
+grouptrack/GroupTrackScreen.kt:2057:                        properties = androidx.compose.ui.window.DialogProperties(
+grouptrack/GroupTrackScreen.kt:2061:                    ConvoyDownloadConfirm(
+grouptrack/GroupTrackScreen.kt:2062:                        estimatedTiles = estimate.tileCount,
+grouptrack/GroupTrackScreen.kt:2063:                        estimatedMB = estimate.estimatedMB,
+grouptrack/GroupTrackScreen.kt:2064:                        areaDesc = String.format("%.3f deg N to %.3f deg N", downloadBbox.south, downloadBbox.north),
+grouptrack/GroupTrackScreen.kt:2065:                        bbox = downloadBbox,
+grouptrack/GroupTrackScreen.kt:2066:                        slots = slots,
+grouptrack/GroupTrackScreen.kt:2067:                        onProceed = { bbox, selectedSlots, replace ->
+grouptrack/GroupTrackScreen.kt:2068:                            showDownloadConfirm = false
+grouptrack/GroupTrackScreen.kt:2074:                            val corrHash = pendingCorridorHash
+grouptrack/GroupTrackScreen.kt:2075:                            pendingCorridorHash = null
+grouptrack/GroupTrackScreen.kt:2077:                                if (corrHash != null) {
+grouptrack/GroupTrackScreen.kt:2078:                                    for (slot in selectedSlots) {
+grouptrack/GroupTrackScreen.kt:2079:                                        DownloadQueueManager.enqueueCorridor(
+grouptrack/GroupTrackScreen.kt:2080:                                            context, corrHash, slot, replace
+grouptrack/GroupTrackScreen.kt:2084:                                    DownloadQueueManager.submitDownload(
+grouptrack/GroupTrackScreen.kt:2085:                                        context, bbox.north, bbox.south, bbox.east, bbox.west,
+grouptrack/GroupTrackScreen.kt:2086:                                        selectedSlots, replace
+grouptrack/GroupTrackScreen.kt:2089:                            }.start()
+grouptrack/GroupTrackScreen.kt:2093:                        onCancel = { showDownloadConfirm = false; pendingCorridorHash = null },
+grouptrack/GroupTrackScreen.kt:2096:                        modifier = Modifier.padding(16.dp)
+grouptrack/GroupTrackScreen.kt:2098:                    }   // CONFIRM-WINDOW-2026-07-25: close the Dialog window
+grouptrack/GroupTrackScreen.kt:2121:            gtLogger("DetailGate").d { "CONVOY gate type=$pendingDetailType id=$pendingDetailId" }
+grouptrack/GroupTrackScreen.kt:2125:                com.geeksville.mesh.grouptrack.GtArtifactDetailHost(
+grouptrack/GroupTrackScreen.kt:2128:                    js = { s -> mapJs(s) },
+grouptrack/GroupTrackScreen.kt:2129:                    onDeleted = { did -> artifactList = artifactList.filter { it["id"] != did }; selectedArtifactIds = selectedArtifactIds - did },
+grouptrack/GroupTrackScreen.kt:2132:                            gtFitOne(fittedType, fittedId)   // SEARCHFIT2-2026-11-03: the one FIT, shared with the search
+grouptrack/GroupTrackScreen.kt:2135:                            val rs = MapStateStore.readMap(MapStateStore.rideKey())
+grouptrack/GroupTrackScreen.kt:2136:                            trailState = rs.types["Trails"]?.state ?: DS_OFF
+grouptrack/GroupTrackScreen.kt:2137:                            trackState = rs.types["Tracks"]?.state ?: DS_OFF
+grouptrack/GroupTrackScreen.kt:2138:                            waypointState = rs.types["Waypoints"]?.state ?: DS_OFF
+grouptrack/GroupTrackScreen.kt:2139:                            routeState = rs.types["Routes"]?.state ?: DS_OFF
+grouptrack/GroupTrackScreen.kt:2140:                            trailCheckedIds = MapStateStore.checkedIdsFor(rs, "Trails")
+grouptrack/GroupTrackScreen.kt:2141:                            trackCheckedIds = MapStateStore.checkedIdsFor(rs, "Tracks")
+grouptrack/GroupTrackScreen.kt:2142:                            waypointCheckedIds = MapStateStore.checkedIdsFor(rs, "Waypoints")
+grouptrack/GroupTrackScreen.kt:2143:                            routeCheckedIds = MapStateStore.checkedIdsFor(rs, "Routes")
+grouptrack/GroupTrackScreen.kt:2158:        if (showConvoyMenu && showImportSplash && pendingImportBanner != null) {
+grouptrack/GroupTrackScreen.kt:2159:            androidx.compose.ui.window.Dialog(onDismissRequest = {
+grouptrack/GroupTrackScreen.kt:2160:                showImportSplash = false
+grouptrack/GroupTrackScreen.kt:2161:                viewModel.clearImportBanner()
+grouptrack/GroupTrackScreen.kt:2163:                androidx.compose.material3.Surface(
+grouptrack/GroupTrackScreen.kt:2164:                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+grouptrack/GroupTrackScreen.kt:2165:                    color = Gt.panel
+grouptrack/GroupTrackScreen.kt:2167:                    androidx.compose.foundation.layout.Column(
+grouptrack/GroupTrackScreen.kt:2168:                        modifier = androidx.compose.ui.Modifier.padding(32.dp),
+grouptrack/GroupTrackScreen.kt:2169:                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+grouptrack/GroupTrackScreen.kt:2171:                        androidx.compose.material3.Text("✓",
+grouptrack/GroupTrackScreen.kt:2172:                            color = androidx.compose.ui.graphics.Color(0xFF97D5A5),
+grouptrack/GroupTrackScreen.kt:2174:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+grouptrack/GroupTrackScreen.kt:2175:                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(12.dp))
+grouptrack/GroupTrackScreen.kt:2176:                        androidx.compose.material3.Text(pendingImportBanner!!,
+grouptrack/GroupTrackScreen.kt:2177:                            color = androidx.compose.ui.graphics.Color(0xFF97D5A5),
+grouptrack/GroupTrackScreen.kt:2179:                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+grouptrack/GroupTrackScreen.kt:2180:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+grouptrack/GroupTrackScreen.kt:2181:                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+grouptrack/GroupTrackScreen.kt:2188:        androidx.compose.runtime.LaunchedEffect(pendingImportNav) {
+grouptrack/GroupTrackScreen.kt:2189:            if (pendingImportNav) { pendingImportNav = false; onNavigateToTrackImport() }
+grouptrack/GroupTrackScreen.kt:2195:        GtCartRoles(
+grouptrack/GroupTrackScreen.kt:2196:            nodes = convoyState.nodes,
+grouptrack/GroupTrackScreen.kt:2197:            myRole = viewModel.checkIn.value?.role,     // CODE RULE 1: null = not checked in
+grouptrack/GroupTrackScreen.kt:2198:            rideId = viewModel.checkIn.value?.rideId,   // CODE RULE 1: null = not checked in / no scheduled ride
+grouptrack/GroupTrackScreen.kt:2199:            setMyRole = { r ->   // as RoleChangeDialog's onApply and ROLECONFLICT's release: the check-in's role, then the role reports
+grouptrack/GroupTrackScreen.kt:2200:                viewModel.checkIn.value?.let { ci ->
+grouptrack/GroupTrackScreen.kt:2201:                    viewModel.checkIn.value = ci.copy(role = r)
+grouptrack/GroupTrackScreen.kt:2202:                    viewModel.startRoleReports(r)   // ROLEANYRIDE-2026-09-29 (Fred): broadcast on ANY ride, scheduled or not
+grouptrack/GroupTrackScreen.kt:2205:            removed = viewModel.removedCarts.collectAsStateWithLifecycle().value,   // CARTACTIVE-2026-09-30
+grouptrack/GroupTrackScreen.kt:2207:                val removing = !viewModel.removedCarts.value.containsKey(id)
+grouptrack/GroupTrackScreen.kt:2208:                viewModel.toggleCartActive(id, cs)
+grouptrack/GroupTrackScreen.kt:2209:                if (removing) mapJs("removeMarker('$id')")   // as the old REMOVE did
+grouptrack/GroupTrackScreen.kt:2211:            toast = { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() },
+grouptrack/GroupTrackScreen.kt:2212:            help = { id -> GtHelpButton(id) },
+grouptrack/GroupTrackScreen.kt:2215:        val avgChannelUtil by viewModel.avgChannelUtil.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2216:        val currentIntervalSecs by viewModel.currentIntervalSecs.collectAsStateWithLifecycle()
+grouptrack/GroupTrackScreen.kt:2219:        val gpsNowSecs = viewModel.reportingNowSecs.collectAsStateWithLifecycle().value ?: 0
+grouptrack/GroupTrackScreen.kt:2221:        com.geeksville.mesh.grouptrack.GtGpsPanelHost(viewModel) { id -> GtHelpButton(id) }
+grouptrack/GroupTrackScreen.kt:2224:        val hudMapKey = if (GtMapEngine.isVector(context)) "VEC" else mapTypeLabel.uppercase()
+grouptrack/GroupTrackScreen.kt:2225:        val hudDefaultWhite = hudMapKey.let { it.startsWith("SAT") || it.contains("HYB") }
+grouptrack/GroupTrackScreen.kt:2227:        val hudOnDark = viewModel.hudTextWhiteByMap[hudMapKey] ?: hudDefaultWhite
+grouptrack/GroupTrackScreen.kt:2229:        Box(modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 72.dp)) {   // SHELL7-2026-10-22: the HUD (GPS line + MY CART / GROUP) shows in ONE MAP too, above the bottom bar
+grouptrack/GroupTrackScreen.kt:2230:            androidx.compose.runtime.CompositionLocalProvider(LocalHudOnDark provides hudOnDark) {   // HUDSCHEME-2026-09-29
+grouptrack/GroupTrackScreen.kt:2234:                val onRideHud = recordingState != RecordingState.CHECK_IN
+grouptrack/GroupTrackScreen.kt:2235:                GpsLocationRow(showGps = onRideHud && hudMode != HudMode.COLLAPSED && hudMode != HudMode.HIDDEN,   // HUDHIDE-2026-11-01: no GPS line when hidden
+grouptrack/GroupTrackScreen.kt:2236:                    intervalSecs = gpsNowSecs, channelUtil = avgChannelUtil,
+grouptrack/GroupTrackScreen.kt:2237:                    onOpen = { com.geeksville.mesh.grouptrack.GtGpsPanel.open(viewModel) },   // GPSPANELSHARE-2026-12-18 (was GRPMODE-2026-10-13's line, same rule)   // GRPMODE-2026-10-13
+grouptrack/GroupTrackScreen.kt:2238:                    textWhite = hudOnDark,   // COSMETICS-2026-10-06: the HUD text toggle, beside the interval and meter
+grouptrack/GroupTrackScreen.kt:2239:                    onToggleText = { viewModel.hudTextWhiteByMap[hudMapKey] = !hudOnDark })
+grouptrack/GroupTrackScreen.kt:2242:            GtHudLayer(
+grouptrack/GroupTrackScreen.kt:2243:                view = GtHudView.valueOf(hudMode.name),
+grouptrack/GroupTrackScreen.kt:2244:                onRide = onRideHud,
+grouptrack/GroupTrackScreen.kt:2245:                state = convoyState,
+grouptrack/GroupTrackScreen.kt:2246:                myCartId = viewModel.myCartId.collectAsStateWithLifecycle().value,
+grouptrack/GroupTrackScreen.kt:2247:                selectedNode = selectedNode,
+grouptrack/GroupTrackScreen.kt:2248:                onDark = hudOnDark,
+grouptrack/GroupTrackScreen.kt:2249:                defaultWhite = hudDefaultWhite,
+grouptrack/GroupTrackScreen.kt:2250:                groupOn = GroupMode.on.value,
+grouptrack/GroupTrackScreen.kt:2251:                onView = { v -> viewModel.setHudMode(HudMode.valueOf(v.name)) },
+grouptrack/GroupTrackScreen.kt:2254:            } // HUDSCHEME-2026-09-29: end of the HUD's colour scheme
+grouptrack/GroupTrackScreen.kt:2261:        if (com.geeksville.mesh.grouptrack.RouteClearLauncher.showing.value)
+grouptrack/GroupTrackScreen.kt:2262:            com.geeksville.mesh.grouptrack.GtRouteClearScreen { com.geeksville.mesh.grouptrack.RouteClearLauncher.close() }
+grouptrack/GroupTrackScreen.kt:2263:        fun gtStartRoute(method: Int) {   // ROUTESTART-2026-10-22
+grouptrack/GroupTrackScreen.kt:2264:            if (!planPosKnown) android.widget.Toast.makeText(context, "Waiting for your position \u2014 route building opens once GPS or Wi-Fi location is available.", android.widget.Toast.LENGTH_LONG).show()
+grouptrack/GroupTrackScreen.kt:2265:            else if (!hasInternet) android.widget.Toast.makeText(context, "Route building needs internet access", android.widget.Toast.LENGTH_LONG).show()
+grouptrack/GroupTrackScreen.kt:2266:            else { com.geeksville.mesh.grouptrack.RouteStart.method = method; onNavigateToMapViewer() }
+grouptrack/GroupTrackScreen.kt:2269:        val gtSearch = com.geeksville.mesh.grouptrack.GtSearchBridge(   // GTSEARCH-2026-10-22: the one-box search -- same engines as the old search
+grouptrack/GroupTrackScreen.kt:2270:                mapCenter = { doubleArrayOf((lastViewportSouth + lastViewportNorth) / 2.0, (lastViewportWest + lastViewportEast) / 2.0) },
+grouptrack/GroupTrackScreen.kt:2271:                online = hasInternet && !isOfflineMode,
+grouptrack/GroupTrackScreen.kt:2272:                openArtifact = { r ->
+grouptrack/GroupTrackScreen.kt:2273:                    val s0 = r.minLat; val n0 = r.maxLat; val w0 = r.minLon; val e0 = r.maxLon
+grouptrack/GroupTrackScreen.kt:2275:                        viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHHOLD-2026-11-03
+grouptrack/GroupTrackScreen.kt:2278:                        val db = com.geeksville.mesh.convoy.SpatialDbManager.getSpatialDb()
+grouptrack/GroupTrackScreen.kt:2279:                        fun inTable(tb: String, col: String) = try { db?.rawQuery("SELECT 1 FROM $tb WHERE $col=? LIMIT 1", arrayOf(r.id))?.use { it.moveToFirst() } == true } catch (e: Exception) { false }
+grouptrack/GroupTrackScreen.kt:2280:                        val typeName = when { inTable("tracks", "track_id") -> "Tracks"; inTable("routes", "route_id") -> "Routes"; inTable("waypoints", "waypoint_id") -> "Waypoints"; inTable("trails", "trail_id") -> "Trails"; else -> "" }
+grouptrack/GroupTrackScreen.kt:2282:                        gtLogger("GtSearch").i { "SEARCHFIT2 ${r.type} '${r.name}' -> FIT $typeName ${r.id}" }
+grouptrack/GroupTrackScreen.kt:2283:                        if (typeName.isNotEmpty()) gtFitOne(typeName, r.id)
+grouptrack/GroupTrackScreen.kt:2284:                        else mapJs("fitBounds([$s0,$n0],[$w0,$e0])")
+grouptrack/GroupTrackScreen.kt:2293:                initSearch = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)
+grouptrack/GroupTrackScreen.kt:2294:                    { com.geeksville.mesh.convoy.SpatialDbManager.init(context) } },
+grouptrack/GroupTrackScreen.kt:2295:                searchByName = { table, term -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)
+grouptrack/GroupTrackScreen.kt:2296:                    { com.geeksville.mesh.convoy.SpatialDbManager.searchByName(table, term) } },
+grouptrack/GroupTrackScreen.kt:2297:                states = { com.geeksville.mesh.convoy.GeofabrikCatalog.load(context) },
+grouptrack/GroupTrackScreen.kt:2298:                findPlaces = { t, st -> com.grouptrack.shared.platform.GtGeo.places(GtGeocoderAndroid(context), t, st) },   // PICKERSEAMS-2026-12-01: the shared rule over the shared geocoder
+grouptrack/GroupTrackScreen.kt:2299:                goToPlace = { la, lo ->
+grouptrack/GroupTrackScreen.kt:2300:                    viewModel.setAutoPan(false); com.geeksville.mesh.grouptrack.GtFollow.searchHold.value = true   // SEARCHPAN-2026-09-15: a search moved the map -- stop following first; SEARCHHOLD-2026-11-03
+grouptrack/GroupTrackScreen.kt:2301:                    val wv = webViewRef.value
+grouptrack/GroupTrackScreen.kt:2302:                    mapJs("setView($la, $lo, " + com.geeksville.mesh.grouptrack.GtSearchZoom.get(com.geeksville.mesh.grouptrack.GtSettingsAndroid(context)) + ")")   // ARERADIUS2-2026-12-01   // GTRADIUS-2026-10-23: the saved Area Search Radius (was 13)
+grouptrack/GroupTrackScreen.kt:2303:                    mapJs("try{showSearchCenter($la, $lo)}catch(e){}")
+grouptrack/GroupTrackScreen.kt:2304:                    wv?.postDelayed({ mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") }, 550)
+grouptrack/GroupTrackScreen.kt:2308:        val gtRideImport = com.geeksville.mesh.convoy.rememberRideImport()   // RIDEIMPORT4-2026-12-01: the shared launch
+grouptrack/GroupTrackScreen.kt:2312:        com.geeksville.mesh.grouptrack.GtHelp.load(context)
+grouptrack/GroupTrackScreen.kt:2315:        androidx.compose.runtime.LaunchedEffect(Unit) {
+grouptrack/GroupTrackScreen.kt:2317:            com.geeksville.mesh.grouptrack.GtStartup.afterMapOpened(com.geeksville.mesh.grouptrack.GtStartupAndroid(context.applicationContext))
+grouptrack/GroupTrackScreen.kt:2320:        androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
+grouptrack/GroupTrackScreen.kt:2321:            if (com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value) {
+grouptrack/GroupTrackScreen.kt:2322:                com.geeksville.mesh.grouptrack.GtRecipes.openQueue.value = false
+grouptrack/GroupTrackScreen.kt:2323:                com.geeksville.mesh.grouptrack.GtOpenModule.closeTick.intValue++
+grouptrack/GroupTrackScreen.kt:2324:                com.geeksville.mesh.convoy.QueuesLauncher.open()
+grouptrack/GroupTrackScreen.kt:2328:        val rcvRoute = com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value
+grouptrack/GroupTrackScreen.kt:2329:        androidx.compose.runtime.LaunchedEffect(rcvRoute) {
+grouptrack/GroupTrackScreen.kt:2330:            if (rcvRoute.isNotEmpty()) {
+grouptrack/GroupTrackScreen.kt:2331:                com.geeksville.mesh.grouptrack.GtRecipes.routeRecipe.value = ""
+grouptrack/GroupTrackScreen.kt:2332:                com.geeksville.mesh.grouptrack.GtOpenModule.closeTick.intValue++
+grouptrack/GroupTrackScreen.kt:2333:                try { com.geeksville.mesh.grouptrack.GtRoute.buildFromRecipeJson(context, org.json.JSONObject(rcvRoute), true) }
+grouptrack/GroupTrackScreen.kt:2334:                catch (e: Exception) { android.widget.Toast.makeText(context, "Could not open the route recipe: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+grouptrack/GroupTrackScreen.kt:2338:        androidx.compose.runtime.LaunchedEffect(com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value) {
+grouptrack/GroupTrackScreen.kt:2339:            if (com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value) {
+grouptrack/GroupTrackScreen.kt:2340:                com.geeksville.mesh.grouptrack.GtRoute.wantChooser.value = false
+grouptrack/GroupTrackScreen.kt:2341:                com.geeksville.mesh.grouptrack.GtOpenModule.req.value = "route"
+grouptrack/GroupTrackScreen.kt:2344:        if (docsView == null) com.geeksville.mesh.grouptrack.GroupTrackLaunchLayer(
+grouptrack/GroupTrackScreen.kt:2345:            onHelp = { name -> docsOpen(name) },
+grouptrack/GroupTrackScreen.kt:2347:            bearing = com.geeksville.mesh.grouptrack.GtMapView.bearing.value,
+grouptrack/GroupTrackScreen.kt:2348:            tilt = com.geeksville.mesh.grouptrack.GtMapView.tilt.value,
+grouptrack/GroupTrackScreen.kt:2349:            headingUp = com.geeksville.mesh.grouptrack.GtMapView.headingUp.value,
+grouptrack/GroupTrackScreen.kt:2351:            group = com.geeksville.mesh.convoy.GroupMode.on.value,
+grouptrack/GroupTrackScreen.kt:2352:            mapsDownloading = com.geeksville.mesh.convoy.DownloadQueueManager.queue.collectAsState().value.any {
+grouptrack/GroupTrackScreen.kt:2353:                it.status == com.geeksville.mesh.convoy.QueueStatus.DOWNLOADING || it.status == com.geeksville.mesh.convoy.QueueStatus.QUEUED },
+grouptrack/GroupTrackScreen.kt:2356:            mapType = if (hudOnDark) "SAT" else "VEC",
+grouptrack/GroupTrackScreen.kt:2357:            mapTypes = MapSourceManager.getSlotSources().map { it.first },   // GTMAP-2026-10-22: Map › MAP TYPE, the map bar's slots
+grouptrack/GroupTrackScreen.kt:2358:            onMapType = gtSetMapType,
+grouptrack/GroupTrackScreen.kt:2359:            online = hasInternet && !isOfflineMode,   // ATTACH3-2026-10-22: Offline = no internet OR offline mode on
+grouptrack/GroupTrackScreen.kt:2360:            viewLabel = when (hudMode) { HudMode.MY_CART -> "View: My Cart"; HudMode.HIDDEN -> "View: No HUD"; else -> "View: Group" },   // HUDHIDE-2026-11-01
+grouptrack/GroupTrackScreen.kt:2361:            actions = com.geeksville.mesh.grouptrack.GtMenuActions.common({ s -> mapJs(s) }, viewModel, gtRideImport) + mapOf<String, () -> Unit>(   // MENUSHAREB-2026-12-18 / MENUSHAREC-2026-12-18 / MENUSHARED-2026-12-18   // MENUSHARE-2026-12-18: the shared table + the rows still being brought in   // ATTACH1-2026-10-22 THE BRIDGE
+grouptrack/GroupTrackScreen.kt:2362:                "rides.email" to {   // RIDESTATSSEND-2026-10-26 (Fred 13:26): the email app opens with the ride's map, statistics and tracks
+grouptrack/GroupTrackScreen.kt:2363:                    com.geeksville.mesh.grouptrack.GtRideStatsSend.send(   // RIDESTATS2-2026-12-01: the shared send, Android's pieces
+grouptrack/GroupTrackScreen.kt:2364:                        com.geeksville.mesh.grouptrack.GtRideStatsAndroid(context, viewModel.rideStatsReport(), viewModel.rideStatsJson(),
+grouptrack/GroupTrackScreen.kt:2366:                            com.geeksville.mesh.convoy.ConvoyTrackOps.tracksDir().listFiles { f -> f.name.endsWith(".gpx", ignoreCase = true) }
+grouptrack/GroupTrackScreen.kt:2367:                                ?.maxByOrNull { it.lastModified() })) { m -> android.widget.Toast.makeText(context, m, android.widget.Toast.LENGTH_LONG).show() }
+grouptrack/GroupTrackScreen.kt:2368:                },   // GTRIDES: My rides -- Send / Edit / Delete
+grouptrack/GroupTrackScreen.kt:2378:            search = gtSearch,   // GTAI5-2026-10-23: hoisted (below the same engines) -- the AI trailhead step uses the same search
+grouptrack/GroupTrackScreen.kt:2379:            centreLabel = "CENTRE ON ME",   // CENTREME-2026-11-03 (Fred 18:13): it centres on me, period -- no FOLLOWING labels
+grouptrack/GroupTrackScreen.kt:2380:            keyStyleChanged = { mapJs("setTrailStyles(" + TrailFilterState.styleJson() + ")") },   // GTKEY-2026-10-22: as Map Keys does
+grouptrack/GroupTrackScreen.kt:2381:            filter = com.geeksville.mesh.grouptrack.GtFilterBridge(   // GTFILTER-2026-10-22: FILTER -- the same functions Map Features used
+grouptrack/GroupTrackScreen.kt:2383:                offGridAvailable = { com.geeksville.mesh.grouptrack.GtOffGrid.available.value },
+grouptrack/GroupTrackScreen.kt:2384:                setOffGridAvailable = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setAvailable(on) },
+grouptrack/GroupTrackScreen.kt:2385:                offGridDownloading = { com.geeksville.mesh.grouptrack.GtOffGrid.downloading.value },
+grouptrack/GroupTrackScreen.kt:2386:                setOffGridDownloading = { on -> com.geeksville.mesh.grouptrack.GtOffGrid.setDownloading(on) },
+grouptrack/GroupTrackScreen.kt:2387:                state = { t -> when (t) { "Trails" -> trailState; "Tracks" -> trackState; "Waypoints" -> waypointState; else -> routeState } },
+grouptrack/GroupTrackScreen.kt:2388:                setState = { t, v -> gtHideSaved = emptyMap(); gtSetDisplay(t, v) },
+grouptrack/GroupTrackScreen.kt:2389:                openSelect = { t -> gtHideSaved = emptyMap(); gtEditDisplay(t) },
+grouptrack/GroupTrackScreen.kt:2390:                hidden = gtHideSaved.isNotEmpty(),
+grouptrack/GroupTrackScreen.kt:2391:                toggleHide = {
+grouptrack/GroupTrackScreen.kt:2392:                    if (gtHideSaved.isEmpty()) {
+grouptrack/GroupTrackScreen.kt:2393:                        val was = mapOf("Trails" to trailState, "Tracks" to trackState, "Waypoints" to waypointState, "Routes" to routeState)
+grouptrack/GroupTrackScreen.kt:2394:                        gtHideSaved = was
+grouptrack/GroupTrackScreen.kt:2395:                        was.keys.forEach { gtSetDisplay(it, DS_OFF) }
+grouptrack/GroupTrackScreen.kt:2397:                        val was = gtHideSaved
+grouptrack/GroupTrackScreen.kt:2398:                        gtHideSaved = emptyMap()
+grouptrack/GroupTrackScreen.kt:2399:                        was.forEach { (t, v) -> gtSetDisplay(t, v) }
+grouptrack/GroupTrackScreen.kt:2402:                trailsChanged = { mapJs("try{var b=map.getBounds();Android.onViewportChanged(b.getNorth(),b.getSouth(),b.getEast(),b.getWest(),map.getZoom())}catch(e){}") },
+grouptrack/GroupTrackScreen.kt:2404:            grpColor = com.geeksville.mesh.convoy.grpAwarenessColor(),   // GRPONEMAP-2026-10-22: the live green / red / grey
+grouptrack/GroupTrackScreen.kt:2405:            onRide = recordingState != RecordingState.CHECK_IN,   // SHELL11-2026-10-22: checked in or recording -> View replaces Add Route
+grouptrack/GroupTrackScreen.kt:2407:            onToggleView = { viewModel.setHudMode(when (hudMode) { HudMode.GROUP -> HudMode.MY_CART; HudMode.MY_CART -> HudMode.HIDDEN; else -> HudMode.GROUP }) },
+grouptrack/GroupTrackScreen.kt:2408:            onZoom = { d -> mapJs(if (d > 0) "map.zoomIn()" else "map.zoomOut()") }
+grouptrack/GroupTrackScreen.kt:2411:        com.geeksville.mesh.grouptrack.GtRouteHost(
+grouptrack/GroupTrackScreen.kt:2412:            search = gtSearch,   // GTAI5-2026-10-23
+grouptrack/GroupTrackScreen.kt:2413:            toolbarModifier = Modifier.align(Alignment.TopCenter).padding(top = 110.dp)
+grouptrack/GroupTrackScreen.kt:2436:fun convoyParseKml(text: String): List<Pair<Double, Double>> {
+grouptrack/GroupTrackScreen.kt:2437:    val coords = mutableListOf<Pair<Double, Double>>()
+grouptrack/GroupTrackScreen.kt:2438:    val pattern = Regex("""<coordinates>([\s\S]*?)</coordinates>""")
+grouptrack/GroupTrackScreen.kt:2439:    pattern.findAll(text).forEach { match ->
+grouptrack/GroupTrackScreen.kt:2440:        match.groupValues[1].trim().lines().forEach { line ->
+grouptrack/GroupTrackScreen.kt:2441:            val parts = line.trim().split(",")
+grouptrack/GroupTrackScreen.kt:2442:            if (parts.size >= 2) {
+grouptrack/GroupTrackScreen.kt:2443:                val lon = parts[0].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2444:                val lat = parts[1].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2446:                    coords.add(Pair(lat, lon))
+grouptrack/GroupTrackScreen.kt:2451:    return coords
+grouptrack/GroupTrackScreen.kt:2454:fun convoyParseGpx(text: String): List<Pair<Double, Double>> {
+grouptrack/GroupTrackScreen.kt:2455:    val coords = mutableListOf<Pair<Double, Double>>()
+grouptrack/GroupTrackScreen.kt:2456:    val pattern = Regex("""<trkpt\s+lat="([^"]+)"\s+lon="([^"]+)"""")
+grouptrack/GroupTrackScreen.kt:2457:    pattern.findAll(text).forEach { match ->
+grouptrack/GroupTrackScreen.kt:2458:        val lat = match.groupValues[1].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2459:        val lon = match.groupValues[2].toDoubleOrNull()
+grouptrack/GroupTrackScreen.kt:2461:            coords.add(Pair(lat, lon))
+grouptrack/GroupTrackScreen.kt:2464:    return coords
+grouptrack/GroupTrackScreen.kt:2469:private fun gpsChColor(util: Float): Color = when {
+grouptrack/GroupTrackScreen.kt:2470:    util > 40f -> Color(0xFFFF4444)      // red: a congestion problem
+grouptrack/GroupTrackScreen.kt:2471:    util > 25f -> Color(0xFFFFAA00)      // yellow: the range to adjust in
+grouptrack/GroupTrackScreen.kt:2472:    else       -> Color(0xFF00CC44)      // green: leave it
+grouptrack/GroupTrackScreen.kt:2476:fun GpsLocationRow(showGps: Boolean,   // HUDRIDE-2026-11-01: false = only the light / dark button, at the left. Required (CODE RULE 1).
+grouptrack/GroupTrackScreen.kt:2477:                   intervalSecs: Int, channelUtil: Float, onOpen: () -> Unit,
+grouptrack/GroupTrackScreen.kt:2479:    val c = gpsChColor(channelUtil)
+grouptrack/GroupTrackScreen.kt:2481:        modifier = Modifier.padding(start = 4.dp)) {
+grouptrack/GroupTrackScreen.kt:2482:        if (showGps) {   // HUDRIDE-2026-11-01: the GPS items -- ride only
+grouptrack/GroupTrackScreen.kt:2484:        Box(modifier = Modifier.size(54.dp)
+grouptrack/GroupTrackScreen.kt:2485:                .alpha(if (GroupMode.on.value) 1f else 0.35f)   // GRPMODE-2026-10-13: greyed while group awareness is off
+grouptrack/GroupTrackScreen.kt:2486:                .background(Color(0xE6111820), RoundedCornerShape(10.dp))
+grouptrack/GroupTrackScreen.kt:2489:            Text("\uD83D\uDEF0", fontSize = 28.sp)
+grouptrack/GroupTrackScreen.kt:2490:            Text("GPS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+grouptrack/GroupTrackScreen.kt:2491:                modifier = Modifier.background(Color(0xDD2E75B6), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp))
+grouptrack/GroupTrackScreen.kt:2496:        Column(modifier = Modifier.background(Color(0xB3000000), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+grouptrack/GroupTrackScreen.kt:2497:            GpsOutlinedText(if (intervalSecs > 0) "${intervalSecs} s" else "-- s", Color.White, 18, FontWeight.Black)   // GPSMETER-LABEL-2026-09-29
+grouptrack/GroupTrackScreen.kt:2499:                Box(modifier = Modifier.size(12.dp)
+grouptrack/GroupTrackScreen.kt:2500:                    .background(Color(0xFF111111), RoundedCornerShape(3.dp))
+grouptrack/GroupTrackScreen.kt:2502:                    .background(c, RoundedCornerShape(2.dp)))
+grouptrack/GroupTrackScreen.kt:2503:                GpsOutlinedText("%.0f%%".format(channelUtil), c, 18, FontWeight.Black)
+grouptrack/GroupTrackScreen.kt:2506:        }   // HUDRIDE-2026-11-01: end of the GPS items; the light / dark button below is always drawn
+grouptrack/GroupTrackScreen.kt:2509:        Box(modifier = Modifier.size(40.dp)
+grouptrack/GroupTrackScreen.kt:2510:                .background(Color(0xE6111820), RoundedCornerShape(8.dp))
+grouptrack/GroupTrackScreen.kt:2515:            Row(modifier = Modifier.size(24.dp)
+grouptrack/GroupTrackScreen.kt:2516:                    .clip(androidx.compose.foundation.shape.CircleShape)
+grouptrack/GroupTrackScreen.kt:2517:                    .border(1.5.dp, Color(0xFF888888), androidx.compose.foundation.shape.CircleShape)) {
+grouptrack/GroupTrackScreen.kt:2518:                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color.White))
+grouptrack/GroupTrackScreen.kt:2519:                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF111111)))
+grouptrack/GroupTrackScreen.kt:2531:private fun GpsOutlinedText(text: String, color: Color, sizeSp: Int, weight: FontWeight) {
+grouptrack/GroupTrackScreen.kt:2533:        Text(text, color = Color(0xFF111111), fontSize = sizeSp.sp, fontWeight = weight,
+grouptrack/GroupTrackScreen.kt:2534:            style = androidx.compose.ui.text.TextStyle(
+grouptrack/GroupTrackScreen.kt:2535:                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
+grouptrack/GroupTrackScreen.kt:2536:                    width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round)))
+grouptrack/GroupTrackScreen.kt:2537:        Text(text, color = color, fontSize = sizeSp.sp, fontWeight = weight)
+grouptrack/GroupTrackScreen.kt:2545:/** MAPSTARTUP-2026-10-19: a saved ride-map frame worth restoring -- not 0,0,0,0, north > south, east > west, no more than 2 degrees
+grouptrack/GroupTrackScreen.kt:2546: *  tall or wide (a ride area, not a world view). */
+grouptrack/GroupTrackScreen.kt:2547:private fun mapFrameOk(s: Double, w: Double, n: Double, e: Double): Boolean =
 grouptrack/GtHelpViewer.kt:1:package com.geeksville.mesh.grouptrack
 grouptrack/GtHelpViewer.kt:3:import androidx.activity.compose.BackHandler
 grouptrack/GtHelpViewer.kt:4:import androidx.compose.foundation.layout.Arrangement
@@ -9016,22 +9018,23 @@ grouptrack/GtHelpViewer.kt:52:    BackHandler(enabled = true) { GtHelpView.close
 grouptrack/GtHelpViewer.kt:54:    val frag = d.substringAfter("#", "")
 grouptrack/GtHelpViewer.kt:56:        "notes" -> "grouptrack_release_notes.html"
 grouptrack/GtHelpViewer.kt:57:        "quickstart" -> "grouptrack_quickstart.html"
-grouptrack/GtHelpViewer.kt:58:        else -> "grouptrack_manual.html"
-grouptrack/GtHelpViewer.kt:59:    } + (if (frag.isNotEmpty()) "#$frag" else "")
-grouptrack/GtHelpViewer.kt:61:    androidx.compose.ui.window.Dialog(
-grouptrack/GtHelpViewer.kt:62:        onDismissRequest = { GtHelpView.close() },
-grouptrack/GtHelpViewer.kt:63:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-grouptrack/GtHelpViewer.kt:65:    Surface(modifier = Modifier.fillMaxSize(), color = Gt.panel) {
-grouptrack/GtHelpViewer.kt:66:        Column(modifier = Modifier.fillMaxSize()) {
-grouptrack/GtHelpViewer.kt:67:            Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {   // CLOSEX-2026-10-22: ✕ top right
-grouptrack/GtHelpViewer.kt:68:                GtCloseButton({ GtHelpView.close() })
-grouptrack/GtHelpViewer.kt:71:                modifier = Modifier.fillMaxSize(),
-grouptrack/GtHelpViewer.kt:73:                    android.webkit.WebView(ctx).apply {
-grouptrack/GtHelpViewer.kt:74:                        settings.javaScriptEnabled = true
-grouptrack/GtHelpViewer.kt:75:                        settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE   // as the docs viewer: never a cached asset
-grouptrack/GtHelpViewer.kt:76:                        settings.allowFileAccess = true
-grouptrack/GtHelpViewer.kt:81:                update = { wv -> if (wv.url != url) wv.loadUrl(url) }
-grouptrack/GtHelpViewer.kt:85:    }   // HELPTOP-2026-10-27: end of the help window
+grouptrack/GtHelpViewer.kt:58:        "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21
+grouptrack/GtHelpViewer.kt:59:        else -> "grouptrack_manual.html"
+grouptrack/GtHelpViewer.kt:60:    } + (if (frag.isNotEmpty()) "#$frag" else "")
+grouptrack/GtHelpViewer.kt:62:    androidx.compose.ui.window.Dialog(
+grouptrack/GtHelpViewer.kt:63:        onDismissRequest = { GtHelpView.close() },
+grouptrack/GtHelpViewer.kt:64:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+grouptrack/GtHelpViewer.kt:66:    Surface(modifier = Modifier.fillMaxSize(), color = Gt.panel) {
+grouptrack/GtHelpViewer.kt:67:        Column(modifier = Modifier.fillMaxSize()) {
+grouptrack/GtHelpViewer.kt:68:            Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {   // CLOSEX-2026-10-22: ✕ top right
+grouptrack/GtHelpViewer.kt:69:                GtCloseButton({ GtHelpView.close() })
+grouptrack/GtHelpViewer.kt:72:                modifier = Modifier.fillMaxSize(),
+grouptrack/GtHelpViewer.kt:74:                    android.webkit.WebView(ctx).apply {
+grouptrack/GtHelpViewer.kt:75:                        settings.javaScriptEnabled = true
+grouptrack/GtHelpViewer.kt:76:                        settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE   // as the docs viewer: never a cached asset
+grouptrack/GtHelpViewer.kt:77:                        settings.allowFileAccess = true
+grouptrack/GtHelpViewer.kt:82:                update = { wv -> if (wv.url != url) wv.loadUrl(url) }
+grouptrack/GtHelpViewer.kt:86:    }   // HELPTOP-2026-10-27: end of the help window
 grouptrack/AreaDraw.kt:1:package com.geeksville.mesh.grouptrack
 grouptrack/AreaDraw.kt:3:import androidx.compose.foundation.background
 grouptrack/AreaDraw.kt:4:import androidx.compose.foundation.layout.Arrangement
@@ -66522,12 +66525,14 @@ SHARED:mesh/grouptrack/GtDocsChooser.kt:79:val DOCS_ROWS: List<Triple<String, St
 SHARED:mesh/grouptrack/GtDocsChooser.kt:80:    Triple("quickstart", "Quick Start", "The short version \u2014 set up and go"),
 SHARED:mesh/grouptrack/GtDocsChooser.kt:81:    Triple("notes", "Release Notes", "What changed, newest first"),
 SHARED:mesh/grouptrack/GtDocsChooser.kt:82:    Triple("manual", "Full Manual", "Everything, in detail"),
-SHARED:mesh/grouptrack/GtDocsChooser.kt:89:/** IOSHELP-2026-11-19: the chooser's key -> the asset basename. Android resolves these through its own
-SHARED:mesh/grouptrack/GtDocsChooser.kt:90: *  assets; the iPad reads the same three files from the bundle (staged by gt_iosres_2026-11-19_v2.py). */
-SHARED:mesh/grouptrack/GtDocsChooser.kt:91:fun docsAssetFor(key: String): String? = when (key) {
-SHARED:mesh/grouptrack/GtDocsChooser.kt:92:    "quickstart" -> "grouptrack_quickstart.html"
-SHARED:mesh/grouptrack/GtDocsChooser.kt:93:    "notes" -> "grouptrack_release_notes.html"
-SHARED:mesh/grouptrack/GtDocsChooser.kt:94:    "manual" -> "grouptrack_manual.html"
+SHARED:mesh/grouptrack/GtDocsChooser.kt:84:    Triple("legal", "Legal & licenses", "Copyright, the GPL license, source code, credits"),   // LEGALROW-2026-12-21
+SHARED:mesh/grouptrack/GtDocsChooser.kt:90:/** IOSHELP-2026-11-19: the chooser's key -> the asset basename. Android resolves these through its own
+SHARED:mesh/grouptrack/GtDocsChooser.kt:91: *  assets; the iPad reads the same three files from the bundle (staged by gt_iosres_2026-11-19_v2.py). */
+SHARED:mesh/grouptrack/GtDocsChooser.kt:92:fun docsAssetFor(key: String): String? = when (key) {
+SHARED:mesh/grouptrack/GtDocsChooser.kt:93:    "quickstart" -> "grouptrack_quickstart.html"
+SHARED:mesh/grouptrack/GtDocsChooser.kt:94:    "notes" -> "grouptrack_release_notes.html"
+SHARED:mesh/grouptrack/GtDocsChooser.kt:95:    "manual" -> "grouptrack_manual.html"
+SHARED:mesh/grouptrack/GtDocsChooser.kt:96:    "legal" -> "grouptrack_legal.html"   // LEGALROW-2026-12-21: Legal & licenses (GPLv3 s.5(d) notices, Meshtastic credit, TM)
 SHARED:mesh/grouptrack/TrailCleanup.kt:1:package com.geeksville.mesh.grouptrack
 SHARED:mesh/grouptrack/TrailCleanup.kt:3:import androidx.compose.foundation.clickable
 SHARED:mesh/grouptrack/TrailCleanup.kt:4:import androidx.compose.foundation.layout.Arrangement
