@@ -80145,16 +80145,17 @@ SHARED-ios:platform/GtIosArtifactSink.kt:158:     * is carried. Kept as its own 
 SHARED-ios:platform/GtIosArtifactSink.kt:160:    override fun emailText(subject: String, body: String): Boolean = compose(emptyList(), emptyList(), subject, body, "EMAILTEXT")
 SHARED-ios:platform/GtIosArtifactSink.kt:164: * A track's recorded .gpx, by geom_hash. MYTRACKSDB-2026-09-12: the file written at record time IS
 SHARED-ios:platform/GtIosArtifactSink.kt:165: * the export -- it is never rebuilt, because rebuilding re-rounds every coordinate.
-SHARED-ios:platform/GtIosArtifactSink.kt:166: * Android reads <ConvoyTrackOps.tracksDir()>/<geom_hash>.gpx; the iPad's tracks live under the
-SHARED-ios:platform/GtIosArtifactSink.kt:167: * GroupTrack root in my_tracks, which is what the pulled baseline carries.
-SHARED-ios:platform/GtIosArtifactSink.kt:169:class IosTrackFiles(private val storage: GtStorage = iosStorage()) : GtTrackFileReader {
-SHARED-ios:platform/GtIosArtifactSink.kt:170:    override fun readTrackGpx(geomHash: String): String? = try {
-SHARED-ios:platform/GtIosArtifactSink.kt:171:        val fs = okio.FileSystem.SYSTEM
-SHARED-ios:platform/GtIosArtifactSink.kt:172:        val p: Path = storage.root().toString().toPath() / "my_tracks" / (geomHash + ".gpx")
-SHARED-ios:platform/GtIosArtifactSink.kt:173:        if (!fs.exists(p)) {
-SHARED-ios:platform/GtIosArtifactSink.kt:174:            log.e { "ARTIFACTSVC-2026-11-19: no track file at " + p }
-SHARED-ios:platform/GtIosArtifactSink.kt:176:        } else fs.read(p) { readUtf8() }
-SHARED-ios:platform/GtIosArtifactSink.kt:178:        log.e { "ARTIFACTSVC-2026-11-19: readTrackGpx(" + geomHash + ") failed: " + e.message }
+SHARED-ios:platform/GtIosArtifactSink.kt:166: * Android reads <ConvoyTrackOps.tracksDir()>/<geom_hash>.gpx; the iPad reads <tracksRoot()>/<geom_hash>.gpx --
+SHARED-ios:platform/GtIosArtifactSink.kt:167: * my_tracks, a SIBLING of the GroupTrack root, as on Android. TRKPATH-2026-12-22: this read root()/my_tracks (the
+SHARED-ios:platform/GtIosArtifactSink.kt:168: * old Mac layout), so every track read failed: Export map features > Tracks wrote nothing and DR save left tracks out.
+SHARED-ios:platform/GtIosArtifactSink.kt:170:class IosTrackFiles(private val storage: GtStorage = iosStorage()) : GtTrackFileReader {
+SHARED-ios:platform/GtIosArtifactSink.kt:171:    override fun readTrackGpx(geomHash: String): String? = try {
+SHARED-ios:platform/GtIosArtifactSink.kt:172:        val fs = okio.FileSystem.SYSTEM
+SHARED-ios:platform/GtIosArtifactSink.kt:173:        val p: Path = storage.tracksRoot() / (geomHash + ".gpx")   // TRKPATH-2026-12-22: the tracks folder, not root()/my_tracks
+SHARED-ios:platform/GtIosArtifactSink.kt:174:        if (!fs.exists(p)) {
+SHARED-ios:platform/GtIosArtifactSink.kt:175:            log.e { "ARTIFACTSVC-2026-11-19: no track file at " + p }
+SHARED-ios:platform/GtIosArtifactSink.kt:177:        } else fs.read(p) { readUtf8() }
+SHARED-ios:platform/GtIosArtifactSink.kt:179:        log.e { "ARTIFACTSVC-2026-11-19: readTrackGpx(" + geomHash + ") failed: " + e.message }
 SHARED-ios:platform/GtIosGeocoder.kt:1:package com.grouptrack.shared.platform
 SHARED-ios:platform/GtIosGeocoder.kt:3:import com.grouptrack.shared.log.gtLogger
 SHARED-ios:platform/GtIosGeocoder.kt:4:import kotlinx.cinterop.ExperimentalForeignApi
