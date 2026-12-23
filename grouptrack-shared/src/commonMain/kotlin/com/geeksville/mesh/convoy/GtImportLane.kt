@@ -15,6 +15,11 @@ object GtImportLane {
     /** Where it is, e.g. "file 2 of 3". */
     val where = androidx.compose.runtime.mutableStateOf("")
     val busy: Boolean get() = running.value.isNotEmpty()
+    /** DRSESSION-2026-12-23 (Fred 16:39): THE RESTORE FLAG -- the .gtdr/.gtgx being restored, set BEFORE its unpack (GtDrPack.arrived) and
+     *  cleared when its checklist closes. "" = none. While set, files opened from outside are refused; its own RESTOREs run. */
+    val restore = androidx.compose.runtime.mutableStateOf("")
+    /** An import running OR a restore open -- what a file opened from outside must wait for. */
+    val blocked: Boolean get() = busy || restore.value.isNotEmpty()
 
     /** Takes the lane for [what]; false = another import holds it (nothing started). */
     fun tryStart(what: String): Boolean {
@@ -29,7 +34,9 @@ object GtImportLane {
         log.i { "$MARK: done -- ${running.value}" }
         running.value = ""; where.value = ""
     }
-    fun busyMessage(): String = "An import is running (" + running.value + (if (where.value.isNotEmpty()) ", " + where.value else "") +
+    fun busyMessage(): String = if (!busy && restore.value.isNotEmpty())   // DRSESSION-2026-12-23
+        "A restore is open (" + restore.value + "). Finish it and tap DONE, then open this file again." else
+        "An import is running (" + running.value + (if (where.value.isNotEmpty()) ", " + where.value else "") +
         "). Open this file again when it finishes."
     private const val MARK = "IMPORTLANE-2026-12-23"
 }

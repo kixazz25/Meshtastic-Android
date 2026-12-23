@@ -57,7 +57,10 @@ class ConvoyFileReceiver : Activity() {
                 val name = GpxOpen.displayName(this, uri) ?: ("GTDR received " + System.currentTimeMillis() + ".gtdr")
                 val local = File(File(cacheDir, "gtdr_in").also { it.mkdirs() }, "received.gtdr")
                 contentResolver.openInputStream(uri)?.use { i -> local.outputStream().use { o -> i.copyTo(o) } }
-                com.geeksville.mesh.grouptrack.GtDrPack.arrived(local.path, name)
+                if (!com.geeksville.mesh.grouptrack.GtDrPack.arrived(local.path, name)) {   // DRLANE-2026-12-23: refused, not queued
+                    android.widget.Toast.makeText(this, com.geeksville.mesh.convoy.GtImportLane.busyMessage(), android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
                 GtFileOpenAndroid(this).bringForward()
                 android.widget.Toast.makeText(this, "Opening $name \u2014 unpacking into your GroupTrack folder.", android.widget.Toast.LENGTH_LONG).show()
                 return

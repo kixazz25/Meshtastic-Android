@@ -74,4 +74,7 @@ internal object IosFileOpenInbox {
 fun gtOpenFile(name: String, content: String) = IosFileOpenInbox.receive(name, content)
 
 /** DRZIP-2026-12-04: a GTDR opened with GroupTrack -- Swift copies it to a local [path] (it is binary); the shared checklist unpacks it. */
-fun gtOpenGtdr(name: String, path: String) = com.geeksville.mesh.grouptrack.GtDrPack.arrived(path, name)
+fun gtOpenGtdr(name: String, path: String) {
+    if (!com.geeksville.mesh.grouptrack.GtDrPack.arrived(path, name))   // DRLANE-2026-12-23: refused, not queued
+        com.geeksville.mesh.grouptrack.GtRouteLaunch.toast(com.geeksville.mesh.convoy.GtImportLane.busyMessage())
+}

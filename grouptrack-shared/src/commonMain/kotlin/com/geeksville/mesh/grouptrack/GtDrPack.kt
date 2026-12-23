@@ -197,20 +197,25 @@ object GtDrPack {
     class Opened(val title: String, val place: String, val items: List<Item>, val note: String)
 
     private var arrivedPath = ""
-    private var arrivedName = ""
+    var arrivedName = ""
     /** Bumped by every arrival, so a second GTDR re-unpacks while the screen is already open. */
     val arrivals = mutableStateOf(0)
     val opened = mutableStateOf<Opened?>(null)
     /** A row's last restore message, by file name. */
     val results = mutableStateMapOf<String, String>()
 
-    /** A GTDR opened with GroupTrack: [path] is the platform's local copy, [name] the name it arrived with. */
-    fun arrived(path: String, name: String) {
+    /** A GTDR opened with GroupTrack: [path] is the platform's local copy, [name] the name it arrived with.
+     *  DRLANE-2026-12-23 (Fred 10:56: refuse, do not queue): false = an import or an unpack holds the lane -- nothing replaced, nothing
+     *  started; the caller shows GtImportLane.busyMessage(). Before this a second .gtdr/.gtgx waited and then ran (iPad 16:16). */
+    fun arrived(path: String, name: String): Boolean {
+        if (com.geeksville.mesh.convoy.GtImportLane.blocked) { log.w { "DRLANE-2026-12-23: $name refused -- an import or a restore is open" }; return false }
+        com.geeksville.mesh.convoy.GtImportLane.restore.value = name   // DRSESSION-2026-12-23: the flag goes up BEFORE the unpack
         arrivedPath = path; arrivedName = name
         opened.value = null
         arrivals.value = arrivals.value + 1
         GtArea.ready.value = "drrestore"
         log.i { "$MARKER: $name arrived -> the restore checklist" }
+        return true
     }
     private const val MARKER = "DRZIP-2026-12-04"
 
@@ -262,8 +267,14 @@ object GtDrPack {
 fun GtDrRestoreScreen(onDone: () -> Unit) {
     val o = GtDrPack.opened.value
     val n = GtDrPack.arrivals.value
+    // DRSESSION-2026-12-23: the flag comes down when the checklist closes -- DONE, the X or back all leave the composition
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.geeksville.mesh.convoy.GtImportLane.restore.value = "" } }
     LaunchedEffect(n) {
-        if (GtDrPack.opened.value == null) GtDrPack.opened.value = withContext(GtMapHost.io()) { GtDrPack.unpack() }
+        // DRLANE-2026-12-23: the unpack holds the lane too, so a file opened while it runs is refused, not queued
+        if (GtDrPack.opened.value == null && com.geeksville.mesh.convoy.GtImportLane.tryStart("unpacking " + GtDrPack.arrivedName)) {
+            try { GtDrPack.opened.value = withContext(GtMapHost.io()) { GtDrPack.unpack() } }
+            finally { com.geeksville.mesh.convoy.GtImportLane.end() }
+        }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {

@@ -138,7 +138,9 @@ object GtFileOpen {
             try { b.request(HEAD_CHARS.toLong()); b.buffer.readUtf8(minOf(b.buffer.size, HEAD_CHARS.toLong())) } finally { b.close() }
         } catch (e: Exception) { return Outcome("Could not open $name: ${e.message}", null) }
         if (familyOf(head) != GtFileFamily.MAP_FEATURES) return receive(host, name, fs.read(path) { readUtf8() }, bringForward)
-        if (GtImportLane.busy) { log.w { "IMPORTLANE-2026-12-23: $name refused -- an import is running" }; return Outcome(GtImportLane.busyMessage(), GtFileFamily.MAP_FEATURES) }
+        // DRSESSION-2026-12-23: a restore's own RESTORE comes in with bringForward = false (GtDrPack.restore is the only caller that passes false);
+        //  anything opened from outside (true) also waits for an open restore
+        if (GtImportLane.busy || (bringForward && GtImportLane.blocked)) { log.w { "IMPORTLANE-2026-12-23: $name refused -- an import or a restore is open" }; return Outcome(GtImportLane.busyMessage(), GtFileFamily.MAP_FEATURES) }
         val ext = if (head.take(4000).lowercase().contains("<kml")) ".kml" else ".gpx"
         val base = name.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().ifBlank { "import" }
         val rf = host.rideFiles()
@@ -162,7 +164,7 @@ object GtFileOpen {
     // NULLNAME-2026-11-17: [name] is String? -- "null = the sender gave none" (CODE RULE 1).
     fun receive(host: GtFileOpenHost, name: String?, content: String, bringForward: Boolean): Outcome {
         // IMPORTLANE-2026-12-23 (Fred 10:56): refused while another import runs -- nothing staged; the platform still archives the arrival
-        if (GtImportLane.busy) { log.w { "IMPORTLANE-2026-12-23: ${name ?: "a file"} refused -- an import is running" }; return Outcome(GtImportLane.busyMessage(), familyOf(content)) }
+        if (GtImportLane.busy || (bringForward && GtImportLane.blocked)) { log.w { "IMPORTLANE-2026-12-23: ${name ?: "a file"} refused -- an import or a restore is open" }; return Outcome(GtImportLane.busyMessage(), familyOf(content)) }   // DRSESSION-2026-12-23
         when (familyOf(content)) {
             GtFileFamily.MAP_FEATURES ->
                 return Outcome(stageAndOffer(host, name, content, bringForward = bringForward), GtFileFamily.MAP_FEATURES)
