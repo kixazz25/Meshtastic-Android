@@ -58,7 +58,7 @@ import com.grouptrack.shared.spatial.GtWrite
 import com.grouptrack.shared.artifact.GtArtifactFiles
 import com.grouptrack.shared.artifact.GtArtifactResult
 import com.grouptrack.shared.platform.IosArtifactSink
-import com.grouptrack.shared.platform.IosTrackFiles
+// IPADWIRE-2026-12-23: IosTrackFiles deleted -- the shared gtTrackFileReader reads the tracks
 import com.grouptrack.shared.spatial.GtRead
 import com.geeksville.mesh.convoy.GtRiderProfilePanel   // IOSPROFILE-2026-11-19: A.MENU > menu.account
 import com.grouptrack.shared.net.GtProfileStore
@@ -696,7 +696,7 @@ internal object IosWriteDb {   // IOSVM-2026-12-06: internal -- GtIosVmPlatform.
 
     val artifacts: GtArtifactFiles? by lazy {
         val r = reader() ?: return@lazy null
-        GtArtifactFiles(r, IosTrackFiles(), IosArtifactSink())
+        GtArtifactFiles(r, com.grouptrack.shared.artifact.gtTrackFileReader(com.grouptrack.shared.platform.IosImportEnv()), IosArtifactSink())   // IPADWIRE-2026-12-23 (S1)
     }
 }
 
@@ -2669,35 +2669,22 @@ fun gtGroupTrackController(onMessage: (String, String) -> Unit): UIViewControlle
     }
 
 /**
- * MAPLAUNCH-2026-12-01: the iPad's values for the shared map launcher -- each is the call the iPad's own block made before
- * (AREADL / DLTRACKS / AREARM / MAPRECIPESHARE-2026-11-25), on the screen's running queue and tile store.
+ * IOSSTARTHOST-2026-12-23: the GtMapHost values the shared STARTUP reads -- GtBackup's cycle (settings, the backup rows, the newest
+ * recipe, the save seams) and GtStartup's online and dbAudit. Called before GtStartup.begin (StartupHost), as Android sets them
+ * in MainActivity.onCreate (installMapHost), and again by installIosMapHost. Before this the iPad set them only when the map
+ * screen opened, so BACKUP_INTERVAL (DRCYCLE) read an unset GtMapHost.settings and the app stopped at launch (12-23 15:02).
+ * None of these needs the map screen.
  */
-internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
-                               trailsChanged: () -> Unit) {   // TRAILCLEAN2-2026-12-01: the screen's map reload (js(viewportJs))
+internal fun installIosStartupHost() {
     val h = com.geeksville.mesh.grouptrack.GtMapHost
     h.settings = { IosSettings() }
     h.io = { Dispatchers.Default }   // Dispatchers.IO is internal on native (MAPWIRE-2026-11-19)
-    h.queueArea = { b, rep -> vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "") }
-    h.removeArea = { b ->
-        for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
-            vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
-                { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
-    }
-    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList()) }
-    h.queueCorridors = { hashes, rep ->
-        val rd = IosWriteDb.reader()
-        vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
-    }
-    h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
-    h.recipeTakePick = { val p = IosFileOpenHost.pick; IosFileOpenHost.pick = ""; p }   // FILEOPEN-2026-12-03: a recipe opened from outside
-    h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
-    h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
-    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
-    h.recipeSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) }
-    h.openQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() }
     // BACKUPDR-2026-12-01: the DR row's platform values -- the recovery folder is the GroupTrack root IosFolders uses for ROOT
     h.backupRows = { type -> IosWriteDb.reader()?.backupRows(type) ?: emptyList() }
-    h.newestRecipe = { vecQueue.newestRecipe() }
+    // the SAME queue object the map screen runs (IosDownloads.core); reading recipes appends nothing
+    val recipes = com.grouptrack.shared.queue.GtVectorQueue(IosIds, IosClock, IosFiles(),
+        com.grouptrack.shared.platform.IosQueuePlatform(queue = com.grouptrack.shared.platform.IosDownloads.core))
+    h.newestRecipe = { recipes.newestRecipe() }
     h.saveDr = { day, name, text ->
         try {
             val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
@@ -2725,11 +2712,39 @@ internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQue
     h.fileOpenHost = { IosFileOpenHost }   // DRZIP-2026-12-04
     h.online = { com.grouptrack.shared.platform.IosReachability.online() }
     h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
+    h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
+    h.exportTo = { type, out, progress -> IosWriteDb.artifacts?.combinedGpxTo(type, out, progress) ?: 0 }   // STREAMPACK-2026-12-23 (wiring only; the iPad phase certifies it)
+}
+
+/**
+ * MAPLAUNCH-2026-12-01: the iPad's values for the shared map launcher -- each is the call the iPad's own block made before
+ * (AREADL / DLTRACKS / AREARM / MAPRECIPESHARE-2026-11-25), on the screen's running queue and tile store.
+ */
+internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
+                               trailsChanged: () -> Unit) {   // TRAILCLEAN2-2026-12-01: the screen's map reload (js(viewportJs))
+    val h = com.geeksville.mesh.grouptrack.GtMapHost
+    installIosStartupHost()   // IOSSTARTHOST-2026-12-23: settings, io and the backup values -- set first at startup
+    h.queueArea = { b, rep -> vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "") }
+    h.removeArea = { b ->
+        for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
+            vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
+                { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
+    }
+    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList()) }
+    h.queueCorridors = { hashes, rep ->
+        val rd = IosWriteDb.reader()
+        vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
+    }
+    h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
+    h.recipeTakePick = { val p = IosFileOpenHost.pick; IosFileOpenHost.pick = ""; p }   // FILEOPEN-2026-12-03: a recipe opened from outside
+    h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
+    h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
+    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
+    h.recipeSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) }
+    h.openQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() }
     h.cleanupDb = {   // TRAILCLEAN2-2026-12-01
         val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
         if (c == null || w == null || t == null) null else com.geeksville.mesh.grouptrack.GtCleanupDb(c.first, c.second, w, t, trailsChanged)
     }
     h.stateTotals = { IosWriteDb.reader()?.stateTotals() ?: listOf(-1, -1, -1, -1) }   // STATECOUNTS-2026-12-01
-    h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
-    h.exportTo = { type, out, progress -> IosWriteDb.artifacts?.combinedGpxTo(type, out, progress) ?: 0 }   // STREAMPACK-2026-12-23 (wiring only; the iPad phase certifies it)
 }

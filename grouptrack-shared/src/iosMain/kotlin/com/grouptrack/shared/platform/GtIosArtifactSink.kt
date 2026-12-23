@@ -160,22 +160,5 @@ class IosArtifactSink(private val storage: GtStorage = iosStorage()) : GtArtifac
     override fun emailText(subject: String, body: String): Boolean = compose(emptyList(), emptyList(), subject, body, "EMAILTEXT")
 }
 
-/**
- * A track's recorded .gpx, by geom_hash. MYTRACKSDB-2026-09-12: the file written at record time IS
- * the export -- it is never rebuilt, because rebuilding re-rounds every coordinate.
- * Android reads <ConvoyTrackOps.tracksDir()>/<geom_hash>.gpx; the iPad's tracks live under the
- * GroupTrack root in my_tracks, which is what the pulled baseline carries.
- */
-class IosTrackFiles(private val storage: GtStorage = iosStorage()) : GtTrackFileReader {
-    override fun readTrackGpx(geomHash: String): String? = try {
-        val fs = okio.FileSystem.SYSTEM
-        val p: Path = storage.root().toString().toPath() / "my_tracks" / (geomHash + ".gpx")
-        if (!fs.exists(p)) {
-            log.e { "ARTIFACTSVC-2026-11-19: no track file at " + p }
-            null
-        } else fs.read(p) { readUtf8() }
-    } catch (e: Throwable) {
-        log.e { "ARTIFACTSVC-2026-11-19: readTrackGpx(" + geomHash + ") failed: " + e.message }
-        null
-    }
-}
+// IPADWIRE-2026-12-23: IosTrackFiles DELETED (it read <root>/my_tracks; the iPad records into tracksDir()) -- the shared
+// gtTrackFileReader (artifact/GtArtifactFiles.kt) is the one track reader on both platforms (Fred 12-23 08:52).

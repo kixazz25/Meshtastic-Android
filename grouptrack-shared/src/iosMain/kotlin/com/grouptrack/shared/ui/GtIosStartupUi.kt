@@ -94,7 +94,7 @@ fun gtStartupController(onDone: () -> Unit): UIViewController =
 @Composable
 private fun StartupHost(onDone: () -> Unit) {
     // Before GtStartup.begin can read the install ledger or count trails (Android: MainActivity.onCreate).
-    remember { installIosStateImportSeams(); true }
+    remember { installIosStateImportSeams(); installIosStartupHost(); true }   // IOSSTARTHOST-2026-12-23
     // HELP on a startup panel opens the manual here; GtGroupTrackScreen takes the opener over once the app opens.
     val doc = remember { mutableStateOf("") }
     remember { GtPanelChromeIos.opener = { k -> doc.value = k }; true }
