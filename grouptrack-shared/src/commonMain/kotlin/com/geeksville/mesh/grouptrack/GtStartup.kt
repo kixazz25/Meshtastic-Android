@@ -108,9 +108,9 @@ interface GtStartupPrims {
     fun releaseVersion(): String
     /** The last release whose first document was shown, from before the ledger (Android: docs_shown_version). "" = none. */
     fun legacyLastShownVersion(): String
-    /** Every launch, after the map opens: the database audit and repair (scheduled by the platform). */
+    /** STARTJOBS-2026-12-23: every launch, BEFORE the map opens, run to completion (synchronous): the database repair. */
     fun dbAudit()
-    /** Every launch, after the map opens: the four file-home folders. */
+    /** STARTJOBS-2026-12-23: every launch, before the map opens, after the repair: the four file-home folders. */
     fun fileHome()
     /** True where the app may close itself (Android). False on the iPad (Apple does not allow it). */
     val canExit: Boolean
@@ -118,6 +118,7 @@ interface GtStartupPrims {
 
 object GtStartup {
     private val log = gtLogger("Startup")
+    private const val MARK = "STARTJOBS-2026-12-23"
 
     enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
     enum class Action { STOP_UNSUPPORTED }
@@ -220,6 +221,13 @@ object GtStartup {
         if (hk.error != null) log.w { "housekeeping: ${hk.error}" }
         val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
         if (!go2) return
+        // STARTJOBS-2026-12-23 (Fred 08:54): each job runs to completion before the next -- and before the map opens -- so a slow iPad
+        // finishes each database update before anything else starts (the repair used to start 10 s after the map, beside it).
+        line.value = "Checking your tracks and trails."
+        withContext(Dispatchers.Default) { try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } } }
+        line.value = "Checking your GroupTrack folders."
+        withContext(Dispatchers.Default) { try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } } }
+        log.i { "$MARK: database repair and folders finished before the map" }
         next(p)
     }
 
@@ -269,8 +277,7 @@ object GtStartup {
     fun afterMapOpened(p: GtStartupPrims) {
         if (afterMapDone) return
         afterMapDone = true
-        try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } }
-        try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } }
+        // STARTJOBS-2026-12-23: the repair and the folders now run in begin(), before the map -- nothing is left to run here.
         // DRCYCLE-2026-12-23: the silent start-up save (GtBackup.autoCheck -- weekly or changed, never emailed) is no longer run:
         // the BACKUP_DUE startup panel replaces it (a backup counts only when emailed -- Fred 12-22 EOD).
     }

@@ -28,6 +28,12 @@ object GtDbAudit {
      * thread. A certification run has the database handles swapped onto copies, and the repair
      * deleted rows that way on 11-08.
      */
+    /** STARTJOBS-2026-12-23: the repair NOW, on the caller's thread (the startup sequence) -- it returns when it is finished. */
+    fun repairNow(ctx: Context) {
+        if (GtCertRun.active) { log.i { "DBREPAIR skipped: a certification run is using swapped database handles" }; return }
+        GtDbAuditPort.repairNow(GtHkAndroid(ctx.applicationContext, TAG))
+    }
+
     fun repair(ctx: Context) {
         GtDbAuditPort.repair(GtHkAndroid(ctx.applicationContext, TAG)) { delayMs, body ->
             Thread {

@@ -73,13 +73,8 @@ internal object IosStartupPrims : GtStartupPrims {
     /** No iPad release ever showed a document before the ledger existed. */
     override fun legacyLastShownVersion(): String = ""
     /** The same shared repair Android runs, scheduled with a coroutine where Android uses a thread. */
-    override fun dbAudit() {
-        com.grouptrack.shared.startup.GtDbAuditPort.repair(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) { delayMs, body ->
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
-                kotlinx.coroutines.delay(delayMs)
-                try { body() } catch (e: Exception) { com.grouptrack.shared.log.gtLogger("DbAudit").e { "DBREPAIR failed: ${e.message}" } }
-            }
-        }
+    override fun dbAudit() {   // STARTJOBS-2026-12-23: synchronous, before the map (the iPad phase certifies it)
+        com.grouptrack.shared.startup.GtDbAuditPort.repairNow(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit"))
     }
     /** The iPad makes each file-home folder where it writes (GtIosArtifactSink); there is no one-time reset to run. */
     override fun fileHome() {}

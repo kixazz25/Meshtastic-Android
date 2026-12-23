@@ -75,7 +75,7 @@ class GtStartupAndroid(private val ctx: Context) : GtStartupPrims {
         val f = java.io.File(com.geeksville.mesh.convoy.SpatialDbManager.dbDir(), "docs_shown_version")
         if (f.exists()) f.readText().trim() else ""
     } catch (e: Exception) { "" }
-    override fun dbAudit() = GtDbAudit.repair(ctx)
+    override fun dbAudit() = GtDbAudit.repairNow(ctx)   // STARTJOBS-2026-12-23: synchronous, before the map
     override fun fileHome() { com.geeksville.mesh.convoy.GtFileHome.resetOnce(ctx) }
 
     override val canExit: Boolean = true
