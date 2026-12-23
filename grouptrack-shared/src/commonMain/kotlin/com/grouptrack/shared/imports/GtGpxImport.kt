@@ -248,14 +248,14 @@ class GtGpxImport(private val conn: SQLiteConnection, private val dataConn: SQLi
             // file a SECOND time down there would compile, but the comment above
             // records that the whole-file approach OOM'd on large onX exports --
             // two reads doubles that. One read, both consumers.
-            val fullText = fs.read(sourceFile) { readUtf8() }
+            // STREAMGPX-2026-12-23: the file is NOT read whole any more -- only its head (for the file-level trail mark); the tracks,
+            // waypoints and routes below are each read ONE ELEMENT AT A TIME by GtGpxStream (three passes, the old order kept).
+            val fileHead = GtGpxStream.head(fs, sourceFile)
             var trailsAdded = 0   // ONEIMPORT-2026-11-04: maps reload when a marked trail went in
             run {
-                val trkPattern = Regex("""<trk>([\s\S]*?)</trk>""")
-                val matchCount = GtRx.findAll(trkPattern, fullText).count()
-                diag("READ len=${fullText.length} contains<trk>=${fullText.contains("<trk>")} regexMatches=$matchCount")
-                for (m in GtRx.findAll(trkPattern, fullText)) {
-                        val rawTrk = m.groupValues[1]
+                diag("STREAMGPX-2026-12-23: tracks read one at a time from ${sourceFile.name}")
+                for (trkEl in GtGpxStream.elements(fs, sourceFile, "trk")) {   // STREAMGPX-2026-12-23: one <trk> in memory at a time
+                        val rawTrk = GtGpxStream.inner(trkEl, "trk")
                         val trkContent = extPattern.replace(rawTrk, "")
                         trackIndex++
                         diag("TRACK #$trackIndex trkContentLen=${trkContent.length}")
@@ -284,7 +284,7 @@ class GtGpxImport(private val conn: SQLiteConnection, private val dataConn: SQLi
                             val wkt = geom.wkt
                             // IMPORTTRAILS-2026-10-30 (D31-min, Fred 10-30): the rider ticked "Import tracks as trails" -- this
                             // batch is a trail map. Each line becomes a TRAIL; nothing below (track file, track row, corridor) runs.
-                            if (asTrails || GtGpxParse.trailMarked(trkContent, fullText)) {   // ONEIMPORT-2026-11-04: the mark in the file
+                            if (asTrails || GtGpxParse.trailMarked(trkContent, fileHead)) {   // ONEIMPORT-2026-11-04: the mark in the file
                                 val trailName = namePattern.find(trkContent)?.groupValues?.get(1)?.trim()?.ifEmpty { null }
                                 val now = env.clock.nowInstant()
                                 val res = writer.insertTrail(env.ids.newId(), trailName, wkt,
@@ -396,8 +396,8 @@ class GtGpxImport(private val conn: SQLiteConnection, private val dataConn: SQLi
             // routes because of it.
             // ⚠ The source file is deleted once anything imports (see step 4). Before
             // this, a waypoints-only GPX imported nothing and survived.
-            val waypoints = GtGpxParse.parseGpxWaypoints(fullText)
-            for (wpt in waypoints) {
+            // STREAMGPX-2026-12-23: one <wpt> element at a time (was parseGpxWaypoints over the whole file)
+            for (wpt in GtGpxStream.elements(fs, sourceFile, "wpt").flatMap { GtGpxParse.parseGpxWaypoints(it).asSequence() }) {
                 try {
                     tracks.insertWaypoint(wpt.name, wpt.lat, wpt.lon, wpt.type)
                     waypointCount++
@@ -414,8 +414,8 @@ class GtGpxImport(private val conn: SQLiteConnection, private val dataConn: SQLi
             // ⛔ insertRoute writes a PERMANENT spatial-DB row -- an imported route
             // skips draft-then-graduate and is permanent immediately. Permanent routes
             // are the only unrecoverable class on this project.
-            val routes = GtGpxParse.parseGpxRoutes(fullText)
-            for (route in routes) {
+            // STREAMGPX-2026-12-23: one <rte> element at a time (was parseGpxRoutes over the whole file)
+            for (route in GtGpxStream.elements(fs, sourceFile, "rte").flatMap { GtGpxParse.parseGpxRoutes(it).asSequence() }) {
                 try {
                     val pts = route.points
                     var minLat = Double.MAX_VALUE; var maxLat = -Double.MAX_VALUE
