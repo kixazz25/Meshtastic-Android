@@ -98,6 +98,7 @@ fun ConvoyTrackImportScreen(
 
     // Recap dialog state
     var showRecap by remember { mutableStateOf(false) }
+    var laneNote by remember { mutableStateOf("") }   // IMPORTLANE-2026-12-23: a refused start
     var recapImported by remember { mutableStateOf<List<String>>(emptyList()) }
     var recapSkipped by remember { mutableStateOf<List<String>>(emptyList()) }
     var recapFailed by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -204,16 +205,18 @@ fun ConvoyTrackImportScreen(
     fun doImport() {
         val sel = files.filter { selected.contains(it.name) }
         if (sel.isEmpty()) return
+        // IMPORTLANE-2026-12-23 (Fred 10:56): one import at a time -- held until the last commit (finally, below)
+        if (!GtImportLane.tryStart(sel.joinToString(", ") { it.name })) { laneNote = GtImportLane.busyMessage().replace("Open this file again", "Tap IMPORT again"); return }
         showProgress = true
         progressCurrent = 0
         progressTotal = sel.size
         processedFiles = sel
-        scope.launch {
+        scope.launch { try {
             // STEP15CDE-SWITCH-2026-11-10 (15e): the per-file loop on the shared GtGpxImport.importFiles -- the same lines into importLines, the same
             // progress, the same totals for the recap below. The 2.7e loop is in git history (and the TEST-ONLY GpxImportCertOld).
             val tot = withContext(host.io()) {
                 host.gpxImport()?.importFiles(sel, trailsAnswer, trailsSource, mapsSkip, selectedSlots,
-                    replaceExisting, { line -> importLines = importLines + line }, { n, name -> progressCurrent = n; progressName = name })
+                    replaceExisting, { line -> importLines = importLines + line }, { n, name -> progressCurrent = n; progressName = name; GtImportLane.progress("file $n of ${sel.size}") })
             }
             val imported = tot?.imported ?: emptyList()
             val skipped = tot?.skipped ?: emptyList()
@@ -238,7 +241,7 @@ fun ConvoyTrackImportScreen(
             gtLogger("Import").i { "RECAP TRIGGER: new=$newTotal dupe=$dupeTotal files=${imported.size}" }
             showProgress = false
             showRecap = true
-        }
+        } finally { GtImportLane.end() } }   // IMPORTLANE-2026-12-23
     }
 
     // -- Dialogs ------------------------------------------------------
@@ -250,6 +253,9 @@ fun ConvoyTrackImportScreen(
         doImport()
     }
 
+    if (laneNote.isNotEmpty()) AlertDialog(onDismissRequest = { laneNote = "" },   // IMPORTLANE-2026-12-23
+        confirmButton = { TextButton(onClick = { laneNote = "" }) { Text("OK", color = Gt.accent) } },
+        text = { Text(laneNote) })
     if (showProgress) {
         ImportProgressDialog(
             current = progressCurrent,

@@ -128,6 +128,8 @@ object GtFileOpen {
 
     // NULLNAME-2026-11-17: [name] is String? -- "null = the sender gave none" (CODE RULE 1).
     fun receive(host: GtFileOpenHost, name: String?, content: String, bringForward: Boolean): Outcome {
+        // IMPORTLANE-2026-12-23 (Fred 10:56): refused while another import runs -- nothing staged; the platform still archives the arrival
+        if (GtImportLane.busy) { log.w { "IMPORTLANE-2026-12-23: ${name ?: "a file"} refused -- an import is running" }; return Outcome(GtImportLane.busyMessage(), familyOf(content)) }
         when (familyOf(content)) {
             GtFileFamily.MAP_FEATURES ->
                 return Outcome(stageAndOffer(host, name, content, bringForward = bringForward), GtFileFamily.MAP_FEATURES)

@@ -233,6 +233,8 @@ fun GtDrRestoreScreen(onDone: () -> Unit) {
                         Text(o.place, color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     if (o.note.isNotEmpty()) Text(o.note, color = Gt.bad, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (com.geeksville.mesh.convoy.GtImportLane.busy) Text(com.geeksville.mesh.convoy.GtImportLane.busyMessage()   // IMPORTLANE-2026-12-23
+                        .replace("Open this file again when it finishes.", "RESTORE is available when it finishes."), color = Gt.bad, fontSize = 13.sp)
                     if (o.items.isNotEmpty()) Text("Restore one at a time, top to bottom — maps last. Each file is also in that folder, " +
                         "so it opens from your tablet's Files app too.", color = Gt.text, fontSize = 13.sp)
                     o.items.forEachIndexed { i, it ->
@@ -240,7 +242,8 @@ fun GtDrRestoreScreen(onDone: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text((if (said != null) "☑ " else "☐ ") + (i + 1) + ". " + it.label, color = Gt.text, fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            GtButton(if (said != null) "AGAIN" else "RESTORE", { GtDrPack.results[it.name] = GtDrPack.restore(it) })
+                            GtButton(if (said != null) "AGAIN" else "RESTORE", { GtDrPack.results[it.name] = GtDrPack.restore(it) },
+                                enabled = !com.geeksville.mesh.convoy.GtImportLane.busy)   // IMPORTLANE-2026-12-23
                         }
                         Text(it.name, color = Gt.dim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                         if (said != null) Text(said, color = Gt.accent, fontSize = 13.sp)
