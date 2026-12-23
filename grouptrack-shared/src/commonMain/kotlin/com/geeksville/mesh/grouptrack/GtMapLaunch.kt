@@ -258,6 +258,7 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
     var clash by remember { mutableStateOf(listOf<String>()) }    // non-empty = the REPLACE / KEEP BOTH question is up
     var saved by remember { mutableStateOf<List<String>?>(null) } // non-null = the confirmation is up
     var packing by remember { mutableStateOf("") }   // STREAMPACK-2026-12-23 (Fred 09:34): the progress line while the .gtgx is built
+    var forGt by remember { mutableStateOf(true) }   // EXPORTZIP-2026-12-23 (Fred 09:55): true = a GroupTrack user (.gtgx), false = another app (.zip)
 
     // GTGX-2026-12-23 (Fred 09:34): ONE .gtgx holding every ticked type, packed by streaming (one item in memory), then the email opens.
     fun doExport(replace: Boolean) {
@@ -265,22 +266,26 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
         scope.launch {
             val written: List<Pair<String, String>> = withContext(h.io()) {
                 try {
-                    val w = GtDrFormat.Writer(okio.FileSystem.SYSTEM, okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp",
-                        GtDrFormat.SIGNATURE_GX, "GTGX " + stamp)
+                    // EXPORTZIP-2026-12-23: the same streamed members into a .gtgx (GroupTrack user) or a standard .zip (another app)
+                    val tmp = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp"
+                    val gx = if (forGt) GtDrFormat.Writer(okio.FileSystem.SYSTEM, tmp, GtDrFormat.SIGNATURE_GX, "GTGX " + stamp) else null
+                    val zw = if (forGt) null else GtZipWriter(okio.FileSystem.SYSTEM, tmp, stamp)
+                    fun addMember(name: String, produce: (okio.BufferedSink) -> Int): Int = gx?.member(name, produce) ?: zw?.member(name, produce) ?: 0
                     val lines = ArrayList<String>()
                     for ((type, label) in EXPORT_TYPES) {
                         if (type !in picked) continue
-                        // rider trails keep the DR prefix so they restore AS rider trails (RIDERDR-2026-12-17)
-                        val member = if (type == "trails") com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
+                        // rider trails keep the DR prefix in a .gtgx so they restore AS rider trails (RIDERDR-2026-12-17); a .zip uses the name shown
+                        val member = if (type == "trails" && forGt) com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
                             else exportFileName(names[type] ?: type)
-                        val n = w.member(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
+                        val n = addMember(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
                         if (n > 0) lines.add(member + "  \u2014  " + n + " " + label)
                     }
-                    if (w.isEmpty) emptyList()
+                    if (gx?.isEmpty ?: zw?.isEmpty ?: true) emptyList()
                     else {
                         packing = "Saving the file\u2026"
-                        val fileName = "GroupTrack_features_" + stamp + ".gtgx"
-                        val handle = h.saveGtdr(fileName, w.finish())
+                        val fileName = "GroupTrack_features_" + stamp + (if (forGt) ".gtgx" else ".zip")
+                        val bytes = gx?.finish() ?: zw?.finish() ?: ByteArray(0)
+                        val handle = h.saveGtdr(fileName, bytes)
                         if (handle == null) emptyList() else listOf(fileName to handle) + lines.map { it to "" }
                     }
                 } catch (e: Throwable) {
@@ -291,7 +296,9 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
             handles = written.map { it.second }.filter { it.isNotEmpty() }
             saved = written.map { it.first }
             if (handles.isNotEmpty()) com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
-                "Attached: " + written.first().first + " \u2014 map features from GroupTrack OG.\n\nOpen it on a tablet running GroupTrack OG to bring them in.")
+                "Attached: " + written.first().first + " \u2014 map features from GroupTrack OG.\n\n" +
+                    (if (forGt) "Open it on a tablet running GroupTrack OG to bring them in."
+                     else "It is a standard .zip of GPX files \u2014 unzip it and open the .gpx files in your map app (onX, Gaia, Garmin and others)."))   // EXPORTZIP-2026-12-23
         }
     }
 
@@ -304,7 +311,8 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
                 val done = saved
                 if (done != null) {   // the confirmation -- the screen stays up until DONE
                     androidx.compose.material3.Text(if (done.isEmpty()) "Nothing was exported — none of the ticked types have anything on this tablet yet."
-                        else "Packed into one GroupTrack file (.gtgx), saved in your GroupTrack folder, and your email opened:", color = Gt.text, fontSize = 14.sp)   // GTGX-2026-12-23
+                        else if (forGt) "Packed into one GroupTrack file (.gtgx), saved in your GroupTrack folder, and your email opened:"
+                        else "Packed into one .zip of GPX files for other apps, saved in your GroupTrack folder, and your email opened:", color = Gt.text, fontSize = 14.sp)   // EXPORTZIP-2026-12-23
                     done.forEach { n -> androidx.compose.material3.Text("• " + n, color = Gt.accent, fontSize = 14.sp,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
                     if (done.isNotEmpty()) androidx.compose.material3.Text("Rename, share or delete them in Work with exported map features.",
@@ -318,8 +326,20 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
                         GtButton("DONE", onDone)
                     }
                 } else {
-                    androidx.compose.material3.Text("Tick what to export. Everything ticked is packed into ONE GroupTrack file (.gtgx) and emailed " +
-                        "\u2014 GroupTrack OG opens it on another tablet. Each type keeps the name beside it inside the file.", color = Gt.text, fontSize = 13.sp)   // GTGX-2026-12-23
+                    // EXPORTZIP-2026-12-23 (Fred 09:55): who is it for -- decides the file kind
+                    androidx.compose.material3.Text("WHO IS IT FOR?", color = Gt.text, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    listOf(true to "A GroupTrack user \u2014 one .gtgx file; GroupTrack OG opens it on their tablet",
+                        false to "Another app (onX, Gaia, Garmin, a computer) \u2014 one .zip of plain GPX files").forEach { (v, text) ->
+                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable(enabled = !busy) { forGt = v }) {
+                            androidx.compose.material3.RadioButton(selected = forGt == v, onClick = { forGt = v }, enabled = !busy,
+                                colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Gt.accent, unselectedColor = Gt.text))
+                            androidx.compose.material3.Text(text, color = Gt.text, fontSize = 14.sp)
+                        }
+                    }
+                    androidx.compose.material3.Text("Tick what to export. Everything ticked is packed into ONE file " +
+                        (if (forGt) "(.gtgx)" else "(.zip)") + " and your email opens with it attached. Each type keeps the name beside it inside the file.",
+                        color = Gt.text, fontSize = 13.sp)   // GTGX-2026-12-23 / EXPORTZIP-2026-12-23
                     if (busy) androidx.compose.material3.Text(packing, color = Gt.accent, fontSize = 14.sp)   // STREAMPACK-2026-12-23
                     // EXPORTHEADER-2026-12-01: the columns, named -- over the tick (48 dp), the type (120 dp) and the name
                     androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp)) {

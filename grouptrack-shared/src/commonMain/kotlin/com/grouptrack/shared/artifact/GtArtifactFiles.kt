@@ -226,9 +226,17 @@ class GtArtifactFiles(
             for ((k, id) in ids.withIndex()) {
                 progress(k + 1, ids.size)
                 val g = gpxFor(kind, id)
-                if (g == null) { skipped++; continue }
+                if (g == null) { skipped++; log.w { "SKIPLOG-2026-12-23 $type skipped id=$id reason=no-gpx" }; continue }
                 var b = body(g.second)
-                if (b.isEmpty()) { skipped++; continue }
+                if (b.isEmpty()) {
+                    skipped++
+                    val t = g.second
+                    // SKIPLOG-2026-12-23: which item, and what its file looks like (head and tail, newlines shown as |)
+                    log.w { "SKIPLOG-2026-12-23 $type skipped id=$id name=\"${g.first}\" reason=empty-body len=${t.length} " +
+                        "gpxOpen=${t.contains("<gpx")} gpxClose=${t.contains("</gpx>")} trkpt=${Regex("<trkpt").findAll(t).count()} " +
+                        "head=[${t.take(160).replace('\n', '|')}] tail=[${t.takeLast(80).replace('\n', '|')}]" }
+                    continue
+                }
                 if (type == "tracks") b = named(b, g.first)
                 out.writeUtf8(b).writeUtf8("\n"); n++
             }
