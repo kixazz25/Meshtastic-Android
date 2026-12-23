@@ -84,32 +84,14 @@ class IosRecipeEnv(
         }
     }
 
-    /** ⛔ NOT IMPLEMENTED -- the map-source registry is not ported. See the class note. */
-    override fun slotSources(): List<Triple<String, String, String>> {
-        log.e { "IOSRECIPE-2026-11-17: slotSources refused -- MapSourceManager's registry is not ported" }
-        throw IllegalStateException(
-            "IOSRECIPE-2026-11-17: GtRecipeEnv.slotSources was called, but the map-source registry " +
-            "(MapSourceManager.defaultSlots joined to sources from map_sources.json) is not ported to " +
-            "shared. It is portable -- IosMapSpecEnv.readAsset already reads bundle assets -- but it is " +
-            "its own change with its own certification. ⛔ When porting, copy the BEHAVIOUR: Android " +
-            "returns Triple(legacyKey, shortLabel, baseUrl) and GtMapRecipe writes the third as " +
-            "\"source\"; the interface comment saying \"source id\" is wrong. Returning an empty list " +
-            "here would make GtMapRecipe emit a recipe with no slots and call it a success."
-        )
-    }
+    /** RECIPEPORT-2026-12-23: the catalogue's default slots (GtMapSpec.slotSources) -- was a refusal (IOSRECIPE-2026-11-17). */
+    override fun slotSources(): List<Triple<String, String, String>> = GtMapSpec.slotSources(IosMapSpecEnv)
 
-    /** ⛔ NOT IMPLEMENTED -- the quadtree is not ported, on purpose. See the class note. */
+    /** RECIPEPORT-2026-12-23: the shared scan (GtRecipeScan) over this store -- was a refusal (IOSRECIPE-2026-11-17). */
     override fun deriveRecipe(slot: String): GtRecipeResult? {
-        log.e { "IOSRECIPE-2026-11-17: deriveRecipe($slot) refused -- the quadtree is not ported" }
-        throw IllegalStateException(
-            "IOSRECIPE-2026-11-17: GtRecipeEnv.deriveRecipe was called for slot " + slot + ", but the " +
-            "quadtree (ConvoyDownloadQueue.deriveRecipe, app/.../ConvoyDownloadQueue.kt:885) is not " +
-            "ported. ConvoyMapRecipe's header states the reason: it runs hundreds of COUNT queries per " +
-            "slot against the tile store, so porting it would couple the recipe's certification to the " +
-            "tile store's -- it is certified by pass 3 instead. Porting it is a decision about that " +
-            "coupling, not a mechanical port. ⛔ It is a throw and not a null: GtMapRecipe treats null " +
-            "as 'this slot has no recipe' and CONTINUES, so a null here would silently emit a recipe " +
-            "missing every slot."
-        )
+        val store = com.grouptrack.shared.mbtiles.GtMBTiles(tiles)
+        val levels = store.zoomLevelsPresent(slot)
+        if (levels.isEmpty()) { log.i { "RECIPE-2026-08-12L $slot: nothing stored" }; return null }
+        return com.grouptrack.shared.maprecipe.GtRecipeScan.derive(slot, levels) { ty, z, sh -> store.countByParent(ty, z, sh) }
     }
 }

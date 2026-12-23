@@ -102,6 +102,24 @@ object GtMapSpec {
         null
     }
 
+    /**
+     * RECIPEPORT-2026-12-23: 2.7e MapSourceManager.getSlotSources from the catalogue -- (legacy_key, short_label, the base layer's url_template)
+     * for each default slot whose source is listed. Android's saved column overrides are not read (the iPad never had them). The third
+     * value is what GtMapRecipe writes as "source".
+     */
+    fun slotSources(env: GtMapSpecEnv): List<Triple<String, String, String>> = try {
+        val root = GtOrgJson.parse(env.readAsset(ASSET)) as? JsonObject
+        val sources = (root?.get("sources") as? JsonArray) ?: JsonArray(emptyList())
+        fun str(o: JsonObject, k: String): String = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+        ((root?.get("default_slots") as? JsonArray) ?: JsonArray(emptyList())).mapNotNull { e ->
+            val sl = e as? JsonObject ?: return@mapNotNull null
+            val src = sources.firstOrNull { (it as? JsonObject)?.let { o -> str(o, "id") == str(sl, "source_id") } == true } as? JsonObject
+                ?: return@mapNotNull null
+            val base = ((src["layers"] as? JsonArray) ?: JsonArray(emptyList())).firstOrNull { (it as? JsonObject)?.let { l -> str(l, "role") == "base" } == true } as? JsonObject
+            Triple(str(sl, "legacy_key"), str(src, "short_label"), base?.let { str(it, "url_template") } ?: "")
+        }
+    } catch (e: Exception) { log.e { "$ASSET slots: ${e.message}" }; emptyList() }
+
     // ---- vector ---------------------------------------------------------
 
     /** 2.7e VectorTiles.tileTemplate. The {z}/{x}/{y} template from the TileJSON — OpenFreeMap

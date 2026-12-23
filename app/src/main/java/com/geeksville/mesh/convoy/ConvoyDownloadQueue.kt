@@ -808,7 +808,7 @@ object DownloadQueueManager {
             log.i { "RECIPE-2026-08-12L $slotName: nothing stored" }
             return null
         }
-        if (tight) return deriveScan(slotName, levels)   // RECIPESCAN-2026-10-30
+        if (tight) return deriveScan(slotName, levels)   // RECIPESCAN-2026-10-30 -- RECIPEPORT-2026-12-23: the shared scan
         val refZ = levels.max()
         val ext = MBTilesStore.tileExtentAtZoom(slotName, refZ) ?: return null
 
@@ -859,49 +859,12 @@ object DownloadQueueManager {
      * Replaces the RECIPETIGHT quadtree (one COUNT per level per box: 17+ min of CPU on Droid 1, never finished).
      * Levels below z12 do not place boxes -- one z4 tile spans ~2,500 km and would rebuild the Utah-to-Iowa box.
      */
-    private fun deriveScan(slotName: String, levels: List<Int>): RecipeResult? {
-        val cellZ = minOf(12, levels.max())
-        val cells = HashMap<Long, Long>()   // (x shl 32) or y  ->  stored tiles in that square
-        for (z in levels) {
-            if (z < cellZ) continue
-            for (r in MBTilesStore.countByParent(slotName, z, z - cellZ)) {
-                val k = (r[0] shl 32) or r[1]
-                cells[k] = (cells[k] ?: 0L) + r[2]
-            }
-        }
-        if (cells.isEmpty()) {
-            log.i { "RECIPESCAN-2026-10-30 $slotName: nothing stored at z$cellZ or above" }
-            return null
-        }
-        val byRow = cells.keys.groupBy({ it and 0xffffffffL }, { it ushr 32 }).toSortedMap()
-        val boxes = ArrayList<LongArray>()            // x0, x1, y0, y1, stored tiles  (z = cellZ)
-        var open = HashMap<Pair<Long, Long>, LongArray>()
-        var prevY = Long.MIN_VALUE
-        for ((y, xs) in byRow) {
-            val runs = ArrayList<Pair<Long, Long>>()
-            var s = -1L; var p = -2L
-            for (x in xs.sorted()) {
-                if (x != p + 1) { if (s >= 0) runs.add(Pair(s, p)); s = x }
-                p = x
-            }
-            runs.add(Pair(s, p))
-            val next = HashMap<Pair<Long, Long>, LongArray>()
-            for (r in runs) {
-                var n = 0L
-                for (x in r.first..r.second) n += cells[(x shl 32) or y] ?: 0L
-                val b = if (y == prevY + 1) open.remove(r) else null
-                if (b != null) { b[3] = y; b[4] += n; next[r] = b }
-                else next[r] = longArrayOf(r.first, r.second, y, y, n)
-            }
-            boxes.addAll(open.values)      // runs not repeated on this row are finished
-            open = next
-            prevY = y
-        }
-        boxes.addAll(open.values)
-        val total = boxes.sumOf { it[4] }
-        log.i { "RECIPESCAN-2026-10-30 $slotName: ${cells.size} occupied z$cellZ squares -> ${boxes.size} box(es), $total stored tile(s)" }
-        return RecipeResult(slotName, cellZ, levels, boxes, 0, total)
-    }
+    /** RECIPEPORT-2026-12-23: the shared GtRecipeScan over this store's countByParent. */
+    private fun deriveScan(slotName: String, levels: List<Int>): RecipeResult? =
+        com.grouptrack.shared.maprecipe.GtRecipeScan.derive(slotName, levels) { t, z, sh -> MBTilesStore.countByParent(t, z, sh) }
+            ?.let { RecipeResult(slot = it.slot, refZ = it.refZ, levels = it.levels, boxes = it.boxes, dropped = it.dropped, totalTiles = it.totalTiles) }
+
+    // RECIPECLEAN-2026-12-23: the RECIPEPORT check and the old scan were removed after certification (14:15: VEC and DEM identical)
 
     fun enqueueRecreateSource(
         context: Context,
