@@ -46,11 +46,8 @@ fun GtArtifactDetailHost(
     // CODE RULE 1: null = no spatial database open -- reads then return nothing and the card shows what it can.
     fun read(): GtRead? = HomeStateImportController.spatialConn()?.let { GtRead(it, HomeStateImportController.extConn()) }
     fun files(): GtArtifactFiles? = read()?.let { r ->
-        val env = HomeStateImportController.env()
-        GtArtifactFiles(r, GtTrackFileReader { h ->
-            val f = env.paths.tracksDir() / (h + ".gpx")
-            try { if (env.files.fs.exists(f)) env.files.fs.read(f) { readUtf8() } else null } catch (e: Exception) { null }
-        }, com.geeksville.mesh.convoy.GtFolderService.sink())
+        GtArtifactFiles(r, com.grouptrack.shared.artifact.gtTrackFileReader(HomeStateImportController.env()),   // SHAREDTRK-2026-12-23: the one shared reader
+            com.geeksville.mesh.convoy.GtFolderService.sink())
     }
     val recipe = remember(artifactType, id) { if (artifactType == "Routes") read()?.routeRecipeText(id)?.takeIf { GtAiRecipe.isRecipe(it) } else null }   // RECIPETEST-2026-12-18: a real recipe, not a trailhead alone
     fun close() = onDismiss(null, null)

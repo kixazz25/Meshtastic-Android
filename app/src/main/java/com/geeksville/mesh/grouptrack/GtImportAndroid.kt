@@ -389,11 +389,12 @@ private fun installMapHost(app: Context) {
         com.geeksville.mesh.convoy.SpatialDbManager.cleanupDb { com.geeksville.mesh.convoy.RiderTrailWriter.trailsChanged.value = System.currentTimeMillis() } }
     h.stateTotals = { com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(listOf(-1, -1, -1, -1)) { r -> r.stateTotals() } }   // STATECOUNTS-2026-12-01
     // EXPORTSHARE-2026-12-01: Export map features on the SHARED exporter -- GtArtifactFiles over the app's reader; tracks read as buildTrackGpxById does
-    val trackFiles = com.grouptrack.shared.artifact.GtTrackFileReader { hash ->
-        File(ConvoyTrackOps.tracksDir(), "$hash.gpx").takeIf { it.exists() }?.readText() }
+    // SHAREDTRK-2026-12-23: Android's own track reader (a lambda here) is gone -- the one shared reader, gtTrackFileReader.
     h.exportCombined = { type ->
         com.geeksville.mesh.convoy.SpatialDbManager.init(app)
         com.geeksville.mesh.convoy.SpatialDbManager.readWith(null) { r ->
-            com.grouptrack.shared.artifact.GtArtifactFiles(r, trackFiles, GtArtifactSinkAndroid(app)).combinedGpx(type) }
+            com.grouptrack.shared.artifact.GtArtifactFiles(r,
+                com.grouptrack.shared.artifact.gtTrackFileReader(com.geeksville.mesh.convoy.HomeStateImportController.env()),
+                GtArtifactSinkAndroid(app)).combinedGpx(type) }
     }
 }

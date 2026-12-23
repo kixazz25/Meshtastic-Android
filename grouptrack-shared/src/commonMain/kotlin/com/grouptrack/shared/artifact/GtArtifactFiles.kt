@@ -85,9 +85,21 @@ interface GtArtifactSink {
     fun emailText(subject: String, body: String): Boolean
 }
 
-/** A track's .gpx on disk, by geom_hash. Android: ConvoyTrackOps.tracksDir(); iOS: the storage root. */
+/** A track's .gpx on disk, by geom_hash. SHAREDTRK-2026-12-23: build it with [gtTrackFileReader] -- never a platform copy. */
 fun interface GtTrackFileReader {
     fun readTrackGpx(geomHash: String): String?
+}
+
+/**
+ * SHAREDTRK-2026-12-23 (Fred 12-23 08:52): THE track-file reader, one copy for every caller on both platforms -- the detail card's
+ * single-track share, Export map features and the DR save. Moved VERBATIM from GtArtifactDetailHost (CARDHOST-2026-12-17), the one
+ * copy that was right on both platforms: <env.paths.tracksDir()>/<geom_hash>.gpx. Android's tracksDir() is ConvoyTrackOps.tracksDir();
+ * the iPad's is tracksRoot(), the my_tracks SIBLING of the GroupTrack root. The iPad's own IosTrackFiles read root()/my_tracks -- the
+ * wrong folder (TRKPATH 12-22): every iPad export and DR save had no tracks. null = no file (or unreadable).
+ */
+fun gtTrackFileReader(env: com.grouptrack.shared.imports.GtImportEnv): GtTrackFileReader = GtTrackFileReader { h ->
+    val f = env.paths.tracksDir() / (h + ".gpx")
+    try { if (env.files.fs.exists(f)) env.files.fs.read(f) { readUtf8() } else null } catch (e: Exception) { null }
 }
 
 sealed class GtArtifactResult {
