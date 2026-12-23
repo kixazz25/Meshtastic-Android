@@ -805,6 +805,7 @@ fun GroupTrackScreen(
                         // objects -- a method on one is invisible to the other.
                         override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                com.geeksville.mesh.grouptrack.GtSplash.mapReady.value = true   // SPLASHREADY-2026-12-23
                                 mapJs(
                                     "setTrailStyles(" + TrailFilterState.styleJson() + ")")
                             }
@@ -1174,6 +1175,7 @@ fun GroupTrackScreen(
                             // STYLEONREADY-2026-09-11: the second interface object.
                             override fun onMapReady(n: Double, s: Double, e: Double, w: Double) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    com.geeksville.mesh.grouptrack.GtSplash.mapReady.value = true   // SPLASHREADY-2026-12-23
                                     mapJs(
                                         "setTrailStyles(" + TrailFilterState.styleJson() + ")")
                                 }

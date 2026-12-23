@@ -17,6 +17,13 @@ import androidx.compose.ui.layout.ContentScale
  * (the view model's hasSeenNodes) and the host shows its map. [image] is the platform's picture of the splash (Android:
  * R.drawable.grouptrack_splash; iPad: the same PNG in the bundle) -- a fact handed in at the call site, not a seam.
  */
+/** SPLASHREADY-2026-12-23: the map page reported ready (its onMapReady) -- set by each platform's map bridge. Once per process. */
+object GtSplash {
+    val mapReady = androidx.compose.runtime.mutableStateOf(false)
+    /** The most the splash waits for the page before it starts its count anyway. */
+    const val READY_CEILING_MS = 15_000L
+}
+
 @Composable
 fun GtSplashCover(seen: MutableState<Boolean>, image: Painter) {
     LaunchedEffect(Unit) {
@@ -26,7 +33,11 @@ fun GtSplashCover(seen: MutableState<Boolean>, image: Painter) {
         //  building the map page holds the first frame back, and a count started at composition ran out before anything showed.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
-        log.i { "SPLASHLOG drawn -- first frames shown, counting 3 s" }
+        // SPLASHREADY-2026-12-23 (S10): the 3 s count starts when the map page is READY, not at the first frame -- on a slow start the old
+        //  count ran out while the page was still loading and the rider saw the whole-USA start view. A ceiling so it can never hang.
+        var waited = 0L
+        while (!GtSplash.mapReady.value && waited < GtSplash.READY_CEILING_MS) { kotlinx.coroutines.delay(100); waited += 100 }
+        log.i { "SPLASHLOG drawn -- map page " + (if (GtSplash.mapReady.value) "ready after $waited ms" else "NOT ready after $waited ms (ceiling)") + ", counting 3 s" }
         kotlinx.coroutines.delay(3000)
         log.i { "SPLASHLOG end -- 3 s up, the map is shown" }
         seen.value = true

@@ -1400,6 +1400,7 @@ fun GtGroupTrackScreen(onMessage: (String, String) -> Unit) {
         else if (name == "onMapReady") {
             js("setTrailStyles(" + TrailFilterState.styleJson() + ")")
             mapReadyN.intValue++   // IOSVM-2026-12-06: Android's mapReady++
+            com.geeksville.mesh.grouptrack.GtSplash.mapReady.value = true   // SPLASHREADY-2026-12-23 (the iPad phase certifies it)
             // IOSVM-2026-12-06: THE MAP-TOUCH PRIMITIVE -- Android reads the WebView's touch events (MOVE / POINTER_DOWN / UP); the page's own touch
             //  events, posted through the SHIM's Android.* relay, are the same fact on the iPad. Once per page (the flag).
             js("try{if(!window.gtTouchHook){window.gtTouchHook=1;var f=function(){Android.onUserTouch()};" +
