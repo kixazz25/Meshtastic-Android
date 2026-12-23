@@ -191,13 +191,22 @@ class GtArtifactFiles(
      * Every item of [type] ("routes" | "tracks" | "waypoints" | "trails") as ONE GPX: (items written, gpx text), or null when the
      * tablet has none. Rider trails are <trk> typed grouptrack-trail so the one import can tell them from a track.
      */
-    fun combinedGpx(type: String): Pair<Int, String>? {
-        val sb = StringBuilder(exportHeader)
+    /**
+     * STREAMPACK-2026-12-23: every item of [type] written into [out] ONE ITEM AT A TIME -- header, each item's GPX, footer -- so only one
+     * item is ever in memory (the old version built every track into one StringBuilder: OutOfMemoryError on Droid 1, 12-23 09:31).
+     * [progress] (item n, of total). Returns the items written; 0 = the tablet has none (the caller drops the member).
+     */
+    fun combinedGpxTo(type: String, out: okio.BufferedSink, progress: (Int, Int) -> Unit): Int {
+        out.writeUtf8(exportHeader)
         var n = 0
         if (type == "trails") {
-            for ((name, wkt) in read.riderTrailRows()) {
+            val rows = read.riderTrailRows()
+            for ((k, row) in rows.withIndex()) {
+                progress(k + 1, rows.size)
+                val (name, wkt) = row
                 val parts = Regex("\\(([^()]+)\\)").findAll(wkt).map { it.groupValues[1] }.toList()
                 if (parts.isEmpty()) continue
+                val sb = StringBuilder()
                 sb.append("  <trk>\n    <name>").append(xml(name)).append("</name>\n    <type>grouptrack-trail</type>\n")
                 for (p in parts) {
                     sb.append("    <trkseg>\n")
@@ -207,25 +216,34 @@ class GtArtifactFiles(
                     }
                     sb.append("    </trkseg>\n")
                 }
-                sb.append("  </trk>\n"); n++
+                sb.append("  </trk>\n")
+                out.writeUtf8(sb.toString()); n++
             }
         } else {
             val kind = when (type) { "routes" -> "Routes"; "tracks" -> "Tracks"; else -> "Waypoints" }
             var skipped = 0
-            for (id in read.exportIds(type)) {
+            val ids = read.exportIds(type)
+            for ((k, id) in ids.withIndex()) {
+                progress(k + 1, ids.size)
                 val g = gpxFor(kind, id)
                 if (g == null) { skipped++; continue }
                 var b = body(g.second)
                 if (b.isEmpty()) { skipped++; continue }
                 if (type == "tracks") b = named(b, g.first)
-                sb.append(b).append('\n'); n++
+                out.writeUtf8(b).writeUtf8("\n"); n++
             }
             if (skipped > 0) log.w { "EXPORTSHARE $type: $skipped item(s) could not be read" }
         }
-        if (n == 0) return null
-        sb.append("</gpx>\n")
-        log.i { "EXPORTSHARE $type: $n item(s)" }
-        return n to sb.toString()
+        out.writeUtf8("</gpx>\n")
+        log.i { "EXPORTSHARE $type: $n item(s) (streamed)" }
+        return n
+    }
+
+    /** The whole of [combinedGpxTo] as one String -- kept for callers that need the text; export and DR save stream instead. */
+    fun combinedGpx(type: String): Pair<Int, String>? {
+        val buf = okio.Buffer()
+        val n = combinedGpxTo(type, buf) { _, _ -> }
+        return if (n == 0) null else n to buf.readUtf8()
     }
 
     /** EXPORT: build and write into Map Features. No delivery. */

@@ -390,6 +390,14 @@ private fun installMapHost(app: Context) {
     h.stateTotals = { com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(listOf(-1, -1, -1, -1)) { r -> r.stateTotals() } }   // STATECOUNTS-2026-12-01
     // EXPORTSHARE-2026-12-01: Export map features on the SHARED exporter -- GtArtifactFiles over the app's reader; tracks read as buildTrackGpxById does
     // SHAREDTRK-2026-12-23: Android's own track reader (a lambda here) is gone -- the one shared reader, gtTrackFileReader.
+    // STREAMPACK-2026-12-23: the streamed export -- the shared GtArtifactFiles.combinedGpxTo on Android's database
+    h.exportTo = { type, out, progress ->
+        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
+        com.geeksville.mesh.convoy.SpatialDbManager.readWith(0) { r ->
+            com.grouptrack.shared.artifact.GtArtifactFiles(r,
+                com.grouptrack.shared.artifact.gtTrackFileReader(com.geeksville.mesh.convoy.HomeStateImportController.env()),
+                GtArtifactSinkAndroid(app)).combinedGpxTo(type, out, progress) }
+    }
     h.exportCombined = { type ->
         com.geeksville.mesh.convoy.SpatialDbManager.init(app)
         com.geeksville.mesh.convoy.SpatialDbManager.readWith(null) { r ->

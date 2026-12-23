@@ -49,6 +49,8 @@ object GtMapHost {
     var recipeSend: (path: String, label: String) -> String = { _, _ -> unset("recipeSend") }
     /** EXPORTSHARE-2026-12-01: every item of a type as ONE GPX (GtArtifactFiles.combinedGpx on the platform's database); null = none */
     var exportCombined: (type: String) -> Pair<Int, String>? = { _ -> unset("exportCombined") }
+    /** STREAMPACK-2026-12-23: every item of [type] STREAMED into the sink (GtArtifactFiles.combinedGpxTo on the platform's database). Items written. */
+    var exportTo: (type: String, out: okio.BufferedSink, progress: (Int, Int) -> Unit) -> Int = { _, _, _ -> unset("exportTo") }
     /** STATECOUNTS-2026-12-01: [trails, private, waypoints, points] from GtRead.stateTotals; -1 = could not be read */
     var stateTotals: () -> List<Int> = { unset("stateTotals") }
     /** TRAILCLEAN2-2026-12-01: the shared database pieces for the trail cleanup rows; null = no database open */
@@ -255,45 +257,54 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var clash by remember { mutableStateOf(listOf<String>()) }    // non-empty = the REPLACE / KEEP BOTH question is up
     var saved by remember { mutableStateOf<List<String>?>(null) } // non-null = the confirmation is up
+    var packing by remember { mutableStateOf("") }   // STREAMPACK-2026-12-23 (Fred 09:34): the progress line while the .gtgx is built
 
+    // GTGX-2026-12-23 (Fred 09:34): ONE .gtgx holding every ticked type, packed by streaming (one item in memory), then the email opens.
     fun doExport(replace: Boolean) {
-        busy = true
+        busy = true; packing = "Packing\u2026"
         scope.launch {
-            val written = withContext(h.io()) {
-                val folders = com.geeksville.mesh.convoy.GtFolderService.folders()
-                val sink = com.geeksville.mesh.convoy.GtFolderService.sink()
-                val rows = folders.list(com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES)
-                val taken = rows.map { it.name }.toMutableSet()
-                val out = ArrayList<Pair<String, String>>()   // (file name, handle)
-                for ((type, _) in EXPORT_TYPES) {
-                    if (type !in picked) continue
-                    val gpx = try { h.exportCombined(type) } catch (e: Exception) { null } ?: continue   // nothing of this type
-                    var name = exportFileName(names[type] ?: type)
-                    if (name in taken) {
-                        if (replace) rows.firstOrNull { it.name == name }?.let { folders.delete(it) }
-                        else name = keepBothName(name, taken)
+            val written: List<Pair<String, String>> = withContext(h.io()) {
+                try {
+                    val w = GtDrFormat.Writer(okio.FileSystem.SYSTEM, okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp",
+                        GtDrFormat.SIGNATURE_GX, "GTGX " + stamp)
+                    val lines = ArrayList<String>()
+                    for ((type, label) in EXPORT_TYPES) {
+                        if (type !in picked) continue
+                        // rider trails keep the DR prefix so they restore AS rider trails (RIDERDR-2026-12-17)
+                        val member = if (type == "trails") com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
+                            else exportFileName(names[type] ?: type)
+                        val n = w.member(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
+                        if (n > 0) lines.add(member + "  \u2014  " + n + " " + label)
                     }
-                    val handle = sink.saveToMapFeatures(name, gpx.second) ?: continue
-                    taken.add(name); out.add(name to handle)
+                    if (w.isEmpty) emptyList()
+                    else {
+                        packing = "Saving the file\u2026"
+                        val fileName = "GroupTrack_features_" + stamp + ".gtgx"
+                        val handle = h.saveGtdr(fileName, w.finish())
+                        if (handle == null) emptyList() else listOf(fileName to handle) + lines.map { it to "" }
+                    }
+                } catch (e: Throwable) {
+                    com.grouptrack.shared.log.gtLogger("Export").e { "GTGX-2026-12-23: export failed: ${e.message}" }; emptyList()
                 }
-                out
             }
-            busy = false
-            handles = written.map { it.second }
+            busy = false; packing = ""
+            handles = written.map { it.second }.filter { it.isNotEmpty() }
             saved = written.map { it.first }
+            if (handles.isNotEmpty()) com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
+                "Attached: " + written.first().first + " \u2014 map features from GroupTrack OG.\n\nOpen it on a tablet running GroupTrack OG to bring them in.")
         }
     }
 
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDone() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        GtScreenFrame("Export map features", "map.export_all", onDone, note = if (busy) "Exporting — leave this open" else "") {
+        GtScreenFrame("Export map features", "map.export_all", onDone, note = if (busy) packing.ifEmpty { "Exporting \u2014 leave this open" } else "") {
             androidx.compose.foundation.layout.Column(
                 androidx.compose.ui.Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                 val done = saved
                 if (done != null) {   // the confirmation -- the screen stays up until DONE
                     androidx.compose.material3.Text(if (done.isEmpty()) "Nothing was exported — none of the ticked types have anything on this tablet yet."
-                        else "Saved " + done.size + " file(s) to GroupTrack Map Features:", color = Gt.text, fontSize = 14.sp)
+                        else "Packed into one GroupTrack file (.gtgx), saved in your GroupTrack folder, and your email opened:", color = Gt.text, fontSize = 14.sp)   // GTGX-2026-12-23
                     done.forEach { n -> androidx.compose.material3.Text("• " + n, color = Gt.accent, fontSize = 14.sp,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
                     if (done.isNotEmpty()) androidx.compose.material3.Text("Rename, share or delete them in Work with exported map features.",
@@ -307,8 +318,9 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
                         GtButton("DONE", onDone)
                     }
                 } else {
-                    androidx.compose.material3.Text("Tick what to export. Each type is saved as ONE GPX file in your GroupTrack Map Features " +
-                        "folder, under the name beside it — change the name if you want to.", color = Gt.text, fontSize = 13.sp)
+                    androidx.compose.material3.Text("Tick what to export. Everything ticked is packed into ONE GroupTrack file (.gtgx) and emailed " +
+                        "\u2014 GroupTrack OG opens it on another tablet. Each type keeps the name beside it inside the file.", color = Gt.text, fontSize = 13.sp)   // GTGX-2026-12-23
+                    if (busy) androidx.compose.material3.Text(packing, color = Gt.accent, fontSize = 14.sp)   // STREAMPACK-2026-12-23
                     // EXPORTHEADER-2026-12-01: the columns, named -- over the tick (48 dp), the type (120 dp) and the name
                     androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(48.dp))
@@ -334,16 +346,7 @@ private fun GtExportFeaturesPanel(onDone: () -> Unit) {
                     androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         GtButton("SELECT ALL", { picked = EXPORT_TYPES.map { it.first }.toSet() }, enabled = !busy && picked.size < EXPORT_TYPES.size)
-                        GtButton("EXPORT", {
-                            scope.launch {
-                                val here = withContext(h.io()) {
-                                    com.geeksville.mesh.convoy.GtFolderService.folders().list(com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES)
-                                        .map { it.name }.toSet()
-                                }
-                                val taken = EXPORT_TYPES.filter { it.first in picked }.map { exportFileName(names[it.first] ?: it.first) }.filter { it in here }
-                                if (taken.isEmpty()) doExport(false) else clash = taken
-                            }
-                        }, enabled = !busy && picked.isNotEmpty())
+                        GtButton("EXPORT", { doExport(false) }, enabled = !busy && picked.isNotEmpty())   // GTGX-2026-12-23: one new .gtgx -- no name clash to ask about
                     }
                 }
             }

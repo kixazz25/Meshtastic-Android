@@ -89,23 +89,25 @@ object GtBackup {   // BACKUPDRFIX-2026-12-01
      */
     fun save(print: String): Saved {
         val day = today(); val h = GtMapHost
-        val out = ArrayList<String>(); val files = ArrayList<Pair<String, String>>(); var failed = 0
+        // STREAMPACK-2026-12-23: each member STREAMED into the GTDR -- the whole set is never in memory (12-23 09:31 OOM on export).
+        val out = ArrayList<String>(); var failed = 0; var members = 0
+        val w = GtDrFormat.Writer(okio.FileSystem.SYSTEM, okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp", GtDrFormat.SIGNATURE, GtDrPack.folder(day))
         for ((type, label) in TYPES) {
-            val g = try { h.exportCombined(type) } catch (e: Exception) { log.e { "BACKUP $type: ${e.message}" }; failed++; null } ?: continue
             val name = (if (type == "trails") com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX /* RIDERDR-2026-12-17 */ else "GroupTrack_" + type.uppercase() + "_") + day + ".gpx"
-            files.add(name to g.second); out.add(name + "  —  " + GtFmt.d(g.first) + " " + label)
+            val n = try { w.member(name) { s -> h.exportTo(type, s) { _, _ -> } } } catch (e: Throwable) { log.e { "BACKUP $type: ${e.message}" }; failed++; 0 }
+            if (n > 0) { members++; out.add(name + "  \u2014  " + GtFmt.d(n) + " " + label) }
         }
         val r = try { h.newestRecipe() } catch (e: Exception) { log.w { "recipe: ${e.message}" }; null }
         if (r != null) {
             val asOf = r.first.removePrefix("grouptrack_maps_").removeSuffix(".gtmaps")
             val name = "GroupTrack maps $asOf.json"   // RECIPEJSON-2026-11-03
-            files.add(name to r.second); out.add(name + "  —  your maps as of " + asOf)
+            w.member(name) { s -> s.writeUtf8(r.second); 1 }; members++; out.add(name + "  \u2014  your maps as of " + asOf)
         }
         // DRZIP-2026-12-04: the one GTDR file
         val gtdr = GtDrPack.fileName(day)
-        val handle = if (files.isEmpty()) "" else (try { h.saveGtdr(gtdr, GtDrPack.pack(day, files)) }
-            catch (e: Exception) { log.e { "DRZIP-2026-12-04: pack failed: ${e.message}" }; null } ?: "")
-        if (files.isNotEmpty() && handle.isEmpty()) { failed += files.size; out.clear() }
+        val handle = if (members == 0) "" else (try { h.saveGtdr(gtdr, w.finish()) }
+            catch (e: Throwable) { log.e { "DRZIP-2026-12-04: pack failed: ${e.message}" }; null } ?: "")
+        if (members > 0 && handle.isEmpty()) { failed += members; out.clear() }
         // DRFILE-2026-11-18: recording the print is what advances the gate -- without it the start-up check saves on every launch
         if (out.isNotEmpty()) h.settings().store(STORE).edit { putString("sent", print); putLong("sentAtMs", clock().epochMs()) }
         log.i { "DRZIP-2026-12-04: ${out.size} file(s) in ${h.drPlace(gtdr)}, $failed failed" + if (out.isEmpty()) " -- nothing written, print left alone" else " -- print recorded" }

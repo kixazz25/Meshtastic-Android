@@ -2722,4 +2722,5 @@ internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQue
     }
     h.stateTotals = { IosWriteDb.reader()?.stateTotals() ?: listOf(-1, -1, -1, -1) }   // STATECOUNTS-2026-12-01
     h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
+    h.exportTo = { type, out, progress -> IosWriteDb.artifacts?.combinedGpxTo(type, out, progress) ?: 0 }   // STREAMPACK-2026-12-23 (wiring only; the iPad phase certifies it)
 }

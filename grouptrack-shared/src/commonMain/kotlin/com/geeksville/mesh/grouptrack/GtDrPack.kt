@@ -33,6 +33,54 @@ import okio.buffer
  */
 object GtDrFormat {
     const val SIGNATURE = "GTDR1\n"
+    /** GTGX-2026-12-23 (Fred 09:16): the .gtgx share file -- GPX features for another GroupTrack user. Same layout, its own signature. */
+    const val SIGNATURE_GX = "GTGX1\n"
+
+    /**
+     * STREAMPACK-2026-12-23 (Fred 12-23 09:12/09:34): members written ONE AT A TIME. Each member's text streams through a Deflater into
+     * its own temp file (its raw size counted as it passes), then [finish] lays the members out exactly as [write] does -- the format is
+     * unchanged, so every existing reader opens it. Nothing holds a whole member: [write] built every member in memory, and the export's
+     * combined GPX hit OutOfMemoryError on Droid 1 (12-23 09:31, a 122 MB allocation, 2 tracks lost).
+     */
+    class Writer(private val fs: okio.FileSystem, private val tmpDir: okio.Path, private val signature: String, private val folder: String) {
+        private class Part(val name: String, val raw: Long, val path: okio.Path)
+        private val parts = ArrayList<Part>()
+        // its OWN temp folder: an export and a DR save running together never share part files
+        private val dir = tmpDir / ("w_" + kotlin.random.Random.nextLong().toString().replace('-', 'n'))
+        /** [produce] writes the member's text into the sink and returns how many items it wrote; 0 = nothing, the member is dropped. */
+        fun member(name: String, produce: (okio.BufferedSink) -> Int): Int {
+            fs.createDirectories(dir)
+            val p = dir / ("part_" + parts.size + ".z")
+            val counter = CountingSink(okio.DeflaterSink(fs.sink(p), okio.Deflater()))
+            val b = counter.buffer()
+            val n = try { produce(b) } finally { b.close() }
+            if (n > 0) parts.add(Part(name, counter.count, p)) else fs.delete(p)
+            return n
+        }
+        val isEmpty: Boolean get() = parts.isEmpty()
+        /** The packed file. Only the compressed members are in memory here; the temp files are removed. */
+        fun finish(): ByteArray {
+            val out = okio.Buffer().writeUtf8(signature)
+            fun str(s: String) { val bb = s.encodeToByteArray(); out.writeShort(bb.size); out.write(bb) }
+            str(folder)
+            try {
+                for (pt in parts) {
+                    val clen = fs.metadata(pt.path).size ?: 0L
+                    str(pt.name); out.writeInt(pt.raw.toInt()); out.writeInt(clen.toInt())
+                    val src = fs.source(pt.path)
+                    try { out.writeAll(src) } finally { src.close() }
+                }
+            } finally { for (pt in parts) try { fs.delete(pt.path) } catch (e: Exception) { }; try { fs.delete(dir) } catch (e: Exception) { } }
+            return out.readByteArray()
+        }
+    }
+    private class CountingSink(private val d: okio.Sink) : okio.Sink {
+        var count = 0L
+        override fun write(source: okio.Buffer, byteCount: Long) { count += byteCount; d.write(source, byteCount) }
+        override fun flush() = d.flush()
+        override fun timeout(): okio.Timeout = d.timeout()
+        override fun close() = d.close()
+    }
 
     fun write(folder: String, files: List<Pair<String, String>>): ByteArray {
         val out = okio.Buffer().writeUtf8(SIGNATURE)
@@ -51,7 +99,8 @@ object GtDrFormat {
     /** The folder and its files (name to text). Throws on a file that is not a GTDR, or a damaged one. */
     fun read(bytes: ByteArray): Pair<String, List<Pair<String, String>>> {
         val src = okio.Buffer().write(bytes)
-        if (src.size < SIGNATURE.length || src.readUtf8(SIGNATURE.length.toLong()) != SIGNATURE) throw IllegalArgumentException("not a GTDR file")
+        val sig = if (src.size >= SIGNATURE.length) src.readUtf8(SIGNATURE.length.toLong()) else ""
+        if (sig != SIGNATURE && sig != SIGNATURE_GX) throw IllegalArgumentException("not a GTDR or GTGX file")   // GTGX-2026-12-23
         fun str(): String = src.readUtf8(src.readShort().toLong() and 0xffffL)
         val folder = str()
         val files = ArrayList<Pair<String, String>>()
@@ -100,8 +149,9 @@ object GtDrPack {
         GtDrFormat.write(folder(day), files)   // DRFORMAT-2026-12-04
 
     /** DRFORMAT-2026-12-04: a GTDR's first four bytes, "GTDR" -- the platforms test this BEFORE reading a file as text. */
-    fun isGtdr(head: ByteArray): Boolean =
-        head.size >= 4 && head[0] == 0x47.toByte() && head[1] == 0x54.toByte() && head[2] == 0x44.toByte() && head[3] == 0x52.toByte()
+    fun isGtdr(head: ByteArray): Boolean =   // GTGX-2026-12-23: "GTDR" (a DR backup) or "GTGX" (a .gtgx share) -- both GroupTrack packs
+        head.size >= 4 && head[0] == 0x47.toByte() && head[1] == 0x54.toByte() &&
+            ((head[2] == 0x44.toByte() && head[3] == 0x52.toByte()) || (head[2] == 0x47.toByte() && head[3] == 0x58.toByte()))
 
     class Item(val name: String, val label: String, val text: String)
     class Opened(val title: String, val place: String, val items: List<Item>, val note: String)
@@ -131,11 +181,12 @@ object GtDrPack {
             val bytes = okio.FileSystem.SYSTEM.read(arrivedPath.toPath()) { readByteArray() }
             // DRFORMAT-2026-12-04: GroupTrack's own container; a file that is not one reads as no folder (answered below)
             val (folder, files) = try { GtDrFormat.read(bytes) } catch (e: Exception) { log.w { "$MARKER: ${e.message}" }; "" to emptyList() }
-            if (!folder.startsWith("GTDR ")) {
+            if (!folder.startsWith("GTDR ") && !folder.startsWith("GTGX ")) {   // GTGX-2026-12-23: a .gtgx unpacks the same way
                 log.w { "$MARKER: $arrivedName holds no GTDR folder -- not unpacked" }
                 return Opened("", "", emptyList(), "This file is not a GroupTrack disaster recovery file (no GTDR folder inside).")
             }
-            val keep = if (arrivedName.endsWith(EXT, ignoreCase = true)) arrivedName else folder + EXT
+            val ext = if (folder.startsWith("GTGX ")) ".gtgx" else EXT   // GTGX-2026-12-23
+            val keep = if (arrivedName.endsWith(ext, ignoreCase = true)) arrivedName else folder + ext
             val kept = h.saveGtdr(keep, bytes) != null
             var failed = 0
             val items = files.map { (p, t) ->
