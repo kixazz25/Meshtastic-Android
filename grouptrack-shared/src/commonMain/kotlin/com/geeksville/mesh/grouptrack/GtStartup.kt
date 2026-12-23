@@ -119,7 +119,7 @@ interface GtStartupPrims {
 object GtStartup {
     private val log = gtLogger("Startup")
 
-    enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES
+    enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
     enum class Action { STOP_UNSUPPORTED }
 
     /** One version-specific check. [test] true = the condition is present and [action] is needed. */
@@ -138,6 +138,7 @@ object GtStartup {
     private var backgroundSkipped = false
     private var radioAnswered = false
     private var homeStateDone = false
+    private var backupAsked = false   // DRCYCLE-2026-12-23: the backup panel was answered this run (EMAIL NOW or SKIP)
     // T5CONVERT-2026-12-18 (Fred 12-18 08:34): rides saved before 2.8.5 have no time zone -- asked ONCE, first after housekeeping.
     private var rideZonesDone = false
     val rideZoneCount = mutableStateOf(0)
@@ -238,8 +239,12 @@ object GtStartup {
                 !rideZonesDone && rideZonesPending().also { rideZoneCount.value = it } > 0 -> Step.RIDE_ZONES
                 !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
                 p.profileLoad() == null -> Step.PROFILE   // PROFILEFIRST-2026-12-03 (Fred 08:57): profile, then radio, then state
+                // DRCYCLE-2026-12-23 (Fred 09:01, 10:59): the backup interval -- after the profile, before the radio -- until one is set
+                GtBackup.intervalDays() == 0 -> Step.BACKUP_INTERVAL
                 radioNeedsAsking(p) -> Step.RADIO
                 !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
+                // DRCYCLE-2026-12-23 (Fred 09:02, 10:59): the LAST step, synchronous -- a backup is due and there is something to back up
+                !backupAsked && GtBackup.due() && (try { GtBackup.fingerprint().isNotEmpty() } catch (e: Exception) { false }) -> Step.BACKUP_DUE
                 else -> {
                     // STARTUPJOBS-2026-12-03: the first document -- decided BEFORE the last release is written (was MeshNavFold.docToShow).
                     val v = p.releaseVersion()
@@ -266,7 +271,8 @@ object GtStartup {
         afterMapDone = true
         try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } }
         try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } }
-        try { GtBackup.autoCheck() } catch (e: Exception) { log.e { "backup check: ${e.message}" } }   // BACKUPDR-2026-12-01: shared
+        // DRCYCLE-2026-12-23: the silent start-up save (GtBackup.autoCheck -- weekly or changed, never emailed) is no longer run:
+        // the BACKUP_DUE startup panel replaces it (a backup counts only when emailed -- Fred 12-22 EOD).
     }
 
     fun skipBackground() { backgroundSkipped = true }
@@ -281,6 +287,7 @@ object GtStartup {
         p.settings().store(RADIO_STORE).edit { putString(RADIO_KEY, "no") }
     }
     fun homeStateClosed() { homeStateDone = true }
+    fun backupAnswered() { backupAsked = true }   // DRCYCLE-2026-12-23
 
     /** Android's RadioSetupState store and key, so answers given in 2.7f carry over. */
     const val RADIO_STORE = "grouptrack_radio_setup"
@@ -379,6 +386,15 @@ fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit
                         chrome.IssueButton("install.profile", Gt.text)
                     },
                 )
+            }
+        // DRCYCLE-2026-12-23: how often to back up (install step) and the backup panel (last step)
+        GtStartup.Step.BACKUP_INTERVAL ->
+            StartupPanel("How often should GroupTrack OG remind you to back up?", "install.backup", exit, p.canExit) {
+                GtBackupIntervalBody("SAVE", advance)
+            }
+        GtStartup.Step.BACKUP_DUE ->
+            StartupPanel("Time to email a backup of your GroupTrack OG data", "install.backupdue", exit, p.canExit) {
+                GtBackupDueBody("SKIP") { GtStartup.backupAnswered(); advance() }
             }
         GtStartup.Step.DONE -> LaunchedEffect(Unit) { onProceed() }
     }

@@ -102,7 +102,7 @@ object LaunchModules {
                 // say so is its own item). GtEmergencyScreen and Android's map.restartconv action REMOVED (RETIRE4-2026-12-18).
                 // "restartconv" to "Emergency download \u2014 maps as of the conversion date (if the conversion was interrupted)",   // VECCONVERT-2026-10-31 (Fred 10-31 18:12)
                 "recipes" to "Saved map recipes \u2014 restore maps or send them by email (60 days)",   // GTRECIPES-2026-10-23 (Fred 11:43); RECIPESROW-2026-11-03 (Fred 11:26)
-                "backup" to "Save my GroupTrack OG data for disaster recovery \u2014 saved on this tablet every week by itself, and lost with the tablet: EMAIL the zipped copy to yourself to be protected. Opening it starts the restore",   // LABELS-2026-12-17 (Fred 14:53)   // BACKUP-2026-11-03 (Fred 11:38); BACKUPROW-2026-11-03 (Fred 17:41): in MAP RECOVERY
+                "backup" to "Disaster recovery save frequency \u2014 uses your email to send and save everything needed to recreate your data in the event of a device failure. Set the save frequency in days: every 7 to 30 days",   // DRPROG-2026-12-23 (Fred 11:26)   // LABELS-2026-12-17 (Fred 14:53)   // BACKUP-2026-11-03 (Fred 11:38); BACKUPROW-2026-11-03 (Fred 17:41): in MAP RECOVERY
                 // QUICKFIX-2026-11-03 (#5): hidden for the 2.7e release -- not built; bring the row back when it is
                 // "restore" to "Restore maps as of a date \u2014 coming soon",   // RESTORESOON-2026-10-25 (Fred 21:03)   // NEW: replays a daily map recipe (ConvoyMapRecipe) -- restore not built yet
                 // HIDEREPAIR-2026-11-04 (Fred 13:49): satellite-era Refresh maps off the menu -- today's recipe (Saved map recipes > RESTORE MY MAPS) updates the maps
@@ -115,7 +115,7 @@ object LaunchModules {
                 "gpx" to "Import files \u2014 GPX, KML, KMZ, GeoJSON (tracks, routes, waypoints or trails)",
                 "downloads" to "Import from Downloads \u2014 a GPX, KML, KMZ or GeoJSON file from another app, an email or a website"),   // IMPDL-2026-12-01 (Fred 11:28)
             g("map", "export", "EXPORT MAP FEATURES",   // MAPMENU3-2026-11-03 (Fred 20:35)
-                "export_all" to "Export map features \u2014 routes, tracks, waypoints or rider trails, each one GPX file",
+                "export_all" to "Export map features \u2014 routes, tracks, waypoints or rider trails in ONE file: .gtgx for GroupTrack users, .zip for other apps",   // DRTEXT-2026-12-23
                 "features" to "Work with exported map features \u2014 email or delete a file you saved earlier"),   // SAVEDFEAT-2026-11-18
             g("map", "fixfeat", "SYNC OR REPAIR MAP FEATURES",   // MAPMENU3-2026-11-03 (Fred 20:35)
                 "utahprivate" to "Download new public / private data and reclassify every existing trail",   // UTAHPRIV-2026-10-24; LANDSYNC-2026-11-02 (Fred 18:43); MENUROW-2026-12-03 (Fred 12-02 14:45): the row says what the panel title says (GtUtahPrivate.kt)

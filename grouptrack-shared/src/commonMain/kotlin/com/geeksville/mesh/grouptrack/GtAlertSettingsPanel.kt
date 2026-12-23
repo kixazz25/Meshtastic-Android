@@ -154,6 +154,8 @@ fun GtAlertSettingsPanel(
             )
             Spacer(Modifier.height(8.dp))
 
+            // DRMOVE-2026-12-23 (Fred 11:11): the backup setting moved to Map > MAP RECOVERY > Save data for disaster recovery
+
             // SRCCREDITS-2026-11-13 / CORRCREDITS-2026-11-13: the row is RETITLED, not greyed. The screen
             // is a credits page -- its source picker is unreachable and its migration never runs -- and the
             // credits must stay reachable (OpenMapTiles' licence). The word doing the damage was "Change":
