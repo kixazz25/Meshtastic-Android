@@ -96,6 +96,46 @@ object GtDrFormat {
         return out.readByteArray()
     }
 
+    /**
+     * UNPACKDISK-2026-12-23 (S4): [src] unpacked ONE MEMBER AT A TIME into [destDir] -- each member's deflated bytes copied to a temp file in
+     * 64 KB pieces, then inflated straight into its own file; its size is checked against the header. Nothing holds a whole member.
+     * Returns the folder and each member (its name in the pack, its file). Throws on a file that is not a GTDR/GTGX, or a damaged one.
+     */
+    fun unpackTo(fs: okio.FileSystem, src: okio.Path, destDir: okio.Path): Pair<String, List<Pair<String, okio.Path>>> {
+        fs.createDirectories(destDir)
+        val out = ArrayList<Pair<String, okio.Path>>()
+        val s = fs.source(src).buffer()
+        var folder = ""   // UNPACKFIX-2026-12-23: declared outside the try -- it is returned after it
+        try {
+            val sig = s.readUtf8(SIGNATURE.length.toLong())
+            if (sig != SIGNATURE && sig != SIGNATURE_GX) throw IllegalArgumentException("not a GTDR or GTGX file")
+            fun str(): String = s.readUtf8(s.readShort().toLong() and 0xffffL)
+            folder = str()
+            while (!s.exhausted()) {
+                val name = str(); val len = s.readInt().toLong() and 0xffffffffL; val clen = s.readInt().toLong() and 0xffffffffL
+                val safe = name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9 ._()-]"), "_").ifBlank { "member_" + out.size }
+                val z = destDir / ("$safe.z")
+                val zs = fs.sink(z).buffer()
+                try {
+                    var left = clen
+                    while (left > 0) {
+                        val n = s.read(zs.buffer, minOf(left, 65536L))
+                        if (n < 0) throw IllegalArgumentException("$name is cut short")
+                        left -= n; zs.emitCompleteSegments()
+                    }
+                } finally { zs.close() }
+                val dest = destDir / safe
+                val inf = okio.InflaterSource(fs.source(z), okio.Inflater()).buffer()
+                val ds = fs.sink(dest).buffer()
+                val got = try { ds.writeAll(inf) } finally { inf.close(); ds.close() }
+                fs.delete(z)
+                if (got != len) throw IllegalArgumentException("$name is damaged ($len bytes expected, $got found)")
+                out.add(name to dest)
+            }
+        } finally { s.close() }
+        return folder to out
+    }
+
     /** The folder and its files (name to text). Throws on a file that is not a GTDR, or a damaged one. */
     fun read(bytes: ByteArray): Pair<String, List<Pair<String, String>>> {
         val src = okio.Buffer().write(bytes)
@@ -153,7 +193,7 @@ object GtDrPack {
         head.size >= 4 && head[0] == 0x47.toByte() && head[1] == 0x54.toByte() &&
             ((head[2] == 0x44.toByte() && head[3] == 0x52.toByte()) || (head[2] == 0x47.toByte() && head[3] == 0x58.toByte()))
 
-    class Item(val name: String, val label: String, val text: String)
+    class Item(val name: String, val label: String, val path: okio.Path)   // UNPACKDISK-2026-12-23: the member's FILE, not its text
     class Opened(val title: String, val place: String, val items: List<Item>, val note: String)
 
     private var arrivedPath = ""
@@ -178,21 +218,24 @@ object GtDrPack {
     fun unpack(): Opened {
         val h = GtMapHost
         return try {
-            val bytes = okio.FileSystem.SYSTEM.read(arrivedPath.toPath()) { readByteArray() }
-            // DRFORMAT-2026-12-04: GroupTrack's own container; a file that is not one reads as no folder (answered below)
-            val (folder, files) = try { GtDrFormat.read(bytes) } catch (e: Exception) { log.w { "$MARKER: ${e.message}" }; "" to emptyList() }
+            // UNPACKDISK-2026-12-23: streamed to files under the app's temp folder (the last unpack is cleared first)
+            val fs = okio.FileSystem.SYSTEM
+            val base = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_unpack"
+            try { fs.deleteRecursively(base) } catch (e: Exception) { }
+            val (folder, files) = try { GtDrFormat.unpackTo(fs, arrivedPath.toPath(), base / ("u_" + kotlin.random.Random.nextLong().toString().replace('-', 'n'))) }
+                catch (e: Exception) { log.w { "$MARKER: ${e.message}" }; "" to emptyList() }
             if (!folder.startsWith("GTDR ") && !folder.startsWith("GTGX ")) {   // GTGX-2026-12-23: a .gtgx unpacks the same way
                 log.w { "$MARKER: $arrivedName holds no GTDR folder -- not unpacked" }
                 return Opened("", "", emptyList(), "This file is not a GroupTrack disaster recovery file (no GTDR folder inside).")
             }
             val ext = if (folder.startsWith("GTGX ")) ".gtgx" else EXT   // GTGX-2026-12-23
             val keep = if (arrivedName.endsWith(ext, ignoreCase = true)) arrivedName else folder + ext
-            val kept = h.saveGtdr(keep, bytes) != null
+            val kept = h.saveGtdr(keep, fs.read(arrivedPath.toPath()) { readByteArray() }) != null   // the pack itself (compressed) is kept
             var failed = 0
-            val items = files.map { (p, t) ->
+            val items = files.map { (p, f) ->
                 val n = p.substringAfterLast('/')
-                if (!h.saveDr(folder, n, t)) failed++
-                Item(n, label(n), t)
+                if (!h.saveDrFile(folder, n, f)) failed++   // UNPACKDISK-2026-12-23: copied from the file
+                Item(n, label(n), f)
             }.sortedBy { rank(it.name) }
             results.clear()
             log.i { "$MARKER: $keep -> ${items.size} file(s) into ${h.drPlace(folder)}, $failed failed, GTDR kept=$kept" }
@@ -207,7 +250,7 @@ object GtDrPack {
 
     /** THE per-file restore -- the same dispatch a tap on the file runs. */
     fun restore(item: Item): String = try {
-        GtFileOpen.receive(GtMapHost.fileOpenHost(), item.name, item.text, bringForward = false).message.ifEmpty { "Done." }
+        GtFileOpen.receiveFile(GtMapHost.fileOpenHost(), item.name, item.path, bringForward = false).message.ifEmpty { "Done." }   // UNPACKDISK-2026-12-23
     } catch (e: Exception) {
         log.e { "$MARKER: restore ${item.name} failed: ${e.message}" }
         "Could not restore: ${e.message}"

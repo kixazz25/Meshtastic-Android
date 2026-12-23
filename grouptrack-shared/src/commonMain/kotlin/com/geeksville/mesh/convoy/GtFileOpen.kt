@@ -1,6 +1,7 @@
 package com.geeksville.mesh.convoy
 
 import com.geeksville.mesh.grouptrack.GtArea
+import okio.buffer   // UNPACKDISK-2026-12-23
 import com.grouptrack.shared.log.gtLogger
 import com.grouptrack.shared.ride.GtRideImport
 import com.grouptrack.shared.ride.RideFiles
@@ -124,6 +125,38 @@ object GtFileOpen {
         host.routeRecipeReceived(r.toString())
         host.bringForward()
         return "Route recipe received — the AI build opens at its summary."
+    }
+
+    /**
+     * UNPACKDISK-2026-12-23 (S4): a file ON DISK (a restore row's member). The head decides the family: a GPX/KML is staged by FILE COPY
+     * (never read into memory); anything else is small (a ride, a recipe) and goes through [receive] as text.
+     */
+    fun receiveFile(host: GtFileOpenHost, name: String, path: okio.Path, bringForward: Boolean): Outcome {
+        val fs = okio.FileSystem.SYSTEM
+        val head = try {
+            val b = fs.source(path).buffer()
+            try { b.request(HEAD_CHARS.toLong()); b.buffer.readUtf8(minOf(b.buffer.size, HEAD_CHARS.toLong())) } finally { b.close() }
+        } catch (e: Exception) { return Outcome("Could not open $name: ${e.message}", null) }
+        if (familyOf(head) != GtFileFamily.MAP_FEATURES) return receive(host, name, fs.read(path) { readUtf8() }, bringForward)
+        if (GtImportLane.busy) { log.w { "IMPORTLANE-2026-12-23: $name refused -- an import is running" }; return Outcome(GtImportLane.busyMessage(), GtFileFamily.MAP_FEATURES) }
+        val ext = if (head.take(4000).lowercase().contains("<kml")) ".kml" else ".gpx"
+        val base = name.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().ifBlank { "import" }
+        val rf = host.rideFiles()
+        return try {
+            val stage = rf.stagingDir()
+            if (rf.exists(stage)) rf.list(stage)?.forEach { rf.delete(rf.child(stage, it)) }
+            rf.mkdirs(stage)
+            val f = rf.child(stage, base + ext)
+            with(okio.Path.Companion) { fs.copy(path, f.toPath()) }
+            host.initMapSources()
+            host.offer(f)
+            if (bringForward) host.bringForward()
+            log.i { "UNPACKDISK-2026-12-23: staged ${rf.name(f)} by file copy (${rf.length(f)} bytes) -> import panel" }
+            Outcome("Opening ${rf.name(f)} \u2014 choose maps and tap IMPORT.", GtFileFamily.MAP_FEATURES)
+        } catch (e: Exception) {
+            log.e { "UNPACKDISK-2026-12-23: staging failed: ${e.message}" }
+            Outcome("Could not open the file: ${e.message}", GtFileFamily.MAP_FEATURES)
+        }
     }
 
     // NULLNAME-2026-11-17: [name] is String? -- "null = the sender gave none" (CODE RULE 1).

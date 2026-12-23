@@ -61,6 +61,8 @@ object GtMapHost {
     var newestRecipe: () -> Triple<String, String, List<DoubleArray>>? = { unset("newestRecipe") }
     /** write [text] as [name] into the recovery folder's [day] subfolder, replacing a file of that name; false = not written */
     var saveDr: (day: String, name: String, text: String) -> Boolean = { _, _, _ -> unset("saveDr") }
+    /** UNPACKDISK-2026-12-23: a file already on disk into GroupTrack/<day>/<name> (copied, never read into memory). */
+    var saveDrFile: (day: String, name: String, path: okio.Path) -> Boolean = { _, _, _ -> unset("saveDrFile") }
     /** where [day]'s folder is, as the rider finds it */
     var drPlace: (day: String) -> String = { _ -> unset("drPlace") }
     /** DRZIP-2026-12-04: writes the GTDR [bytes] as [name] into the GroupTrack folder, replacing one of that name. Returns its

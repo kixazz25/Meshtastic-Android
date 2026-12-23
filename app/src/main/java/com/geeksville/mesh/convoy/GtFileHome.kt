@@ -154,11 +154,18 @@ object GtFileHome {
      * (Download/GroupTrack/<sub>), replacing a file of that name THERE. The replace lookup is the subfolder's own -- rowsIn() matches
      * the family's directory exactly, so it never sees a subfolder's files (ROWSIN-2026-11-17's exact-match rule, kept).
      */
-    fun saveIn(ctx: Context, family: GtFileFamily, sub: String, name: String, content: String): String? {
+    fun saveIn(ctx: Context, family: GtFileFamily, sub: String, name: String, content: String): String? =
+        saveInBody(ctx, family, sub, name) { it.write(content.toByteArray()) }
+
+    /** UNPACKDISK-2026-12-23: the same, from a file already on disk -- streamed, never read into memory. */
+    fun saveInFile(ctx: Context, family: GtFileFamily, sub: String, name: String, f: File): String? =
+        saveInBody(ctx, family, sub, name) { out -> f.inputStream().use { it.copyTo(out) } }
+
+    private fun saveInBody(ctx: Context, family: GtFileFamily, sub: String, name: String, body: (java.io.OutputStream) -> Unit): String? {
         try {
             if (Build.VERSION.SDK_INT < 29) {
                 val dir = File(legacyDir(family), sub).also { it.mkdirs() }
-                File(dir, name).writeText(content)
+                File(dir, name).outputStream().use(body)   // UNPACKDISK-2026-12-23
                 log.i { "BACKUPDR-2026-12-01: ${family.dirName}/$sub/$name (legacy)" }
                 return name
             }
@@ -186,7 +193,7 @@ object GtFileHome {
             }
             cr.openOutputStream(uri, if (existing) "wt" else "w").use { o ->
                 if (o == null) throw IllegalStateException("could not write $rel/$name")
-                o.write(content.toByteArray())
+                body(o)   // UNPACKDISK-2026-12-23
             }
             if (!existing) cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             log.i { "BACKUPDR-2026-12-01: $rel/$name (${if (existing) "replaced" else "new"})" }

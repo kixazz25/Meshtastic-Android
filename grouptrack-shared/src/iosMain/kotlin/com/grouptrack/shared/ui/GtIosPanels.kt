@@ -2705,6 +2705,14 @@ internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQue
             true
         } catch (e: Throwable) { gtLogger("Backup").e { "BACKUPDR-2026-12-01: " + day + "/" + name + " FAILED: " + e.message }; false }
     }
+    h.saveDrFile = { day, name, p ->   // UNPACKDISK-2026-12-23 (wiring only; the iPad phase certifies it)
+        try {
+            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
+            okio.FileSystem.SYSTEM.createDirectories(d)
+            okio.FileSystem.SYSTEM.copy(p, d / name)
+            true
+        } catch (e: Throwable) { gtLogger("Backup").e { "UNPACKDISK-2026-12-23: " + day + "/" + name + " FAILED: " + e.message }; false }
+    }
     h.drPlace = { day -> "GroupTrack/" + day + "  (Files \u203a On My iPad)" }
     h.saveGtdr = { name, bytes ->   // DRZIP-2026-12-04: the GTDR into the GroupTrack root (Files > On My iPad > GroupTrack); its path is the handle
         try {

@@ -368,6 +368,7 @@ private fun installMapHost(app: Context) {
     h.backupRows = { type -> com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(emptyList()) { r -> r.backupRows(type) } }
     h.newestRecipe = { com.geeksville.mesh.convoy.DownloadQueueManager.vecQueue().newestRecipe() }
     h.saveDr = { day, name, text -> com.geeksville.mesh.convoy.GtFileHome.saveIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, text) != null }
+    h.saveDrFile = { day, name, p -> com.geeksville.mesh.convoy.GtFileHome.saveInFile(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, java.io.File(p.toString())) != null }   // UNPACKDISK-2026-12-23
     h.drPlace = { day -> "Download/" + com.geeksville.mesh.convoy.GtFileFamily.ROOT.dirName + "/" + day }
     // DRZIP-2026-12-04: the GTDR into the GroupTrack folder (a cache copy through GtFileHome's file save); its content uri for EMAIL
     h.saveGtdr = { name, bytes ->
