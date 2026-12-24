@@ -2710,6 +2710,11 @@ internal fun installIosStartupHost() {
         } catch (e: Throwable) { gtLogger("Backup").e { "DRZIP-2026-12-04: " + name + " FAILED: " + e.message }; null }
     }
     h.fileOpenHost = { IosFileOpenHost }   // DRZIP-2026-12-04
+    // DRAUTO-2026-12-24: the iPad cannot restart itself -- the rider closes GroupTrack and opens it again. The startup restore queues the
+    //  maps on the same queue object (the map screen sets recipeRestore again on its own queue).
+    h.canRestart = { false }
+    h.restart = { }
+    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(recipes, p, label) }
     h.online = { com.grouptrack.shared.platform.IosReachability.online() }
     h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
     h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01

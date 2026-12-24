@@ -267,6 +267,7 @@ object GtDrPack {
 fun GtDrRestoreScreen(onDone: () -> Unit) {
     val o = GtDrPack.opened.value
     val n = GtDrPack.arrivals.value
+    val mode = androidx.compose.runtime.remember(n) { mutableStateOf("") }   // DRAUTO-2026-12-24: "" = ask, "assisted", "auto"
     // DRSESSION-2026-12-23: the flag comes down when the checklist closes -- DONE, the X or back all leave the composition
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.geeksville.mesh.convoy.GtImportLane.restore.value = "" } }
     LaunchedEffect(n) {
@@ -281,6 +282,8 @@ fun GtDrRestoreScreen(onDone: () -> Unit) {
         GtScreenFrame("Restore " + (o?.title?.ifEmpty { null } ?: "disaster recovery"), "map.backup", onDone) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (o == null) Text("Unpacking…", color = Gt.accent, fontSize = 14.sp)
+                else if (o.items.isNotEmpty() && mode.value == "") GtDrModeChoice(o) { mode.value = it }   // DRAUTO-2026-12-24
+                else if (mode.value == "auto") GtDrAutoOpened(o, onDone)   // DRAUTO-2026-12-24
                 else {
                     if (o.place.isNotEmpty()) {
                         Text("Unpacked into:", color = Gt.text, fontSize = 14.sp)

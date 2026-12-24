@@ -75,6 +75,10 @@ object GtMapHost {
     var dbAudit: () -> Unit = { unset("dbAudit") }
     /** open MAP DOWNLOADS */
     var openQueue: () -> Unit = { unset("openQueue") }
+    /** DRAUTO-2026-12-24: true = the platform restarts itself ([restart]); the iPad cannot (Apple), the rider closes and reopens it */
+    var canRestart: () -> Boolean = { unset("canRestart") }
+    /** DRAUTO-2026-12-24: end GroupTrack and start it again (Android); never returns there */
+    var restart: () -> Unit = { unset("restart") }
 }
 
 /**

@@ -363,6 +363,13 @@ private fun installMapHost(app: Context) {
     h.recipeReplaceLine = { GtRecipes.replaceLine(app) }
     h.recipeRestore = { p, label -> GtRecipes.restore(app, File(p), label) }
     h.recipeSend = { p, label -> GtRecipes.send(app, File(p), label) }
+    h.canRestart = { true }   // DRAUTO-2026-12-24: the unassisted .gtdr restore restarts GroupTrack (as MapEngine.switchTo)
+    h.restart = {
+        app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launch ->
+            app.startActivity(android.content.Intent.makeRestartActivityTask(launch.component))
+            Runtime.getRuntime().exit(0)
+        }
+    }
     h.openQueue = { GtRecipes.openQueue.value = true }
     // BACKUPDR-2026-12-01: the DR row's platform values
     h.backupRows = { type -> com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(emptyList()) { r -> r.backupRows(type) } }

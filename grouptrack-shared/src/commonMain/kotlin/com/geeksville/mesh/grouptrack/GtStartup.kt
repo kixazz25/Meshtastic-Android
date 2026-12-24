@@ -120,7 +120,7 @@ object GtStartup {
     private val log = gtLogger("Startup")
     private const val MARK = "STARTJOBS-2026-12-23"
 
-    enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
+    enum class Step { CHECKING, UNSUPPORTED, READY, RESTORE, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
     enum class Action { STOP_UNSUPPORTED }
 
     /** One version-specific check. [test] true = the condition is present and [action] is needed. */
@@ -139,6 +139,10 @@ object GtStartup {
     private var backgroundSkipped = false
     private var radioAnswered = false
     private var homeStateDone = false
+    // DRAUTO-2026-12-24 (S6): an UNASSISTED restore kept before a restart runs FIRST, before every other step
+    private var restoreDone = false
+    val restoreOpened = mutableStateOf<GtDrPack.Opened?>(null)
+    fun restoreFinished() { restoreDone = true; restoreOpened.value = null; com.geeksville.mesh.convoy.GtImportLane.restore.value = "" }
     private var backupAsked = false   // DRCYCLE-2026-12-23: the backup panel was answered this run (EMAIL NOW or SKIP)
     // T5CONVERT-2026-12-18 (Fred 12-18 08:34): rides saved before 2.8.5 have no time zone -- asked ONCE, first after housekeeping.
     private var rideZonesDone = false
@@ -243,6 +247,9 @@ object GtStartup {
     suspend fun next(p: GtStartupPrims) {
         val s = withContext(Dispatchers.Default) {
             when {
+                // DRAUTO-2026-12-24 (Fred 12-24 09:34-09:36): a pending unassisted restore runs first -- before the ride zones and the home-state
+                // question, so nothing asks for data the restore is about to bring back
+                !restoreDone && GtDrAuto.pending()?.also { restoreOpened.value = it } != null -> Step.RESTORE
                 // T5CONVERT-2026-12-18 (Fred 10:12): FIRST after housekeeping -- the column now exists -- and before the map.
                 !rideZonesDone && rideZonesPending().also { rideZoneCount.value = it } > 0 -> Step.RIDE_ZONES
                 !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
@@ -343,6 +350,15 @@ fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit
             }
             if (pick.value) com.geeksville.mesh.convoy.RideZonePickerDialog(zone.value,
                 onPick = { zone.value = it; pick.value = false }, onDismiss = { pick.value = false })
+        }
+        GtStartup.Step.RESTORE -> {   // DRAUTO-2026-12-24: the unassisted restore, no questions; CONTINUE goes on with startup
+            val o = GtStartup.restoreOpened.value
+            LaunchedEffect(o) { if (o != null) com.geeksville.mesh.convoy.GtImportLane.restore.value = o.title }
+            val finish: () -> Unit = { scope.launch { withContext(Dispatchers.Default) { GtDrAuto.clearPending() }; GtStartup.restoreFinished(); GtStartup.next(p) } }
+            StartupPanel("Restoring " + (o?.title ?: "your recovery data"), "map.backup", exit, false) {
+                if (o == null || o.items.isEmpty()) { Text("Nothing was left to restore.", color = Gt.text, fontSize = 15.sp); GtButton("CONTINUE", finish) }
+                else GtDrAutoRun(o, "CONTINUE", finish)
+            }
         }
         GtStartup.Step.BACKGROUND -> {
             val ask = p.rememberBackgroundLocationRequest { advance() }
