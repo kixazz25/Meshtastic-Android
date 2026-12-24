@@ -81,15 +81,24 @@ object GtDrAuto {
         val w = work / item.name
         if (f.exists(w)) f.delete(w)
         f.copy(item.path, w)
+        // WO2COUNTS-2026-12-24: waypoints and routes are counted in the database before and after (a duplicate is ignored silently)
+        val table = when (rank) { 2 -> "waypoints"; 3 -> "routes"; else -> "" }
+        fun count(): Int = if (table.isEmpty()) -1 else try { GtMapHost.backupRows(table).size } catch (e: Exception) { -1 }
+        val before = count()
         val t = try {
             imp.importFiles(listOf(w), "NO", "", setOf(item.name), emptyList(), false, onLine) { _, _ -> }
         } finally { try { if (f.exists(w)) f.delete(w) } catch (e: Exception) { } }
         log.i { "$MARK: ${item.name} -- new ${t.new}, already here ${t.dupe}, merged ${t.aliased}, waypoints ${t.waypoints}, routes ${t.routes}, failed ${t.failed.size}" }
+        val after = count()
+        if (table.isNotEmpty()) log.i { "$MARK: ${item.name} -- $table before $before, after $after" }
         return buildString {
-            append("${t.new} new, ${t.dupe} already here")
-            if (t.aliased > 0) append(", ${t.aliased} merged")
-            if (t.waypoints > 0) append(" \u00b7 ${t.waypoints} waypoints")
-            if (t.routes > 0) append(" \u00b7 ${t.routes} routes")
+            if (table.isNotEmpty()) {
+                append("${if (rank == 2) t.waypoints else t.routes} in the file")
+                if (before >= 0 && after >= 0) append(" \u00b7 ${after - before} new \u00b7 $after on this tablet")
+            } else {
+                append("${t.new} new, ${t.dupe} already here")
+                if (t.aliased > 0) append(", ${t.aliased} merged")
+            }
             if (t.failed.isNotEmpty()) append(" \u00b7 ${t.failed.size} failed: " + t.failed.first())
         }
     }
@@ -112,7 +121,7 @@ fun GtDrModeChoice(o: GtDrPack.Opened, onPick: (String) -> Unit) {
         "A progress screen shows each item as it runs. Each one starts only when the one before it has finished.")
     if (hasMaps) rules.add("Maps are submitted to the download queue as the last step. They download in the background.")
     if (!gx) rules.add(if (GtMapHost.canRestart()) "GroupTrack OG restarts, and the restore runs as it starts \u2014 before the map."
-        else "You close GroupTrack OG and open it again. The restore runs as it starts \u2014 before the map.")
+        else "GroupTrack OG runs the restore as soon as you tap OK. If it is closed before it finishes, the restore carries on the next time it starts.")   // DRNOW-2026-12-24
     rules.forEach { Text("\u2022 " + it, color = Gt.text, fontSize = 14.sp) }
     GtButton("UNASSISTED", { onPick("auto") })
 }
@@ -133,10 +142,13 @@ fun GtDrAutoOpened(o: GtDrPack.Opened, onDone: () -> Unit) {
             Text("To restore your recovery data, GroupTrack OG restarts. The restore runs as it starts \u2014 before the map.",
                 color = Gt.text, fontSize = 15.sp)
             GtButton("OK \u2014 RESTART", { GtMapHost.restart() })
-        } else {
-            Text("To restore your recovery data, close GroupTrack OG \u2014 swipe it away in the app switcher \u2014 and open it again. " +
-                "The restore runs as it starts \u2014 before the map.", color = Gt.text, fontSize = 15.sp)
-            GtButton("OK", onDone)
+        } else {   // DRNOW-2026-12-24: the iPad cannot restart itself -- OK runs the restore here, now; the record is the safety net
+            val go = remember(o) { mutableStateOf(false) }
+            if (!go.value) {
+                Text("To restore your recovery data, tap OK. GroupTrack OG restores everything in this file now, in order, with no questions. " +
+                    "If it is closed before it finishes, the restore carries on the next time it starts.", color = Gt.text, fontSize = 15.sp)
+                GtButton("OK", { go.value = true })
+            } else GtDrAutoRun(o, "DONE") { GtDrAuto.clearPending(); onDone() }
         }
     }
 }
