@@ -17,7 +17,7 @@ import com.grouptrack.shared.log.gtLogger
  *   tablet, both platforms, and must itself be "if missing" (a half-run step must converge, as the Android additions always have).
  */
 object GtSchema {
-    const val CURRENT = 2   // T5BASE-2026-12-18: version 2 = rides.time_zone
+    const val CURRENT = 3   // T5BASE-2026-12-18: version 2 = rides.time_zone; TRAILIDX-2026-12-24: version 3 = the trails source index
     private val log = gtLogger("Schema")
 
     /** Steps after version 1: (version it brings the databases to, the step). Empty until the first post-2.8 change. */
@@ -25,6 +25,9 @@ object GtSchema {
         // T5BASE-2026-12-18 (2.8 STEP 22, Fred 12-17/12-18): the ride's NAMED time zone (America/Denver -- never an offset). rides
         // lives in the data database (schema_device_additions.sql). Old rows stay NULL until the start-up conversion fills them.
         2 to { _, d -> addColumn(d, "rides", "time_zone", "TEXT") },
+        // TRAILIDX-2026-12-24 (Fred 12-24 11:08): the startup repair's imported/rider-trail counts, the DR save's trail read and the backup-due
+        // fingerprint all filter trails on carto_code_source -- without an index each read every trail (~9 s Droid 1, most of 15.6 s iPad).
+        3 to { s, _ -> exec(s, "CREATE INDEX IF NOT EXISTS idx_trails_ccs ON trails(carto_code_source)") },
     )
 
     /**
