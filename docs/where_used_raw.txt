@@ -11240,39 +11240,44 @@ grouptrack/GtImportAndroid.kt:362:    h.recipeEstimate = { p -> GtRecipes.estima
 grouptrack/GtImportAndroid.kt:363:    h.recipeReplaceLine = { GtRecipes.replaceLine(app) }
 grouptrack/GtImportAndroid.kt:364:    h.recipeRestore = { p, label -> GtRecipes.restore(app, File(p), label) }
 grouptrack/GtImportAndroid.kt:365:    h.recipeSend = { p, label -> GtRecipes.send(app, File(p), label) }
-grouptrack/GtImportAndroid.kt:366:    h.openQueue = { GtRecipes.openQueue.value = true }
-grouptrack/GtImportAndroid.kt:368:    h.backupRows = { type -> com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(emptyList()) { r -> r.backupRows(type) } }
-grouptrack/GtImportAndroid.kt:369:    h.newestRecipe = { com.geeksville.mesh.convoy.DownloadQueueManager.vecQueue().newestRecipe() }
-grouptrack/GtImportAndroid.kt:370:    h.saveDr = { day, name, text -> com.geeksville.mesh.convoy.GtFileHome.saveIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, text) != null }
-grouptrack/GtImportAndroid.kt:371:    h.saveDrFile = { day, name, p -> com.geeksville.mesh.convoy.GtFileHome.saveInFile(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, java.io.File(p.toString())) != null }   // UNPACKDISK-2026-12-23
-grouptrack/GtImportAndroid.kt:372:    h.drPlace = { day -> "Download/" + com.geeksville.mesh.convoy.GtFileFamily.ROOT.dirName + "/" + day }
-grouptrack/GtImportAndroid.kt:374:    h.saveGtdr = { name, bytes ->
-grouptrack/GtImportAndroid.kt:376:            val f = java.io.File(java.io.File(app.cacheDir, "gtdr_out").also { it.mkdirs() }, name)
-grouptrack/GtImportAndroid.kt:377:            f.writeBytes(bytes)
-grouptrack/GtImportAndroid.kt:378:            val saved = com.geeksville.mesh.convoy.GtFileHome.save(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f)
-grouptrack/GtImportAndroid.kt:379:            f.delete()
-grouptrack/GtImportAndroid.kt:380:            if (saved == null) null
-grouptrack/GtImportAndroid.kt:381:            else com.geeksville.mesh.convoy.GtFileHome.rowsIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT)
-grouptrack/GtImportAndroid.kt:382:                .firstOrNull { it.name.equals(saved, ignoreCase = true) }?.uri?.toString()
-grouptrack/GtImportAndroid.kt:383:        } catch (e: Exception) { com.grouptrack.shared.log.gtLogger("Backup").e { "DRZIP-2026-12-04: $name FAILED: ${e.message}" }; null }
-grouptrack/GtImportAndroid.kt:385:    h.fileOpenHost = { com.geeksville.mesh.convoy.GtFileOpenAndroid(app) }
-grouptrack/GtImportAndroid.kt:386:    h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-grouptrack/GtImportAndroid.kt:388:    h.dbAudit = { GtDbAudit.run(app) }
-grouptrack/GtImportAndroid.kt:389:    h.cleanupDb = { com.geeksville.mesh.convoy.SpatialDbManager.init(app)   // TRAILCLEAN2-2026-12-01
-grouptrack/GtImportAndroid.kt:390:        com.geeksville.mesh.convoy.SpatialDbManager.cleanupDb { com.geeksville.mesh.convoy.RiderTrailWriter.trailsChanged.value = System.currentTimeMillis() } }
-grouptrack/GtImportAndroid.kt:391:    h.stateTotals = { com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(listOf(-1, -1, -1, -1)) { r -> r.stateTotals() } }   // STATECOUNTS-2026-12-01
-grouptrack/GtImportAndroid.kt:395:    h.exportTo = { type, out, progress ->
-grouptrack/GtImportAndroid.kt:396:        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
-grouptrack/GtImportAndroid.kt:397:        com.geeksville.mesh.convoy.SpatialDbManager.readWith(0) { r ->
-grouptrack/GtImportAndroid.kt:398:            com.grouptrack.shared.artifact.GtArtifactFiles(r,
-grouptrack/GtImportAndroid.kt:399:                com.grouptrack.shared.artifact.gtTrackFileReader(com.geeksville.mesh.convoy.HomeStateImportController.env()),
-grouptrack/GtImportAndroid.kt:400:                GtArtifactSinkAndroid(app)).combinedGpxTo(type, out, progress) }
-grouptrack/GtImportAndroid.kt:402:    h.exportCombined = { type ->
+grouptrack/GtImportAndroid.kt:366:    h.canRestart = { true }   // DRAUTO-2026-12-24: the unassisted .gtdr restore restarts GroupTrack (as MapEngine.switchTo)
+grouptrack/GtImportAndroid.kt:367:    h.restart = {
+grouptrack/GtImportAndroid.kt:368:        app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launch ->
+grouptrack/GtImportAndroid.kt:369:            app.startActivity(android.content.Intent.makeRestartActivityTask(launch.component))
+grouptrack/GtImportAndroid.kt:370:            Runtime.getRuntime().exit(0)
+grouptrack/GtImportAndroid.kt:373:    h.openQueue = { GtRecipes.openQueue.value = true }
+grouptrack/GtImportAndroid.kt:375:    h.backupRows = { type -> com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(emptyList()) { r -> r.backupRows(type) } }
+grouptrack/GtImportAndroid.kt:376:    h.newestRecipe = { com.geeksville.mesh.convoy.DownloadQueueManager.vecQueue().newestRecipe() }
+grouptrack/GtImportAndroid.kt:377:    h.saveDr = { day, name, text -> com.geeksville.mesh.convoy.GtFileHome.saveIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, text) != null }
+grouptrack/GtImportAndroid.kt:378:    h.saveDrFile = { day, name, p -> com.geeksville.mesh.convoy.GtFileHome.saveInFile(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, day, name, java.io.File(p.toString())) != null }   // UNPACKDISK-2026-12-23
+grouptrack/GtImportAndroid.kt:379:    h.drPlace = { day -> "Download/" + com.geeksville.mesh.convoy.GtFileFamily.ROOT.dirName + "/" + day }
+grouptrack/GtImportAndroid.kt:381:    h.saveGtdr = { name, bytes ->
+grouptrack/GtImportAndroid.kt:383:            val f = java.io.File(java.io.File(app.cacheDir, "gtdr_out").also { it.mkdirs() }, name)
+grouptrack/GtImportAndroid.kt:384:            f.writeBytes(bytes)
+grouptrack/GtImportAndroid.kt:385:            val saved = com.geeksville.mesh.convoy.GtFileHome.save(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f)
+grouptrack/GtImportAndroid.kt:386:            f.delete()
+grouptrack/GtImportAndroid.kt:387:            if (saved == null) null
+grouptrack/GtImportAndroid.kt:388:            else com.geeksville.mesh.convoy.GtFileHome.rowsIn(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT)
+grouptrack/GtImportAndroid.kt:389:                .firstOrNull { it.name.equals(saved, ignoreCase = true) }?.uri?.toString()
+grouptrack/GtImportAndroid.kt:390:        } catch (e: Exception) { com.grouptrack.shared.log.gtLogger("Backup").e { "DRZIP-2026-12-04: $name FAILED: ${e.message}" }; null }
+grouptrack/GtImportAndroid.kt:392:    h.fileOpenHost = { com.geeksville.mesh.convoy.GtFileOpenAndroid(app) }
+grouptrack/GtImportAndroid.kt:393:    h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+grouptrack/GtImportAndroid.kt:395:    h.dbAudit = { GtDbAudit.run(app) }
+grouptrack/GtImportAndroid.kt:396:    h.cleanupDb = { com.geeksville.mesh.convoy.SpatialDbManager.init(app)   // TRAILCLEAN2-2026-12-01
+grouptrack/GtImportAndroid.kt:397:        com.geeksville.mesh.convoy.SpatialDbManager.cleanupDb { com.geeksville.mesh.convoy.RiderTrailWriter.trailsChanged.value = System.currentTimeMillis() } }
+grouptrack/GtImportAndroid.kt:398:    h.stateTotals = { com.geeksville.mesh.convoy.SpatialDbManager.init(app); com.geeksville.mesh.convoy.SpatialDbManager.readWith(listOf(-1, -1, -1, -1)) { r -> r.stateTotals() } }   // STATECOUNTS-2026-12-01
+grouptrack/GtImportAndroid.kt:402:    h.exportTo = { type, out, progress ->
 grouptrack/GtImportAndroid.kt:403:        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
-grouptrack/GtImportAndroid.kt:404:        com.geeksville.mesh.convoy.SpatialDbManager.readWith(null) { r ->
+grouptrack/GtImportAndroid.kt:404:        com.geeksville.mesh.convoy.SpatialDbManager.readWith(0) { r ->
 grouptrack/GtImportAndroid.kt:405:            com.grouptrack.shared.artifact.GtArtifactFiles(r,
 grouptrack/GtImportAndroid.kt:406:                com.grouptrack.shared.artifact.gtTrackFileReader(com.geeksville.mesh.convoy.HomeStateImportController.env()),
-grouptrack/GtImportAndroid.kt:407:                GtArtifactSinkAndroid(app)).combinedGpx(type) }
+grouptrack/GtImportAndroid.kt:407:                GtArtifactSinkAndroid(app)).combinedGpxTo(type, out, progress) }
+grouptrack/GtImportAndroid.kt:409:    h.exportCombined = { type ->
+grouptrack/GtImportAndroid.kt:410:        com.geeksville.mesh.convoy.SpatialDbManager.init(app)
+grouptrack/GtImportAndroid.kt:411:        com.geeksville.mesh.convoy.SpatialDbManager.readWith(null) { r ->
+grouptrack/GtImportAndroid.kt:412:            com.grouptrack.shared.artifact.GtArtifactFiles(r,
+grouptrack/GtImportAndroid.kt:413:                com.grouptrack.shared.artifact.gtTrackFileReader(com.geeksville.mesh.convoy.HomeStateImportController.env()),
+grouptrack/GtImportAndroid.kt:414:                GtArtifactSinkAndroid(app)).combinedGpx(type) }
 grouptrack/GtCert17a.kt:1:package com.geeksville.mesh.grouptrack
 grouptrack/GtCert17a.kt:3:import android.content.Context
 grouptrack/GtCert17a.kt:4:import com.geeksville.mesh.convoy.GroupTrackStorage
@@ -31359,6 +31364,7 @@ GroupTrackConversion.kt:158:            try { it.readText() } catch (e: Exceptio
 GroupTrackConversion.kt:159:                log.w { "readRecord: ${e.message}" }; null
 GroupTrackConversion.kt:164:     * \u26a0 DETAILED ENOUGH TO TROUBLESHOOT, because once storage is internal
 GroupTrackConversion.kt:165:     * `adb shell cat` and `ls` no longer reach the app's files and `run-as` is
+GroupTrackConversion.kt:166:     * refused on release builds. \u26d4 THIS RECORD IS THE ONLY WINDOW LEFT: per
 GroupTrackConversion.kt:167:     * item, both sizes and whether they matched; the exception text, not just
 GroupTrackConversion.kt:168:     * "failed"; the granted URI, so it is clear what the rider actually picked;
 GroupTrackConversion.kt:169:     * and a timestamp per step, which distinguishes a hang from an error.
@@ -56994,73 +57000,74 @@ SHARED:db/GtSchema.kt:14: *  - Android runs its FROZEN pre-2.8 history first (th
 SHARED:db/GtSchema.kt:15: *  - The iPad runs only this.
 SHARED:db/GtSchema.kt:16: * ⚠ FUTURE SCHEMA CHANGES: add a step to [UPGRADES] (and raise [CURRENT]) -- never edit version 1. A step then runs once on every
 SHARED:db/GtSchema.kt:17: *   tablet, both platforms, and must itself be "if missing" (a half-run step must converge, as the Android additions always have).
-SHARED:db/GtSchema.kt:20:    const val CURRENT = 2   // T5BASE-2026-12-18: version 2 = rides.time_zone
+SHARED:db/GtSchema.kt:20:    const val CURRENT = 3   // T5BASE-2026-12-18: version 2 = rides.time_zone; TRAILIDX-2026-12-24: version 3 = the trails source index
 SHARED:db/GtSchema.kt:21:    private val log = gtLogger("Schema")
 SHARED:db/GtSchema.kt:23:    /** Steps after version 1: (version it brings the databases to, the step). Empty until the first post-2.8 change. */
 SHARED:db/GtSchema.kt:24:    val UPGRADES: List<Pair<Int, (SQLiteConnection, SQLiteConnection) -> Unit>> = listOf(
 SHARED:db/GtSchema.kt:27:        2 to { _, d -> addColumn(d, "rides", "time_zone", "TEXT") },
-SHARED:db/GtSchema.kt:31:     * @param readSchemaFile reads one of the shipped schema files by name (Android: the app's assets; iPad: the app bundle).
-SHARED:db/GtSchema.kt:32:     * @return the version both databases are at afterwards.
-SHARED:db/GtSchema.kt:34:    fun ensure(spatial: SQLiteConnection, data: SQLiteConnection, readSchemaFile: (String) -> String): Int {
-SHARED:db/GtSchema.kt:35:        val before = minOf(version(spatial), version(data))
-SHARED:db/GtSchema.kt:36:        if (before < 1) {
-SHARED:db/GtSchema.kt:37:            versionOne(spatial, data, readSchemaFile)
-SHARED:db/GtSchema.kt:38:            setVersion(spatial, 1); setVersion(data, 1)
-SHARED:db/GtSchema.kt:39:            log.i { "STEP12 schema version 1 ensured (was $before)" }
-SHARED:db/GtSchema.kt:41:        for ((to, step) in UPGRADES) {
-SHARED:db/GtSchema.kt:42:            if (minOf(version(spatial), version(data)) >= to) continue
-SHARED:db/GtSchema.kt:43:            step(spatial, data)
-SHARED:db/GtSchema.kt:44:            setVersion(spatial, to); setVersion(data, to)
-SHARED:db/GtSchema.kt:45:            log.i { "STEP12 schema upgraded to $to" }
-SHARED:db/GtSchema.kt:47:        return minOf(version(spatial), version(data))
-SHARED:db/GtSchema.kt:50:    private fun versionOne(s: SQLiteConnection, d: SQLiteConnection, read: (String) -> String) {
-SHARED:db/GtSchema.kt:52:        if (!hasTable(s, "schema_version")) runFile(s, read("schema_spatial_v3.sql"))
-SHARED:db/GtSchema.kt:53:        for (c in listOf("carto_code", "status", "land_status", "use_type", "carto_code_source", "restricted_geom", "open_geom"))
-SHARED:db/GtSchema.kt:54:            addColumn(s, "trails", c, "TEXT")
-SHARED:db/GtSchema.kt:55:        exec(s, "CREATE TABLE IF NOT EXISTS land_areas (area_id INTEGER PRIMARY KEY, state_code TEXT NOT NULL, kind TEXT NOT NULL, " +
-SHARED:db/GtSchema.kt:57:            "acres REAL, min_lat REAL, max_lat REAL, min_lon REAL, max_lon REAL, rings TEXT NOT NULL)")
-SHARED:db/GtSchema.kt:58:        exec(s, "CREATE INDEX IF NOT EXISTS idx_land_state_bbox ON land_areas(state_code, min_lat, max_lat, min_lon, max_lon)")
-SHARED:db/GtSchema.kt:59:        exec(s, "CREATE TABLE IF NOT EXISTS land_meta (k TEXT PRIMARY KEY, v TEXT)")
-SHARED:db/GtSchema.kt:60:        exec(s, "CREATE TABLE IF NOT EXISTS land_sources (state_code TEXT PRIMARY KEY, zip_path TEXT, zip_mtime INTEGER, built_at TEXT, " +
-SHARED:db/GtSchema.kt:62:        exec(s, "CREATE TABLE IF NOT EXISTS reference_points (point_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, source_uid TEXT NOT NULL, " +
-SHARED:db/GtSchema.kt:63:            "name TEXT NOT NULL, fclass TEXT, population INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, geom_hash TEXT NOT NULL, ingested_at TEXT)")
-SHARED:db/GtSchema.kt:64:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_bbox ON reference_points(lat, lon)")
-SHARED:db/GtSchema.kt:65:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_fclass ON reference_points(fclass)")
-SHARED:db/GtSchema.kt:66:        exec(s, "CREATE UNIQUE INDEX IF NOT EXISTS ix_refpt_identity ON reference_points(geom_hash)")
-SHARED:db/GtSchema.kt:68:        if (!hasTable(d, "schema_version")) runFile(d, read("schema_extension_v3.sql"))
-SHARED:db/GtSchema.kt:70:            addColumn(d, "trail_properties", c, "TEXT")
-SHARED:db/GtSchema.kt:71:        exec(d, "CREATE INDEX IF NOT EXISTS idx_tp_source ON trail_properties(source_id, source_unique_id)")
-SHARED:db/GtSchema.kt:72:        exec(d, "CREATE TABLE IF NOT EXISTS area_downloads (download_id TEXT PRIMARY KEY, artifact_type TEXT NOT NULL, source_id TEXT, " +
-SHARED:db/GtSchema.kt:73:            "direction TEXT NOT NULL DEFAULT 'download', bounds_json TEXT NOT NULL, item_count INTEGER DEFAULT 0, ride_id TEXT, " +
-SHARED:db/GtSchema.kt:75:        exec(d, "CREATE INDEX IF NOT EXISTS idx_area_dl_type ON area_downloads(artifact_type, direction)")
-SHARED:db/GtSchema.kt:76:        exec(d, "CREATE INDEX IF NOT EXISTS idx_area_dl_ride ON area_downloads(ride_id)")
-SHARED:db/GtSchema.kt:77:        exec(d, "CREATE TABLE IF NOT EXISTS route_notes (note_id TEXT PRIMARY KEY, route_id TEXT NOT NULL, geom_hash TEXT, seq INTEGER DEFAULT 0, " +
-SHARED:db/GtSchema.kt:78:            "kind TEXT, at_mile REAL, lat REAL, lon REAL, title TEXT, body TEXT, payload TEXT, author TEXT DEFAULT 'generated', created_at TEXT NOT NULL)")
-SHARED:db/GtSchema.kt:79:        exec(d, "CREATE INDEX IF NOT EXISTS idx_route_notes_route ON route_notes(route_id, seq)")
-SHARED:db/GtSchema.kt:80:        exec(d, "CREATE INDEX IF NOT EXISTS idx_route_notes_hash ON route_notes(geom_hash)")
-SHARED:db/GtSchema.kt:81:        runFile(d, read("schema_device_additions.sql"))   // idempotent, as Android runs it every launch
-SHARED:db/GtSchema.kt:82:        exec(d, "CREATE TABLE IF NOT EXISTS ride_waypoints (ride_id TEXT NOT NULL, waypoint_id TEXT NOT NULL, seq INTEGER NOT NULL, " +
-SHARED:db/GtSchema.kt:87:    fun version(c: SQLiteConnection): Int { val st = c.prepare("PRAGMA user_version"); try { return if (st.step()) st.getLong(0).toInt() else 0 } finally { st.close() } }
-SHARED:db/GtSchema.kt:88:    private fun setVersion(c: SQLiteConnection, v: Int) = exec(c, "PRAGMA user_version = $v")
-SHARED:db/GtSchema.kt:89:    private fun exec(c: SQLiteConnection, sql: String) { val st = c.prepare(sql); try { st.step() } finally { st.close() } }
-SHARED:db/GtSchema.kt:90:    fun hasTable(c: SQLiteConnection, name: String): Boolean {
-SHARED:db/GtSchema.kt:91:        val st = c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
-SHARED:db/GtSchema.kt:92:        try { st.bindText(1, name); return st.step() } finally { st.close() }
-SHARED:db/GtSchema.kt:94:    private fun hasColumn(c: SQLiteConnection, table: String, col: String): Boolean {
-SHARED:db/GtSchema.kt:95:        val st = c.prepare("PRAGMA table_info($table)")
-SHARED:db/GtSchema.kt:96:        try { while (st.step()) if (st.getText(1) == col) return true; return false } finally { st.close() }
-SHARED:db/GtSchema.kt:98:    private fun addColumn(c: SQLiteConnection, table: String, col: String, type: String) {
-SHARED:db/GtSchema.kt:99:        if (!hasTable(c, table) || hasColumn(c, table, col)) return
-SHARED:db/GtSchema.kt:100:        try { exec(c, "ALTER TABLE $table ADD COLUMN $col $type") } catch (e: Exception) { log.w { "STEP12 $table.$col: ${e.message}" } }
-SHARED:db/GtSchema.kt:102:    /** As SpatialDbManager.runSchemaFromAsset (2.7e): comment lines out, split on ';', each statement run, a failing one skipped. */
-SHARED:db/GtSchema.kt:103:    private fun runFile(c: SQLiteConnection, text: String) {
-SHARED:db/GtSchema.kt:104:        val sql = text.lines().filter { !it.trim().startsWith("--") }.joinToString("\n")
-SHARED:db/GtSchema.kt:105:        exec(c, "BEGIN")
-SHARED:db/GtSchema.kt:107:            for (raw in sql.split(";")) {
-SHARED:db/GtSchema.kt:108:                val st = raw.trim(); if (st.isEmpty()) continue
-SHARED:db/GtSchema.kt:109:                try { exec(c, "$st;") } catch (e: Exception) { log.w { "STEP12 skip: ${e.message} | ${st.take(60)}" } }
-SHARED:db/GtSchema.kt:111:            exec(c, "COMMIT")
-SHARED:db/GtSchema.kt:112:        } catch (e: Exception) { try { exec(c, "ROLLBACK") } catch (_: Exception) {}; throw e }
+SHARED:db/GtSchema.kt:30:        3 to { s, _ -> exec(s, "CREATE INDEX IF NOT EXISTS idx_trails_ccs ON trails(carto_code_source)") },
+SHARED:db/GtSchema.kt:34:     * @param readSchemaFile reads one of the shipped schema files by name (Android: the app's assets; iPad: the app bundle).
+SHARED:db/GtSchema.kt:35:     * @return the version both databases are at afterwards.
+SHARED:db/GtSchema.kt:37:    fun ensure(spatial: SQLiteConnection, data: SQLiteConnection, readSchemaFile: (String) -> String): Int {
+SHARED:db/GtSchema.kt:38:        val before = minOf(version(spatial), version(data))
+SHARED:db/GtSchema.kt:39:        if (before < 1) {
+SHARED:db/GtSchema.kt:40:            versionOne(spatial, data, readSchemaFile)
+SHARED:db/GtSchema.kt:41:            setVersion(spatial, 1); setVersion(data, 1)
+SHARED:db/GtSchema.kt:42:            log.i { "STEP12 schema version 1 ensured (was $before)" }
+SHARED:db/GtSchema.kt:44:        for ((to, step) in UPGRADES) {
+SHARED:db/GtSchema.kt:45:            if (minOf(version(spatial), version(data)) >= to) continue
+SHARED:db/GtSchema.kt:46:            step(spatial, data)
+SHARED:db/GtSchema.kt:47:            setVersion(spatial, to); setVersion(data, to)
+SHARED:db/GtSchema.kt:48:            log.i { "STEP12 schema upgraded to $to" }
+SHARED:db/GtSchema.kt:50:        return minOf(version(spatial), version(data))
+SHARED:db/GtSchema.kt:53:    private fun versionOne(s: SQLiteConnection, d: SQLiteConnection, read: (String) -> String) {
+SHARED:db/GtSchema.kt:55:        if (!hasTable(s, "schema_version")) runFile(s, read("schema_spatial_v3.sql"))
+SHARED:db/GtSchema.kt:56:        for (c in listOf("carto_code", "status", "land_status", "use_type", "carto_code_source", "restricted_geom", "open_geom"))
+SHARED:db/GtSchema.kt:57:            addColumn(s, "trails", c, "TEXT")
+SHARED:db/GtSchema.kt:58:        exec(s, "CREATE TABLE IF NOT EXISTS land_areas (area_id INTEGER PRIMARY KEY, state_code TEXT NOT NULL, kind TEXT NOT NULL, " +
+SHARED:db/GtSchema.kt:60:            "acres REAL, min_lat REAL, max_lat REAL, min_lon REAL, max_lon REAL, rings TEXT NOT NULL)")
+SHARED:db/GtSchema.kt:61:        exec(s, "CREATE INDEX IF NOT EXISTS idx_land_state_bbox ON land_areas(state_code, min_lat, max_lat, min_lon, max_lon)")
+SHARED:db/GtSchema.kt:62:        exec(s, "CREATE TABLE IF NOT EXISTS land_meta (k TEXT PRIMARY KEY, v TEXT)")
+SHARED:db/GtSchema.kt:63:        exec(s, "CREATE TABLE IF NOT EXISTS land_sources (state_code TEXT PRIMARY KEY, zip_path TEXT, zip_mtime INTEGER, built_at TEXT, " +
+SHARED:db/GtSchema.kt:65:        exec(s, "CREATE TABLE IF NOT EXISTS reference_points (point_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, source_uid TEXT NOT NULL, " +
+SHARED:db/GtSchema.kt:66:            "name TEXT NOT NULL, fclass TEXT, population INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, geom_hash TEXT NOT NULL, ingested_at TEXT)")
+SHARED:db/GtSchema.kt:67:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_bbox ON reference_points(lat, lon)")
+SHARED:db/GtSchema.kt:68:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_fclass ON reference_points(fclass)")
+SHARED:db/GtSchema.kt:69:        exec(s, "CREATE UNIQUE INDEX IF NOT EXISTS ix_refpt_identity ON reference_points(geom_hash)")
+SHARED:db/GtSchema.kt:71:        if (!hasTable(d, "schema_version")) runFile(d, read("schema_extension_v3.sql"))
+SHARED:db/GtSchema.kt:73:            addColumn(d, "trail_properties", c, "TEXT")
+SHARED:db/GtSchema.kt:74:        exec(d, "CREATE INDEX IF NOT EXISTS idx_tp_source ON trail_properties(source_id, source_unique_id)")
+SHARED:db/GtSchema.kt:75:        exec(d, "CREATE TABLE IF NOT EXISTS area_downloads (download_id TEXT PRIMARY KEY, artifact_type TEXT NOT NULL, source_id TEXT, " +
+SHARED:db/GtSchema.kt:76:            "direction TEXT NOT NULL DEFAULT 'download', bounds_json TEXT NOT NULL, item_count INTEGER DEFAULT 0, ride_id TEXT, " +
+SHARED:db/GtSchema.kt:78:        exec(d, "CREATE INDEX IF NOT EXISTS idx_area_dl_type ON area_downloads(artifact_type, direction)")
+SHARED:db/GtSchema.kt:79:        exec(d, "CREATE INDEX IF NOT EXISTS idx_area_dl_ride ON area_downloads(ride_id)")
+SHARED:db/GtSchema.kt:80:        exec(d, "CREATE TABLE IF NOT EXISTS route_notes (note_id TEXT PRIMARY KEY, route_id TEXT NOT NULL, geom_hash TEXT, seq INTEGER DEFAULT 0, " +
+SHARED:db/GtSchema.kt:81:            "kind TEXT, at_mile REAL, lat REAL, lon REAL, title TEXT, body TEXT, payload TEXT, author TEXT DEFAULT 'generated', created_at TEXT NOT NULL)")
+SHARED:db/GtSchema.kt:82:        exec(d, "CREATE INDEX IF NOT EXISTS idx_route_notes_route ON route_notes(route_id, seq)")
+SHARED:db/GtSchema.kt:83:        exec(d, "CREATE INDEX IF NOT EXISTS idx_route_notes_hash ON route_notes(geom_hash)")
+SHARED:db/GtSchema.kt:84:        runFile(d, read("schema_device_additions.sql"))   // idempotent, as Android runs it every launch
+SHARED:db/GtSchema.kt:85:        exec(d, "CREATE TABLE IF NOT EXISTS ride_waypoints (ride_id TEXT NOT NULL, waypoint_id TEXT NOT NULL, seq INTEGER NOT NULL, " +
+SHARED:db/GtSchema.kt:90:    fun version(c: SQLiteConnection): Int { val st = c.prepare("PRAGMA user_version"); try { return if (st.step()) st.getLong(0).toInt() else 0 } finally { st.close() } }
+SHARED:db/GtSchema.kt:91:    private fun setVersion(c: SQLiteConnection, v: Int) = exec(c, "PRAGMA user_version = $v")
+SHARED:db/GtSchema.kt:92:    private fun exec(c: SQLiteConnection, sql: String) { val st = c.prepare(sql); try { st.step() } finally { st.close() } }
+SHARED:db/GtSchema.kt:93:    fun hasTable(c: SQLiteConnection, name: String): Boolean {
+SHARED:db/GtSchema.kt:94:        val st = c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+SHARED:db/GtSchema.kt:95:        try { st.bindText(1, name); return st.step() } finally { st.close() }
+SHARED:db/GtSchema.kt:97:    private fun hasColumn(c: SQLiteConnection, table: String, col: String): Boolean {
+SHARED:db/GtSchema.kt:98:        val st = c.prepare("PRAGMA table_info($table)")
+SHARED:db/GtSchema.kt:99:        try { while (st.step()) if (st.getText(1) == col) return true; return false } finally { st.close() }
+SHARED:db/GtSchema.kt:101:    private fun addColumn(c: SQLiteConnection, table: String, col: String, type: String) {
+SHARED:db/GtSchema.kt:102:        if (!hasTable(c, table) || hasColumn(c, table, col)) return
+SHARED:db/GtSchema.kt:103:        try { exec(c, "ALTER TABLE $table ADD COLUMN $col $type") } catch (e: Exception) { log.w { "STEP12 $table.$col: ${e.message}" } }
+SHARED:db/GtSchema.kt:105:    /** As SpatialDbManager.runSchemaFromAsset (2.7e): comment lines out, split on ';', each statement run, a failing one skipped. */
+SHARED:db/GtSchema.kt:106:    private fun runFile(c: SQLiteConnection, text: String) {
+SHARED:db/GtSchema.kt:107:        val sql = text.lines().filter { !it.trim().startsWith("--") }.joinToString("\n")
+SHARED:db/GtSchema.kt:108:        exec(c, "BEGIN")
+SHARED:db/GtSchema.kt:110:            for (raw in sql.split(";")) {
+SHARED:db/GtSchema.kt:111:                val st = raw.trim(); if (st.isEmpty()) continue
+SHARED:db/GtSchema.kt:112:                try { exec(c, "$st;") } catch (e: Exception) { log.w { "STEP12 skip: ${e.message} | ${st.take(60)}" } }
+SHARED:db/GtSchema.kt:114:            exec(c, "COMMIT")
+SHARED:db/GtSchema.kt:115:        } catch (e: Exception) { try { exec(c, "ROLLBACK") } catch (_: Exception) {}; throw e }
 SHARED:db/GtDb.kt:1:package com.grouptrack.shared.db
 SHARED:db/GtDb.kt:3:import androidx.sqlite.SQLiteConnection
 SHARED:db/GtDb.kt:6: * GTBATCH1A-2026-11-06: open a GroupTrack database the platform's way -- ONE SQLite per platform.
@@ -61877,6 +61884,152 @@ SHARED:mesh/grouptrack/GtAreaDraw.kt:164:                    "Up to " + tilesPer
 SHARED:mesh/grouptrack/GtAreaDraw.kt:165:                    color = Gt.text, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
 SHARED:mesh/grouptrack/GtAreaDraw.kt:167:                    GtButton("CANCEL", onCancel)
 SHARED:mesh/grouptrack/GtAreaDraw.kt:168:                    GtButton("REMOVE TILES", onRemove, emphasis = Gt.bad)
+SHARED:mesh/grouptrack/GtDrAuto.kt:1:package com.geeksville.mesh.grouptrack
+SHARED:mesh/grouptrack/GtDrAuto.kt:3:import androidx.compose.foundation.layout.Arrangement
+SHARED:mesh/grouptrack/GtDrAuto.kt:4:import androidx.compose.foundation.layout.Column
+SHARED:mesh/grouptrack/GtDrAuto.kt:5:import androidx.compose.foundation.layout.fillMaxWidth
+SHARED:mesh/grouptrack/GtDrAuto.kt:6:import androidx.compose.material3.LinearProgressIndicator
+SHARED:mesh/grouptrack/GtDrAuto.kt:7:import androidx.compose.material3.Text
+SHARED:mesh/grouptrack/GtDrAuto.kt:8:import androidx.compose.runtime.Composable
+SHARED:mesh/grouptrack/GtDrAuto.kt:9:import androidx.compose.runtime.LaunchedEffect
+SHARED:mesh/grouptrack/GtDrAuto.kt:10:import androidx.compose.runtime.mutableStateListOf
+SHARED:mesh/grouptrack/GtDrAuto.kt:11:import androidx.compose.runtime.mutableStateOf
+SHARED:mesh/grouptrack/GtDrAuto.kt:12:import androidx.compose.runtime.remember
+SHARED:mesh/grouptrack/GtDrAuto.kt:13:import androidx.compose.ui.Modifier
+SHARED:mesh/grouptrack/GtDrAuto.kt:14:import androidx.compose.ui.draw.alpha
+SHARED:mesh/grouptrack/GtDrAuto.kt:15:import androidx.compose.ui.text.font.FontFamily
+SHARED:mesh/grouptrack/GtDrAuto.kt:16:import androidx.compose.ui.text.font.FontWeight
+SHARED:mesh/grouptrack/GtDrAuto.kt:17:import androidx.compose.ui.unit.dp
+SHARED:mesh/grouptrack/GtDrAuto.kt:18:import androidx.compose.ui.unit.sp
+SHARED:mesh/grouptrack/GtDrAuto.kt:19:import com.geeksville.mesh.convoy.GtImportLane
+SHARED:mesh/grouptrack/GtDrAuto.kt:20:import com.geeksville.mesh.convoy.HomeStateImportController
+SHARED:mesh/grouptrack/GtDrAuto.kt:21:import com.grouptrack.shared.log.gtLogger
+SHARED:mesh/grouptrack/GtDrAuto.kt:22:import kotlinx.coroutines.delay
+SHARED:mesh/grouptrack/GtDrAuto.kt:23:import kotlinx.coroutines.withContext
+SHARED:mesh/grouptrack/GtDrAuto.kt:26: * DRAUTO-2026-12-24 (S6; Fred 12-24 09:34, 09:36): the DR restore in TWO MODES, shared by Android and the iPad.
+SHARED:mesh/grouptrack/GtDrAuto.kt:27: *  ASSISTED   -- the checklist (GtDrRestoreScreen): the rider restores an item or two, each with the import panel's questions.
+SHARED:mesh/grouptrack/GtDrAuto.kt:28: *  UNASSISTED -- every item restored by the system in the DR order, NO questions: each GPX file through the ONE import
+SHARED:mesh/grouptrack/GtDrAuto.kt:29: *                (GtGpxImport.importFiles) with no map downloads; rider trails come back as rider trails by their own trail mark and
+SHARED:mesh/grouptrack/GtDrAuto.kt:30: *                the DR file name (RIDERDR-2026-12-17); the maps row only queues the boxes (GtMapHost.recipeRestore), LAST. Each row
+SHARED:mesh/grouptrack/GtDrAuto.kt:31: *                starts only when the one above has finished (it holds the import lane to its last commit). A .gtdr runs at the next
+SHARED:mesh/grouptrack/GtDrAuto.kt:32: *                start (the restore-pending record + a restart); a .gtgx runs at once.
+SHARED:mesh/grouptrack/GtDrAuto.kt:35:    private val log = gtLogger("DrAuto")
+SHARED:mesh/grouptrack/GtDrAuto.kt:36:    const val MARK = "DRAUTO-2026-12-24"
+SHARED:mesh/grouptrack/GtDrAuto.kt:38:    private const val RECORD = "restore_pending.txt"
+SHARED:mesh/grouptrack/GtDrAuto.kt:39:    private fun fs() = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtDrAuto.kt:40:    private fun dir() = HomeStateImportController.env().paths.groupTrackRoot() / DIR
+SHARED:mesh/grouptrack/GtDrAuto.kt:42:    /** UNASSISTED .gtdr: the unpacked files and the record kept in the GroupTrack folder for the next start. false = not kept. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:43:    fun writePending(o: GtDrPack.Opened): Boolean = try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:45:        if (f.exists(d)) f.deleteRecursively(d)
+SHARED:mesh/grouptrack/GtDrAuto.kt:47:        for (it in o.items) f.copy(it.path, d / it.name)
+SHARED:mesh/grouptrack/GtDrAuto.kt:48:        f.write(d / RECORD) { writeUtf8((listOf(o.title) + o.items.map { it.name }).joinToString("\n") + "\n") }
+SHARED:mesh/grouptrack/GtDrAuto.kt:49:        log.i { "$MARK: restore pending -- ${o.title}, ${o.items.size} file(s) kept for the next start" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:51:    } catch (e: Exception) { log.e { "$MARK: could not keep the restore: ${e.message}" }; false }
+SHARED:mesh/grouptrack/GtDrAuto.kt:53:    /** The restore waiting for this start; null = none. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:54:    fun pending(): GtDrPack.Opened? = try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:55:        val f = fs(); val r = dir() / RECORD
+SHARED:mesh/grouptrack/GtDrAuto.kt:56:        if (!f.exists(r)) null else {
+SHARED:mesh/grouptrack/GtDrAuto.kt:57:            val lines = f.read(r) { readUtf8() }.lines().filter { it.isNotBlank() }
+SHARED:mesh/grouptrack/GtDrAuto.kt:58:            val items = lines.drop(1).map { n -> GtDrPack.Item(n, GtDrPack.label(n), dir() / n) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:59:                .filter { f.exists(it.path) }.sortedBy { GtDrPack.rank(it.name) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:60:            GtDrPack.Opened(lines.firstOrNull() ?: "GTDR", "", items, "")
+SHARED:mesh/grouptrack/GtDrAuto.kt:62:    } catch (e: Exception) { log.e { "$MARK: could not read the restore record: ${e.message}" }; null }
+SHARED:mesh/grouptrack/GtDrAuto.kt:64:    fun clearPending() {
+SHARED:mesh/grouptrack/GtDrAuto.kt:65:        try { fs().deleteRecursively(dir()); log.i { "$MARK: restore record cleared" } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:66:        catch (e: Exception) { log.e { "$MARK: could not clear the restore record: ${e.message}" } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:69:    /** One row, unassisted -- blocking, call on io while holding the lane. Returns the line shown under the row. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:70:    fun runRow(item: GtDrPack.Item, title: String, onLine: (String) -> Unit): String {
+SHARED:mesh/grouptrack/GtDrAuto.kt:71:        val rank = GtDrPack.rank(item.name)
+SHARED:mesh/grouptrack/GtDrAuto.kt:72:        if (rank == 4) return try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:73:            GtMapHost.recipeRestore(item.path.toString(), title.removePrefix("GTDR ").removePrefix("GTGX "))
+SHARED:mesh/grouptrack/GtDrAuto.kt:74:        } catch (e: Exception) { log.e { "$MARK: maps ${item.name}: ${e.message}" }; "Maps could not be queued: ${e.message}" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:75:        if (rank > 4) return "Not restored automatically \u2014 open this file again and choose ASSISTED to restore it."
+SHARED:mesh/grouptrack/GtDrAuto.kt:76:        val imp = com.geeksville.mesh.convoy.GtTrackImportHost.gpxImport() ?: return "Not restored \u2014 no database is open."
+SHARED:mesh/grouptrack/GtDrAuto.kt:79:        val work = HomeStateImportController.env().paths.cacheDir() / "dr_auto"
+SHARED:mesh/grouptrack/GtDrAuto.kt:80:        f.createDirectories(work)
+SHARED:mesh/grouptrack/GtDrAuto.kt:81:        val w = work / item.name
+SHARED:mesh/grouptrack/GtDrAuto.kt:82:        if (f.exists(w)) f.delete(w)
+SHARED:mesh/grouptrack/GtDrAuto.kt:83:        f.copy(item.path, w)
+SHARED:mesh/grouptrack/GtDrAuto.kt:85:        val table = when (rank) { 2 -> "waypoints"; 3 -> "routes"; else -> "" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:86:        fun count(): Int = if (table.isEmpty()) -1 else try { GtMapHost.backupRows(table).size } catch (e: Exception) { -1 }
+SHARED:mesh/grouptrack/GtDrAuto.kt:87:        val before = count()
+SHARED:mesh/grouptrack/GtDrAuto.kt:89:            imp.importFiles(listOf(w), "NO", "", setOf(item.name), emptyList(), false, onLine) { _, _ -> }
+SHARED:mesh/grouptrack/GtDrAuto.kt:90:        } finally { try { if (f.exists(w)) f.delete(w) } catch (e: Exception) { } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:91:        log.i { "$MARK: ${item.name} -- new ${t.new}, already here ${t.dupe}, merged ${t.aliased}, waypoints ${t.waypoints}, routes ${t.routes}, failed ${t.failed.size}" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:92:        val after = count()
+SHARED:mesh/grouptrack/GtDrAuto.kt:93:        if (table.isNotEmpty()) log.i { "$MARK: ${item.name} -- $table before $before, after $after" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:95:            if (table.isNotEmpty()) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:96:                append("${if (rank == 2) t.waypoints else t.routes} in the file")
+SHARED:mesh/grouptrack/GtDrAuto.kt:97:                if (before >= 0 && after >= 0) append(" \u00b7 ${after - before} new \u00b7 $after on this tablet")
+SHARED:mesh/grouptrack/GtDrAuto.kt:99:                append("${t.new} new, ${t.dupe} already here")
+SHARED:mesh/grouptrack/GtDrAuto.kt:100:                if (t.aliased > 0) append(", ${t.aliased} merged")
+SHARED:mesh/grouptrack/GtDrAuto.kt:102:            if (t.failed.isNotEmpty()) append(" \u00b7 ${t.failed.size} failed: " + t.failed.first())
+SHARED:mesh/grouptrack/GtDrAuto.kt:107:/** DRAUTO-2026-12-24 (Fred 09:36): the two modes, with the unassisted rules written on the screen the rider chooses from. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:109:fun GtDrModeChoice(o: GtDrPack.Opened, onPick: (String) -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:110:    val gx = o.title.startsWith("GTGX ")
+SHARED:mesh/grouptrack/GtDrAuto.kt:111:    val hasMaps = o.items.any { GtDrPack.rank(it.name) == 4 }
+SHARED:mesh/grouptrack/GtDrAuto.kt:112:    Text("How do you want to restore it?", color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:113:    Text("ASSISTED", color = Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:114:    Text("You choose what to restore \u2014 an item or two, or all of them \u2014 one at a time. Each one asks its questions as you go.",
+SHARED:mesh/grouptrack/GtDrAuto.kt:115:        color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtDrAuto.kt:116:    GtButton("ASSISTED", { onPick("assisted") })
+SHARED:mesh/grouptrack/GtDrAuto.kt:117:    Text("UNASSISTED", color = Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:118:    val rules = mutableListOf(
+SHARED:mesh/grouptrack/GtDrAuto.kt:119:        "Every item in this file is restored by GroupTrack OG, in order \u2014 rider trails, tracks, waypoints, routes \u2014 with no questions.",
+SHARED:mesh/grouptrack/GtDrAuto.kt:120:        "No maps are downloaded with the map features.",
+SHARED:mesh/grouptrack/GtDrAuto.kt:121:        "A progress screen shows each item as it runs. Each one starts only when the one before it has finished.")
+SHARED:mesh/grouptrack/GtDrAuto.kt:122:    if (hasMaps) rules.add("Maps are submitted to the download queue as the last step. They download in the background.")
+SHARED:mesh/grouptrack/GtDrAuto.kt:123:    if (!gx) rules.add(if (GtMapHost.canRestart()) "GroupTrack OG restarts, and the restore runs as it starts \u2014 before the map."
+SHARED:mesh/grouptrack/GtDrAuto.kt:124:        else "GroupTrack OG runs the restore as soon as you tap OK. If it is closed before it finishes, the restore carries on the next time it starts.")   // DRNOW-2026-12-24
+SHARED:mesh/grouptrack/GtDrAuto.kt:125:    rules.forEach { Text("\u2022 " + it, color = Gt.text, fontSize = 14.sp) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:126:    GtButton("UNASSISTED", { onPick("auto") })
+SHARED:mesh/grouptrack/GtDrAuto.kt:129:/** UNASSISTED chosen on the restore screen: a .gtgx runs now; a .gtdr is kept for the next start, then the restart. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:131:fun GtDrAutoOpened(o: GtDrPack.Opened, onDone: () -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:132:    if (o.title.startsWith("GTGX ")) { GtDrAutoRun(o, "DONE", onDone); return }
+SHARED:mesh/grouptrack/GtDrAuto.kt:133:    val saved = remember(o) { mutableStateOf<Boolean?>(null) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:134:    LaunchedEffect(o) { saved.value = withContext(GtMapHost.io()) { GtDrAuto.writePending(o) } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:135:    when (saved.value) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:136:        null -> Text("Preparing the restore\u2026", color = Gt.accent, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtDrAuto.kt:138:            Text("The restore could not be prepared. Open the file again and choose ASSISTED.", color = Gt.bad, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:139:            GtButton("CLOSE", onDone)
+SHARED:mesh/grouptrack/GtDrAuto.kt:141:        true -> if (GtMapHost.canRestart()) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:142:            Text("To restore your recovery data, GroupTrack OG restarts. The restore runs as it starts \u2014 before the map.",
+SHARED:mesh/grouptrack/GtDrAuto.kt:143:                color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtDrAuto.kt:144:            GtButton("OK \u2014 RESTART", { GtMapHost.restart() })
+SHARED:mesh/grouptrack/GtDrAuto.kt:145:        } else {   // DRNOW-2026-12-24: the iPad cannot restart itself -- OK runs the restore here, now; the record is the safety net
+SHARED:mesh/grouptrack/GtDrAuto.kt:146:            val go = remember(o) { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:147:            if (!go.value) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:148:                Text("To restore your recovery data, tap OK. GroupTrack OG restores everything in this file now, in order, with no questions. " +
+SHARED:mesh/grouptrack/GtDrAuto.kt:149:                    "If it is closed before it finishes, the restore carries on the next time it starts.", color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtDrAuto.kt:150:                GtButton("OK", { go.value = true })
+SHARED:mesh/grouptrack/GtDrAuto.kt:151:            } else GtDrAutoRun(o, "DONE") { GtDrAuto.clearPending(); onDone() }
+SHARED:mesh/grouptrack/GtDrAuto.kt:156:/** The unassisted progress screen: rows in the DR order, each greyed until the one above has finished. No questions. */
+SHARED:mesh/grouptrack/GtDrAuto.kt:158:fun GtDrAutoRun(o: GtDrPack.Opened, finishLabel: String, onFinished: () -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:159:    val said = remember(o) { mutableStateListOf<String>().apply { repeat(o.items.size) { add("") } } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:160:    val current = remember(o) { mutableStateOf(-1) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:161:    val line = remember(o) { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtDrAuto.kt:162:    val finished = remember(o) { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:164:        for ((i, it) in o.items.withIndex()) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:165:            current.value = i; line.value = ""
+SHARED:mesh/grouptrack/GtDrAuto.kt:166:            while (!GtImportLane.tryStart("restoring " + it.name)) delay(500)   // one import at a time (IMPORTLANE-2026-12-23)
+SHARED:mesh/grouptrack/GtDrAuto.kt:167:            said[i] = try { withContext(GtMapHost.io()) { GtDrAuto.runRow(it, o.title) { l -> line.value = l } } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:168:                catch (e: Exception) { "Not restored: ${e.message}" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:171:        current.value = -1; finished.value = true
+SHARED:mesh/grouptrack/GtDrAuto.kt:173:    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:174:        Text(if (finished.value) "Restore finished." else "Restoring \u2014 please wait, do not close GroupTrack OG.",
+SHARED:mesh/grouptrack/GtDrAuto.kt:175:            color = Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:176:        o.items.forEachIndexed { i, it ->
+SHARED:mesh/grouptrack/GtDrAuto.kt:177:            val done = said[i].isNotEmpty()
+SHARED:mesh/grouptrack/GtDrAuto.kt:178:            val running = current.value == i
+SHARED:mesh/grouptrack/GtDrAuto.kt:179:            Column(Modifier.fillMaxWidth().alpha(if (done || running) 1f else 0.4f)) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:180:                Text((if (done) "\u2611 " else if (running) "\u25B6 " else "\u2610 ") + (i + 1) + ". " + it.label,
+SHARED:mesh/grouptrack/GtDrAuto.kt:181:                    color = Gt.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrAuto.kt:182:                Text(it.name, color = Gt.dim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+SHARED:mesh/grouptrack/GtDrAuto.kt:183:                if (running) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:184:                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Gt.text)
+SHARED:mesh/grouptrack/GtDrAuto.kt:185:                    if (line.value.isNotEmpty()) Text(line.value, color = Gt.dim, fontSize = 12.sp, maxLines = 2)
+SHARED:mesh/grouptrack/GtDrAuto.kt:187:                if (done) Text(said[i], color = Gt.accent, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtDrAuto.kt:190:        if (finished.value) GtButton(finishLabel, onFinished)
 SHARED:mesh/grouptrack/GroupTrack.kt:1:package com.geeksville.mesh.grouptrack
 SHARED:mesh/grouptrack/GroupTrack.kt:3:import com.grouptrack.shared.help.GtHelpLinks   // SCAFFOLD-2026-11-19: the shared help table, directly
 SHARED:mesh/grouptrack/GroupTrack.kt:5:import androidx.compose.foundation.border
@@ -63601,233 +63754,237 @@ SHARED:mesh/grouptrack/GtMapLaunch.kt:74:    /** DBAUDIT-2026-11-03: the read-on
 SHARED:mesh/grouptrack/GtMapLaunch.kt:75:    var dbAudit: () -> Unit = { unset("dbAudit") }
 SHARED:mesh/grouptrack/GtMapLaunch.kt:76:    /** open MAP DOWNLOADS */
 SHARED:mesh/grouptrack/GtMapLaunch.kt:77:    var openQueue: () -> Unit = { unset("openQueue") }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:81: * MAPLAUNCH-2026-12-01: THE SHARED LAUNCH for the Map menu's rows. The row sets GtArea.ready (the same line on both platforms);
-SHARED:mesh/grouptrack/GtMapLaunch.kt:82: * this draws the screen. Android's AreaDraw.kt and the iPad's map both call it -- one copy of which screen a row opens and what
-SHARED:mesh/grouptrack/GtMapLaunch.kt:83: * closing it does. The import rows go on through GtImportLaunch.
-SHARED:mesh/grouptrack/GtMapLaunch.kt:86:fun GtMapLaunch() {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:87:    val done = { GtArea.ready.value = "" }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:89:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:90:    when (GtArea.ready.value) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:91:        "download" -> {   // map.dl_area -- AREADL-2026-11-25
-SHARED:mesh/grouptrack/GtMapLaunch.kt:92:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:93:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:94:            GtDownloadAreaConfirm(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:95:                box = b, estimatedTiles = est, replace = GtDlDefaults.replace(h.settings()),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:97:                    done()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:98:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:99:                        withContext(h.io()) { h.queueArea(b, rep) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:100:                        GtRouteLaunch.toast("Download queued \u2014 " + est + " tiles. See MAP DOWNLOADS.")   // MAPOPEN-2026-10-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:103:                onCancel = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:106:        "corridor" -> {   // CARDHOST-2026-12-17: the details card's SAVE MAPS -- ONE corridor through the shared confirm and corridor queue
-SHARED:mesh/grouptrack/GtMapLaunch.kt:107:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:108:            val hash = GtArea.corridorHash.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:109:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:110:            GtDownloadAreaConfirm(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:111:                box = b, estimatedTiles = est, replace = GtDlDefaults.replace(h.settings()),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:113:                    done(); GtArea.corridorHash.value = ""
-SHARED:mesh/grouptrack/GtMapLaunch.kt:114:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:115:                        val r = withContext(h.io()) { h.queueCorridors(listOf(hash), rep) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:116:                        GtRouteLaunch.toast(if (r.first == 0) "Nothing queued \u2014 no geometry stored for this item"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:117:                            else "Queued " + r.first + " job(s), " + r.second + " tiles. See MAP DOWNLOADS.")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:120:                onCancel = { done(); GtArea.corridorHash.value = "" },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:123:        "remove" -> {   // map.rm_area -- AREARM-2026-11-25
-SHARED:mesh/grouptrack/GtMapLaunch.kt:124:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:125:            val n = remember(b) { GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:126:            GtRemoveAreaConfirm(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:129:                    done()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:130:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:131:                        withContext(h.io()) { h.removeArea(b) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:132:                        GtRouteLaunch.toast("Removing tiles in this area \u2014 see MAP DOWNLOADS.")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:135:                onCancel = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:138:        "tracks" -> {   // map.dl_tracks -- DLTRACKS-2026-11-25: no box, straight from the menu
-SHARED:mesh/grouptrack/GtMapLaunch.kt:139:            var rows by remember { mutableStateOf<List<TrackPickInfo>?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:140:            LaunchedEffect(Unit) { rows = withContext(h.io()) { h.trackRows() } }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:141:            val all = rows ?: return   // still reading the tracks
-SHARED:mesh/grouptrack/GtMapLaunch.kt:142:            GtDownloadTracksPanel(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:143:                tracks = all, replace = GtDlDefaults.replace(h.settings()),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:144:                onProceed = { hashes, rep ->
-SHARED:mesh/grouptrack/GtMapLaunch.kt:145:                    done()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:146:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:147:                        val r = withContext(h.io()) { h.queueCorridors(hashes, rep) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:148:                        GtRouteLaunch.toast(if (r.third > 0) "Queued " + r.first + " job(s), " + r.second + " tiles - " + r.third +
-SHARED:mesh/grouptrack/GtMapLaunch.kt:149:                            " track(s) skipped (no geometry)" else "Queued " + r.first + " job(s), " + r.second + " tiles")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:152:                onCancel = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:155:        "recipes" -> {   // map.recipes -- GTRECIPES-2026-10-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:156:            var rows by remember { mutableStateOf<Pair<List<GtRecipeRow>, List<GtRecipeRow>>?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:157:            val sentToMe = remember { h.recipeTakePick() }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:158:            LaunchedEffect(Unit) { rows = withContext(h.io()) { h.recipeRows() } }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:159:            GtRecipesPanel(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:160:                rows = rows, sentToMe = sentToMe,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:161:                estimateOf = { p -> withContext(h.io()) { h.recipeEstimate(p) } },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:162:                replaceLine = h.recipeReplaceLine(),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:163:                onRestore = { p, label -> withContext(h.io()) { h.recipeRestore(p, label) } },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:164:                onQueued = { m -> GtRouteLaunch.toast(m); h.openQueue(); done() },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:165:                onSend = { p, label -> h.recipeSend(p, label) },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:166:                onClose = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:169:        "backup" -> GtBackupScreen(done)   // map.backup -- BACKUPDR-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:170:        "drrestore" -> GtDrRestoreScreen(done)   // DRZIP-2026-12-04: a tapped GTDR -- unpack + the restore checklist
-SHARED:mesh/grouptrack/GtMapLaunch.kt:171:        "exportall" -> GtExportFeaturesPanel(done)   // map.export_all -- EXPORTSHARE-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:172:        "bystate" -> GtStateCountsScreen(done)   // map.imported -- STATECOUNTS-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:173:        "rmfeat" -> GtRemoveFeaturesScreen(GtArea.box.value, done)   // map.rm_feat, the drawn box -- TRAILCLEAN2-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:174:        "radius" -> GtAreaRadiusScreen(done)   // map.flyover -- ARERADIUS2-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:175:        "trailsrc" -> GtTrailSourcesScreen(done)   // map.trailsrc -- TRAILCLEAN2-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:176:        "features" -> {   // map.features -- SAVEDFEAT2-2026-12-01: the shared picker over GroupTrack Map Features, in the standard frame
-SHARED:mesh/grouptrack/GtMapLaunch.kt:177:            androidx.compose.ui.window.Dialog(onDismissRequest = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:178:                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:179:                GtScreenFrame("Work with exported map features", "map.features", done) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:180:                    com.geeksville.mesh.convoy.GtFilePickerBody(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:181:                        family = com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES, showImport = false) { }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:185:        "rider" -> {   // map.ridertrails -- RIDERSYNC-2026-12-01: create trails from tracks, the shared dialog over the shared engine
-SHARED:mesh/grouptrack/GtMapLaunch.kt:186:            var status by remember { mutableStateOf("") }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:187:            var running by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:188:            var result by remember { mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:189:            com.geeksville.mesh.convoy.RiderTrailsDialog(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:190:                status = status, result = result, running = running,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:192:                    running = true; status = "starting\u2026"; result = null
-SHARED:mesh/grouptrack/GtMapLaunch.kt:193:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:194:                        result = withContext(h.io()) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:195:                            com.geeksville.mesh.convoy.GtTrackImportHost.rider()?.scanAll { d, t -> status = "scanning track $d of $t" }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:196:                                ?: com.grouptrack.shared.rider.GtRiderTrails.Result(0, 0, 0.0, 0, 0, 0, 0, 0.0)   // no database (2.7e)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:198:                        running = false; status = ""
-SHARED:mesh/grouptrack/GtMapLaunch.kt:201:                onClose = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:204:        "sync" -> {   // map.synctracks -- RIDERSYNC-2026-12-01: resync tracks with their files, the shared dialog over the shared engine
-SHARED:mesh/grouptrack/GtMapLaunch.kt:205:            var lines by remember { mutableStateOf(listOf<String>()) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:206:            var running by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:207:            var result by remember { mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:208:            com.geeksville.mesh.convoy.SyncTracksDialog(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:209:                syncLines = lines, syncResult = result, syncRunning = running,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:211:                    running = true; lines = listOf("\u2014 starting sync \u2014"); result = null
-SHARED:mesh/grouptrack/GtMapLaunch.kt:212:                    scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:213:                        result = withContext(h.io()) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:214:                            com.geeksville.mesh.convoy.GtTrackImportHost.tracks()?.syncTracksFromFiles { l -> lines = lines + l }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:215:                                ?: com.grouptrack.shared.track.GtTracks.TrackSyncResult(0, 0, 0, 0, emptyList())   // no database (2.7e)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:217:                        running = false
-SHARED:mesh/grouptrack/GtMapLaunch.kt:220:                onClose = done,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:223:        else -> GtImportLaunch()   // the import rows (state, area, files, Downloads)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:227:/** EXPORTSHARE-2026-12-01: the export types, in export order (ExportAll.kt TYPES). */
-SHARED:mesh/grouptrack/GtMapLaunch.kt:228:private val EXPORT_TYPES = listOf("routes" to "routes", "tracks" to "tracks", "waypoints" to "waypoints", "trails" to "rider trails")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:230:/** a name a file system takes, ending .gpx (GtArtifactFiles.safeGpxName's rule) */
-SHARED:mesh/grouptrack/GtMapLaunch.kt:231:private fun exportFileName(n: String): String {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:237:/** "x.gpx" taken -> "x (2).gpx", "x (3).gpx" ... the first free one */
-SHARED:mesh/grouptrack/GtMapLaunch.kt:238:private fun keepBothName(name: String, taken: Set<String>): String {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:239:    val base = name.removeSuffix(".gpx"); var i = 2
-SHARED:mesh/grouptrack/GtMapLaunch.kt:240:    while ("$base ($i).gpx" in taken) i++
-SHARED:mesh/grouptrack/GtMapLaunch.kt:241:    return "$base ($i).gpx"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:245: * EXPORTSHARE-2026-12-01 + EXPORTCONFIRM5-2026-12-01: Map > Export map features -- the SHARED screen. Each type's row carries its
-SHARED:mesh/grouptrack/GtMapLaunch.kt:246: * file name beside it (default with date and time, editable when ticked); EXPORT saves, asks about a taken name, and the screen
-SHARED:mesh/grouptrack/GtMapLaunch.kt:247: * stays up listing what it saved until DONE.
-SHARED:mesh/grouptrack/GtMapLaunch.kt:250:private fun GtExportFeaturesPanel(onDone: () -> Unit) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:252:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:253:    val stamp = remember {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:254:        com.grouptrack.shared.text.GtTime.local(com.geeksville.mesh.convoy.HomeStateImportController.env().clock.localNow(), "yyyy-MM-dd_HHmm")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:256:    var picked by remember { mutableStateOf(setOf<String>()) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:257:    var names by remember { mutableStateOf(EXPORT_TYPES.associate { (k, _) -> k to "GroupTrack_" + k.uppercase() + "_" + stamp }) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:258:    var handles by remember { mutableStateOf(listOf<String>()) }   // the saved files, for SHARE
-SHARED:mesh/grouptrack/GtMapLaunch.kt:259:    var busy by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:260:    var clash by remember { mutableStateOf(listOf<String>()) }    // non-empty = the REPLACE / KEEP BOTH question is up
-SHARED:mesh/grouptrack/GtMapLaunch.kt:261:    var saved by remember { mutableStateOf<List<String>?>(null) } // non-null = the confirmation is up
-SHARED:mesh/grouptrack/GtMapLaunch.kt:262:    var packing by remember { mutableStateOf("") }   // STREAMPACK-2026-12-23 (Fred 09:34): the progress line while the .gtgx is built
-SHARED:mesh/grouptrack/GtMapLaunch.kt:263:    var forGt by remember { mutableStateOf(true) }   // EXPORTZIP-2026-12-23 (Fred 09:55): true = a GroupTrack user (.gtgx), false = another app (.zip)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:266:    fun doExport(replace: Boolean) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:267:        busy = true; packing = "Packing\u2026"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:268:        scope.launch {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:269:            val written: List<Pair<String, String>> = withContext(h.io()) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:272:                    val tmp = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:273:                    val gx = if (forGt) GtDrFormat.Writer(okio.FileSystem.SYSTEM, tmp, GtDrFormat.SIGNATURE_GX, "GTGX " + stamp) else null
-SHARED:mesh/grouptrack/GtMapLaunch.kt:274:                    val zw = if (forGt) null else GtZipWriter(okio.FileSystem.SYSTEM, tmp, stamp)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:275:                    fun addMember(name: String, produce: (okio.BufferedSink) -> Int): Int = gx?.member(name, produce) ?: zw?.member(name, produce) ?: 0
-SHARED:mesh/grouptrack/GtMapLaunch.kt:276:                    val lines = ArrayList<String>()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:277:                    for ((type, label) in EXPORT_TYPES) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:278:                        if (type !in picked) continue
-SHARED:mesh/grouptrack/GtMapLaunch.kt:280:                        val member = if (type == "trails" && forGt) com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:281:                            else exportFileName(names[type] ?: type)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:282:                        val n = addMember(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:283:                        if (n > 0) lines.add(member + "  \u2014  " + n + " " + label)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:285:                    if (gx?.isEmpty ?: zw?.isEmpty ?: true) emptyList()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:287:                        packing = "Saving the file\u2026"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:288:                        val fileName = "GroupTrack_features_" + stamp + (if (forGt) ".gtgx" else ".zip")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:289:                        val bytes = gx?.finish() ?: zw?.finish() ?: ByteArray(0)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:290:                        val handle = h.saveGtdr(fileName, bytes)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:291:                        if (handle == null) emptyList() else listOf(fileName to handle) + lines.map { it to "" }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:294:                    com.grouptrack.shared.log.gtLogger("Export").e { "GTGX-2026-12-23: export failed: ${e.message}" }; emptyList()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:297:            busy = false; packing = ""
-SHARED:mesh/grouptrack/GtMapLaunch.kt:298:            handles = written.map { it.second }.filter { it.isNotEmpty() }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:299:            saved = written.map { it.first }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:300:            if (handles.isNotEmpty()) com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
-SHARED:mesh/grouptrack/GtMapLaunch.kt:301:                "Attached: " + written.first().first + " \u2014 map features from GroupTrack OG.\n\n" +
-SHARED:mesh/grouptrack/GtMapLaunch.kt:302:                    (if (forGt) "Open it on a tablet running GroupTrack OG to bring them in."
-SHARED:mesh/grouptrack/GtMapLaunch.kt:303:                     else "It is a standard .zip of GPX files \u2014 unzip it and open the .gpx files in your map app (onX, Gaia, Garmin and others)."))   // EXPORTZIP-2026-12-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:307:    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDone() },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:308:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:309:        GtScreenFrame("Export map features", "map.export_all", onDone, note = if (busy) packing.ifEmpty { "Exporting \u2014 leave this open" } else "") {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:310:            androidx.compose.foundation.layout.Column(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:311:                androidx.compose.ui.Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:312:                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:313:                val done = saved
-SHARED:mesh/grouptrack/GtMapLaunch.kt:314:                if (done != null) {   // the confirmation -- the screen stays up until DONE
-SHARED:mesh/grouptrack/GtMapLaunch.kt:315:                    androidx.compose.material3.Text(if (done.isEmpty()) "Nothing was exported — none of the ticked types have anything on this tablet yet."
-SHARED:mesh/grouptrack/GtMapLaunch.kt:316:                        else if (forGt) "Packed into one GroupTrack file (.gtgx), saved in your GroupTrack folder, and your email opened:"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:317:                        else "Packed into one .zip of GPX files for other apps, saved in your GroupTrack folder, and your email opened:", color = Gt.text, fontSize = 14.sp)   // EXPORTZIP-2026-12-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:318:                    done.forEach { n -> androidx.compose.material3.Text("• " + n, color = Gt.accent, fontSize = 14.sp,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:319:                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:320:                    if (done.isNotEmpty()) androidx.compose.material3.Text("Rename, share or delete them in Work with exported map features.",
-SHARED:mesh/grouptrack/GtMapLaunch.kt:321:                        color = Gt.dim, fontSize = 13.sp)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:322:                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:323:                        if (done.isNotEmpty()) GtButton("SHARE", {   // the files just saved -- the picker's SHARE (emailAll)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:324:                            com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
-SHARED:mesh/grouptrack/GtMapLaunch.kt:325:                                "Attached: " + done.joinToString(", ") + ", exported from GroupTrack OG.\n\n" +
-SHARED:mesh/grouptrack/GtMapLaunch.kt:326:                                    "Open an attachment on a tablet running GroupTrack OG to bring it in.")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:328:                        GtButton("DONE", onDone)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:332:                    androidx.compose.material3.Text("WHO IS IT FOR?", color = Gt.text, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:333:                    listOf(true to "A GroupTrack user \u2014 one .gtgx file; GroupTrack OG opens it on their tablet",
-SHARED:mesh/grouptrack/GtMapLaunch.kt:334:                        false to "Another app (onX, Gaia, Garmin, a computer) \u2014 one .zip of plain GPX files").forEach { (v, text) ->
-SHARED:mesh/grouptrack/GtMapLaunch.kt:335:                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:336:                            modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable(enabled = !busy) { forGt = v }) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:337:                            androidx.compose.material3.RadioButton(selected = forGt == v, onClick = { forGt = v }, enabled = !busy,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:338:                                colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Gt.accent, unselectedColor = Gt.text))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:339:                            androidx.compose.material3.Text(text, color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:342:                    androidx.compose.material3.Text("Tick what to export. Everything ticked is packed into ONE file " +
-SHARED:mesh/grouptrack/GtMapLaunch.kt:343:                        (if (forGt) "(.gtgx)" else "(.zip)") + " and your email opens with it attached. Each type keeps the name beside it inside the file.",
-SHARED:mesh/grouptrack/GtMapLaunch.kt:344:                        color = Gt.text, fontSize = 13.sp)   // GTGX-2026-12-23 / EXPORTZIP-2026-12-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:345:                    if (busy) androidx.compose.material3.Text(packing, color = Gt.accent, fontSize = 14.sp)   // STREAMPACK-2026-12-23
-SHARED:mesh/grouptrack/GtMapLaunch.kt:347:                    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:348:                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(48.dp))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:349:                        androidx.compose.material3.Text("TYPE", color = Gt.text, fontSize = 12.sp,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:350:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = androidx.compose.ui.Modifier.width(120.dp))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:351:                        androidx.compose.material3.Text("FILE NAME ASSIGNED", color = Gt.text, fontSize = 12.sp,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:352:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:354:                    EXPORT_TYPES.forEach { (key, label) ->
-SHARED:mesh/grouptrack/GtMapLaunch.kt:355:                        val on = key in picked
-SHARED:mesh/grouptrack/GtMapLaunch.kt:356:                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:357:                            modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:358:                            androidx.compose.material3.Checkbox(checked = on, enabled = !busy,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:359:                                onCheckedChange = { v -> picked = if (v) picked + key else picked - key },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:360:                                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Gt.accent, uncheckedColor = Gt.text, checkmarkColor = Gt.panel))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:361:                            androidx.compose.material3.Text(label, color = Gt.text, fontSize = 14.sp,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:362:                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:363:                                modifier = androidx.compose.ui.Modifier.width(120.dp))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:364:                            GtTextField(names[key] ?: "", { v -> names = names + (key to v) },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:365:                                androidx.compose.ui.Modifier.weight(1f), suffix = ".gpx", enabled = on && !busy)   // TEXTFIELD-2026-12-01
-SHARED:mesh/grouptrack/GtMapLaunch.kt:368:                    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 8.dp),
-SHARED:mesh/grouptrack/GtMapLaunch.kt:369:                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:370:                        GtButton("SELECT ALL", { picked = EXPORT_TYPES.map { it.first }.toSet() }, enabled = !busy && picked.size < EXPORT_TYPES.size)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:371:                        GtButton("EXPORT", { doExport(false) }, enabled = !busy && picked.isNotEmpty())   // GTGX-2026-12-23: one new .gtgx -- no name clash to ask about
-SHARED:mesh/grouptrack/GtMapLaunch.kt:377:    if (clash.isNotEmpty()) androidx.compose.material3.AlertDialog(
-SHARED:mesh/grouptrack/GtMapLaunch.kt:379:        title = { androidx.compose.material3.Text("Already in GroupTrack Map Features") },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:380:        text = { androidx.compose.material3.Text(clash.joinToString("\n") +
-SHARED:mesh/grouptrack/GtMapLaunch.kt:381:            "\n\nREPLACE overwrites the file(s) above. KEEP BOTH saves the new one(s) with (2) added to the name.") },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:382:        confirmButton = { GtButton("KEEP BOTH", { clash = emptyList(); doExport(false) }) },
-SHARED:mesh/grouptrack/GtMapLaunch.kt:384:            androidx.compose.foundation.layout.Row {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:385:                androidx.compose.material3.TextButton(onClick = { clash = emptyList(); doExport(true) }) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:386:                    androidx.compose.material3.Text("REPLACE", color = Gt.bad) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:387:                androidx.compose.material3.TextButton(onClick = { clash = emptyList() }) { androidx.compose.material3.Text("CANCEL") }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:394:private fun ExportTickRow(label: String, on: Boolean, enabled: Boolean, set: (Boolean) -> Unit) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:395:    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:396:        modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable(enabled = enabled) { set(!on) }.padding(vertical = 4.dp)) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:397:        androidx.compose.material3.Checkbox(checked = on, onCheckedChange = set, enabled = enabled,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:398:            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Gt.accent, uncheckedColor = Gt.text, checkmarkColor = Gt.panel))
-SHARED:mesh/grouptrack/GtMapLaunch.kt:399:        androidx.compose.material3.Text(label, color = Gt.text, fontSize = 14.sp,
-SHARED:mesh/grouptrack/GtMapLaunch.kt:400:            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:78:    /** DRAUTO-2026-12-24: true = the platform restarts itself ([restart]); the iPad cannot (Apple), the rider closes and reopens it */
+SHARED:mesh/grouptrack/GtMapLaunch.kt:79:    var canRestart: () -> Boolean = { unset("canRestart") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:80:    /** DRAUTO-2026-12-24: end GroupTrack and start it again (Android); never returns there */
+SHARED:mesh/grouptrack/GtMapLaunch.kt:81:    var restart: () -> Unit = { unset("restart") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:85: * MAPLAUNCH-2026-12-01: THE SHARED LAUNCH for the Map menu's rows. The row sets GtArea.ready (the same line on both platforms);
+SHARED:mesh/grouptrack/GtMapLaunch.kt:86: * this draws the screen. Android's AreaDraw.kt and the iPad's map both call it -- one copy of which screen a row opens and what
+SHARED:mesh/grouptrack/GtMapLaunch.kt:87: * closing it does. The import rows go on through GtImportLaunch.
+SHARED:mesh/grouptrack/GtMapLaunch.kt:90:fun GtMapLaunch() {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:91:    val done = { GtArea.ready.value = "" }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:93:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:94:    when (GtArea.ready.value) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:95:        "download" -> {   // map.dl_area -- AREADL-2026-11-25
+SHARED:mesh/grouptrack/GtMapLaunch.kt:96:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:97:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:98:            GtDownloadAreaConfirm(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:99:                box = b, estimatedTiles = est, replace = GtDlDefaults.replace(h.settings()),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:101:                    done()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:102:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:103:                        withContext(h.io()) { h.queueArea(b, rep) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:104:                        GtRouteLaunch.toast("Download queued \u2014 " + est + " tiles. See MAP DOWNLOADS.")   // MAPOPEN-2026-10-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:107:                onCancel = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:110:        "corridor" -> {   // CARDHOST-2026-12-17: the details card's SAVE MAPS -- ONE corridor through the shared confirm and corridor queue
+SHARED:mesh/grouptrack/GtMapLaunch.kt:111:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:112:            val hash = GtArea.corridorHash.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:113:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:114:            GtDownloadAreaConfirm(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:115:                box = b, estimatedTiles = est, replace = GtDlDefaults.replace(h.settings()),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:117:                    done(); GtArea.corridorHash.value = ""
+SHARED:mesh/grouptrack/GtMapLaunch.kt:118:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:119:                        val r = withContext(h.io()) { h.queueCorridors(listOf(hash), rep) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:120:                        GtRouteLaunch.toast(if (r.first == 0) "Nothing queued \u2014 no geometry stored for this item"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:121:                            else "Queued " + r.first + " job(s), " + r.second + " tiles. See MAP DOWNLOADS.")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:124:                onCancel = { done(); GtArea.corridorHash.value = "" },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:127:        "remove" -> {   // map.rm_area -- AREARM-2026-11-25
+SHARED:mesh/grouptrack/GtMapLaunch.kt:128:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:129:            val n = remember(b) { GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:130:            GtRemoveAreaConfirm(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:133:                    done()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:134:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:135:                        withContext(h.io()) { h.removeArea(b) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:136:                        GtRouteLaunch.toast("Removing tiles in this area \u2014 see MAP DOWNLOADS.")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:139:                onCancel = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:142:        "tracks" -> {   // map.dl_tracks -- DLTRACKS-2026-11-25: no box, straight from the menu
+SHARED:mesh/grouptrack/GtMapLaunch.kt:143:            var rows by remember { mutableStateOf<List<TrackPickInfo>?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:144:            LaunchedEffect(Unit) { rows = withContext(h.io()) { h.trackRows() } }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:145:            val all = rows ?: return   // still reading the tracks
+SHARED:mesh/grouptrack/GtMapLaunch.kt:146:            GtDownloadTracksPanel(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:147:                tracks = all, replace = GtDlDefaults.replace(h.settings()),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:148:                onProceed = { hashes, rep ->
+SHARED:mesh/grouptrack/GtMapLaunch.kt:149:                    done()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:150:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:151:                        val r = withContext(h.io()) { h.queueCorridors(hashes, rep) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:152:                        GtRouteLaunch.toast(if (r.third > 0) "Queued " + r.first + " job(s), " + r.second + " tiles - " + r.third +
+SHARED:mesh/grouptrack/GtMapLaunch.kt:153:                            " track(s) skipped (no geometry)" else "Queued " + r.first + " job(s), " + r.second + " tiles")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:156:                onCancel = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:159:        "recipes" -> {   // map.recipes -- GTRECIPES-2026-10-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:160:            var rows by remember { mutableStateOf<Pair<List<GtRecipeRow>, List<GtRecipeRow>>?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:161:            val sentToMe = remember { h.recipeTakePick() }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:162:            LaunchedEffect(Unit) { rows = withContext(h.io()) { h.recipeRows() } }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:163:            GtRecipesPanel(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:164:                rows = rows, sentToMe = sentToMe,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:165:                estimateOf = { p -> withContext(h.io()) { h.recipeEstimate(p) } },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:166:                replaceLine = h.recipeReplaceLine(),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:167:                onRestore = { p, label -> withContext(h.io()) { h.recipeRestore(p, label) } },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:168:                onQueued = { m -> GtRouteLaunch.toast(m); h.openQueue(); done() },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:169:                onSend = { p, label -> h.recipeSend(p, label) },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:170:                onClose = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:173:        "backup" -> GtBackupScreen(done)   // map.backup -- BACKUPDR-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:174:        "drrestore" -> GtDrRestoreScreen(done)   // DRZIP-2026-12-04: a tapped GTDR -- unpack + the restore checklist
+SHARED:mesh/grouptrack/GtMapLaunch.kt:175:        "exportall" -> GtExportFeaturesPanel(done)   // map.export_all -- EXPORTSHARE-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:176:        "bystate" -> GtStateCountsScreen(done)   // map.imported -- STATECOUNTS-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:177:        "rmfeat" -> GtRemoveFeaturesScreen(GtArea.box.value, done)   // map.rm_feat, the drawn box -- TRAILCLEAN2-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:178:        "radius" -> GtAreaRadiusScreen(done)   // map.flyover -- ARERADIUS2-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:179:        "trailsrc" -> GtTrailSourcesScreen(done)   // map.trailsrc -- TRAILCLEAN2-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:180:        "features" -> {   // map.features -- SAVEDFEAT2-2026-12-01: the shared picker over GroupTrack Map Features, in the standard frame
+SHARED:mesh/grouptrack/GtMapLaunch.kt:181:            androidx.compose.ui.window.Dialog(onDismissRequest = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:182:                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:183:                GtScreenFrame("Work with exported map features", "map.features", done) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:184:                    com.geeksville.mesh.convoy.GtFilePickerBody(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:185:                        family = com.geeksville.mesh.convoy.GtFileFamily.MAP_FEATURES, showImport = false) { }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:189:        "rider" -> {   // map.ridertrails -- RIDERSYNC-2026-12-01: create trails from tracks, the shared dialog over the shared engine
+SHARED:mesh/grouptrack/GtMapLaunch.kt:190:            var status by remember { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:191:            var running by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:192:            var result by remember { mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:193:            com.geeksville.mesh.convoy.RiderTrailsDialog(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:194:                status = status, result = result, running = running,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:196:                    running = true; status = "starting\u2026"; result = null
+SHARED:mesh/grouptrack/GtMapLaunch.kt:197:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:198:                        result = withContext(h.io()) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:199:                            com.geeksville.mesh.convoy.GtTrackImportHost.rider()?.scanAll { d, t -> status = "scanning track $d of $t" }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:200:                                ?: com.grouptrack.shared.rider.GtRiderTrails.Result(0, 0, 0.0, 0, 0, 0, 0, 0.0)   // no database (2.7e)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:202:                        running = false; status = ""
+SHARED:mesh/grouptrack/GtMapLaunch.kt:205:                onClose = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:208:        "sync" -> {   // map.synctracks -- RIDERSYNC-2026-12-01: resync tracks with their files, the shared dialog over the shared engine
+SHARED:mesh/grouptrack/GtMapLaunch.kt:209:            var lines by remember { mutableStateOf(listOf<String>()) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:210:            var running by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:211:            var result by remember { mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:212:            com.geeksville.mesh.convoy.SyncTracksDialog(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:213:                syncLines = lines, syncResult = result, syncRunning = running,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:215:                    running = true; lines = listOf("\u2014 starting sync \u2014"); result = null
+SHARED:mesh/grouptrack/GtMapLaunch.kt:216:                    scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:217:                        result = withContext(h.io()) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:218:                            com.geeksville.mesh.convoy.GtTrackImportHost.tracks()?.syncTracksFromFiles { l -> lines = lines + l }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:219:                                ?: com.grouptrack.shared.track.GtTracks.TrackSyncResult(0, 0, 0, 0, emptyList())   // no database (2.7e)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:221:                        running = false
+SHARED:mesh/grouptrack/GtMapLaunch.kt:224:                onClose = done,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:227:        else -> GtImportLaunch()   // the import rows (state, area, files, Downloads)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:231:/** EXPORTSHARE-2026-12-01: the export types, in export order (ExportAll.kt TYPES). */
+SHARED:mesh/grouptrack/GtMapLaunch.kt:232:private val EXPORT_TYPES = listOf("routes" to "routes", "tracks" to "tracks", "waypoints" to "waypoints", "trails" to "rider trails")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:234:/** a name a file system takes, ending .gpx (GtArtifactFiles.safeGpxName's rule) */
+SHARED:mesh/grouptrack/GtMapLaunch.kt:235:private fun exportFileName(n: String): String {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:241:/** "x.gpx" taken -> "x (2).gpx", "x (3).gpx" ... the first free one */
+SHARED:mesh/grouptrack/GtMapLaunch.kt:242:private fun keepBothName(name: String, taken: Set<String>): String {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:243:    val base = name.removeSuffix(".gpx"); var i = 2
+SHARED:mesh/grouptrack/GtMapLaunch.kt:244:    while ("$base ($i).gpx" in taken) i++
+SHARED:mesh/grouptrack/GtMapLaunch.kt:245:    return "$base ($i).gpx"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:249: * EXPORTSHARE-2026-12-01 + EXPORTCONFIRM5-2026-12-01: Map > Export map features -- the SHARED screen. Each type's row carries its
+SHARED:mesh/grouptrack/GtMapLaunch.kt:250: * file name beside it (default with date and time, editable when ticked); EXPORT saves, asks about a taken name, and the screen
+SHARED:mesh/grouptrack/GtMapLaunch.kt:251: * stays up listing what it saved until DONE.
+SHARED:mesh/grouptrack/GtMapLaunch.kt:254:private fun GtExportFeaturesPanel(onDone: () -> Unit) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:256:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:257:    val stamp = remember {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:258:        com.grouptrack.shared.text.GtTime.local(com.geeksville.mesh.convoy.HomeStateImportController.env().clock.localNow(), "yyyy-MM-dd_HHmm")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:260:    var picked by remember { mutableStateOf(setOf<String>()) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:261:    var names by remember { mutableStateOf(EXPORT_TYPES.associate { (k, _) -> k to "GroupTrack_" + k.uppercase() + "_" + stamp }) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:262:    var handles by remember { mutableStateOf(listOf<String>()) }   // the saved files, for SHARE
+SHARED:mesh/grouptrack/GtMapLaunch.kt:263:    var busy by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:264:    var clash by remember { mutableStateOf(listOf<String>()) }    // non-empty = the REPLACE / KEEP BOTH question is up
+SHARED:mesh/grouptrack/GtMapLaunch.kt:265:    var saved by remember { mutableStateOf<List<String>?>(null) } // non-null = the confirmation is up
+SHARED:mesh/grouptrack/GtMapLaunch.kt:266:    var packing by remember { mutableStateOf("") }   // STREAMPACK-2026-12-23 (Fred 09:34): the progress line while the .gtgx is built
+SHARED:mesh/grouptrack/GtMapLaunch.kt:267:    var forGt by remember { mutableStateOf(true) }   // EXPORTZIP-2026-12-23 (Fred 09:55): true = a GroupTrack user (.gtgx), false = another app (.zip)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:270:    fun doExport(replace: Boolean) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:271:        busy = true; packing = "Packing\u2026"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:272:        scope.launch {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:273:            val written: List<Pair<String, String>> = withContext(h.io()) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:276:                    val tmp = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:277:                    val gx = if (forGt) GtDrFormat.Writer(okio.FileSystem.SYSTEM, tmp, GtDrFormat.SIGNATURE_GX, "GTGX " + stamp) else null
+SHARED:mesh/grouptrack/GtMapLaunch.kt:278:                    val zw = if (forGt) null else GtZipWriter(okio.FileSystem.SYSTEM, tmp, stamp)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:279:                    fun addMember(name: String, produce: (okio.BufferedSink) -> Int): Int = gx?.member(name, produce) ?: zw?.member(name, produce) ?: 0
+SHARED:mesh/grouptrack/GtMapLaunch.kt:280:                    val lines = ArrayList<String>()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:281:                    for ((type, label) in EXPORT_TYPES) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:282:                        if (type !in picked) continue
+SHARED:mesh/grouptrack/GtMapLaunch.kt:284:                        val member = if (type == "trails" && forGt) com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:285:                            else exportFileName(names[type] ?: type)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:286:                        val n = addMember(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:287:                        if (n > 0) lines.add(member + "  \u2014  " + n + " " + label)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:289:                    if (gx?.isEmpty ?: zw?.isEmpty ?: true) emptyList()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:291:                        packing = "Saving the file\u2026"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:292:                        val fileName = "GroupTrack_features_" + stamp + (if (forGt) ".gtgx" else ".zip")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:293:                        val bytes = gx?.finish() ?: zw?.finish() ?: ByteArray(0)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:294:                        val handle = h.saveGtdr(fileName, bytes)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:295:                        if (handle == null) emptyList() else listOf(fileName to handle) + lines.map { it to "" }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:298:                    com.grouptrack.shared.log.gtLogger("Export").e { "GTGX-2026-12-23: export failed: ${e.message}" }; emptyList()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:301:            busy = false; packing = ""
+SHARED:mesh/grouptrack/GtMapLaunch.kt:302:            handles = written.map { it.second }.filter { it.isNotEmpty() }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:303:            saved = written.map { it.first }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:304:            if (handles.isNotEmpty()) com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
+SHARED:mesh/grouptrack/GtMapLaunch.kt:305:                "Attached: " + written.first().first + " \u2014 map features from GroupTrack OG.\n\n" +
+SHARED:mesh/grouptrack/GtMapLaunch.kt:306:                    (if (forGt) "Open it on a tablet running GroupTrack OG to bring them in."
+SHARED:mesh/grouptrack/GtMapLaunch.kt:307:                     else "It is a standard .zip of GPX files \u2014 unzip it and open the .gpx files in your map app (onX, Gaia, Garmin and others)."))   // EXPORTZIP-2026-12-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:311:    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDone() },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:312:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:313:        GtScreenFrame("Export map features", "map.export_all", onDone, note = if (busy) packing.ifEmpty { "Exporting \u2014 leave this open" } else "") {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:314:            androidx.compose.foundation.layout.Column(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:315:                androidx.compose.ui.Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:316:                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:317:                val done = saved
+SHARED:mesh/grouptrack/GtMapLaunch.kt:318:                if (done != null) {   // the confirmation -- the screen stays up until DONE
+SHARED:mesh/grouptrack/GtMapLaunch.kt:319:                    androidx.compose.material3.Text(if (done.isEmpty()) "Nothing was exported — none of the ticked types have anything on this tablet yet."
+SHARED:mesh/grouptrack/GtMapLaunch.kt:320:                        else if (forGt) "Packed into one GroupTrack file (.gtgx), saved in your GroupTrack folder, and your email opened:"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:321:                        else "Packed into one .zip of GPX files for other apps, saved in your GroupTrack folder, and your email opened:", color = Gt.text, fontSize = 14.sp)   // EXPORTZIP-2026-12-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:322:                    done.forEach { n -> androidx.compose.material3.Text("• " + n, color = Gt.accent, fontSize = 14.sp,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:323:                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:324:                    if (done.isNotEmpty()) androidx.compose.material3.Text("Rename, share or delete them in Work with exported map features.",
+SHARED:mesh/grouptrack/GtMapLaunch.kt:325:                        color = Gt.dim, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:326:                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:327:                        if (done.isNotEmpty()) GtButton("SHARE", {   // the files just saved -- the picker's SHARE (emailAll)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:328:                            com.geeksville.mesh.convoy.GtFolderService.sink().emailAll(handles, "GroupTrack OG map features",
+SHARED:mesh/grouptrack/GtMapLaunch.kt:329:                                "Attached: " + done.joinToString(", ") + ", exported from GroupTrack OG.\n\n" +
+SHARED:mesh/grouptrack/GtMapLaunch.kt:330:                                    "Open an attachment on a tablet running GroupTrack OG to bring it in.")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:332:                        GtButton("DONE", onDone)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:336:                    androidx.compose.material3.Text("WHO IS IT FOR?", color = Gt.text, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:337:                    listOf(true to "A GroupTrack user \u2014 one .gtgx file; GroupTrack OG opens it on their tablet",
+SHARED:mesh/grouptrack/GtMapLaunch.kt:338:                        false to "Another app (onX, Gaia, Garmin, a computer) \u2014 one .zip of plain GPX files").forEach { (v, text) ->
+SHARED:mesh/grouptrack/GtMapLaunch.kt:339:                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:340:                            modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable(enabled = !busy) { forGt = v }) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:341:                            androidx.compose.material3.RadioButton(selected = forGt == v, onClick = { forGt = v }, enabled = !busy,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:342:                                colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Gt.accent, unselectedColor = Gt.text))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:343:                            androidx.compose.material3.Text(text, color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:346:                    androidx.compose.material3.Text("Tick what to export. Everything ticked is packed into ONE file " +
+SHARED:mesh/grouptrack/GtMapLaunch.kt:347:                        (if (forGt) "(.gtgx)" else "(.zip)") + " and your email opens with it attached. Each type keeps the name beside it inside the file.",
+SHARED:mesh/grouptrack/GtMapLaunch.kt:348:                        color = Gt.text, fontSize = 13.sp)   // GTGX-2026-12-23 / EXPORTZIP-2026-12-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:349:                    if (busy) androidx.compose.material3.Text(packing, color = Gt.accent, fontSize = 14.sp)   // STREAMPACK-2026-12-23
+SHARED:mesh/grouptrack/GtMapLaunch.kt:351:                    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:352:                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(48.dp))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:353:                        androidx.compose.material3.Text("TYPE", color = Gt.text, fontSize = 12.sp,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:354:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = androidx.compose.ui.Modifier.width(120.dp))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:355:                        androidx.compose.material3.Text("FILE NAME ASSIGNED", color = Gt.text, fontSize = 12.sp,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:356:                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:358:                    EXPORT_TYPES.forEach { (key, label) ->
+SHARED:mesh/grouptrack/GtMapLaunch.kt:359:                        val on = key in picked
+SHARED:mesh/grouptrack/GtMapLaunch.kt:360:                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:361:                            modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:362:                            androidx.compose.material3.Checkbox(checked = on, enabled = !busy,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:363:                                onCheckedChange = { v -> picked = if (v) picked + key else picked - key },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:364:                                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Gt.accent, uncheckedColor = Gt.text, checkmarkColor = Gt.panel))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:365:                            androidx.compose.material3.Text(label, color = Gt.text, fontSize = 14.sp,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:366:                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:367:                                modifier = androidx.compose.ui.Modifier.width(120.dp))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:368:                            GtTextField(names[key] ?: "", { v -> names = names + (key to v) },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:369:                                androidx.compose.ui.Modifier.weight(1f), suffix = ".gpx", enabled = on && !busy)   // TEXTFIELD-2026-12-01
+SHARED:mesh/grouptrack/GtMapLaunch.kt:372:                    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 8.dp),
+SHARED:mesh/grouptrack/GtMapLaunch.kt:373:                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:374:                        GtButton("SELECT ALL", { picked = EXPORT_TYPES.map { it.first }.toSet() }, enabled = !busy && picked.size < EXPORT_TYPES.size)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:375:                        GtButton("EXPORT", { doExport(false) }, enabled = !busy && picked.isNotEmpty())   // GTGX-2026-12-23: one new .gtgx -- no name clash to ask about
+SHARED:mesh/grouptrack/GtMapLaunch.kt:381:    if (clash.isNotEmpty()) androidx.compose.material3.AlertDialog(
+SHARED:mesh/grouptrack/GtMapLaunch.kt:383:        title = { androidx.compose.material3.Text("Already in GroupTrack Map Features") },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:384:        text = { androidx.compose.material3.Text(clash.joinToString("\n") +
+SHARED:mesh/grouptrack/GtMapLaunch.kt:385:            "\n\nREPLACE overwrites the file(s) above. KEEP BOTH saves the new one(s) with (2) added to the name.") },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:386:        confirmButton = { GtButton("KEEP BOTH", { clash = emptyList(); doExport(false) }) },
+SHARED:mesh/grouptrack/GtMapLaunch.kt:388:            androidx.compose.foundation.layout.Row {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:389:                androidx.compose.material3.TextButton(onClick = { clash = emptyList(); doExport(true) }) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:390:                    androidx.compose.material3.Text("REPLACE", color = Gt.bad) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:391:                androidx.compose.material3.TextButton(onClick = { clash = emptyList() }) { androidx.compose.material3.Text("CANCEL") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:398:private fun ExportTickRow(label: String, on: Boolean, enabled: Boolean, set: (Boolean) -> Unit) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:399:    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:400:        modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable(enabled = enabled) { set(!on) }.padding(vertical = 4.dp)) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:401:        androidx.compose.material3.Checkbox(checked = on, onCheckedChange = set, enabled = enabled,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:402:            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Gt.accent, uncheckedColor = Gt.text, checkmarkColor = Gt.panel))
+SHARED:mesh/grouptrack/GtMapLaunch.kt:403:        androidx.compose.material3.Text(label, color = Gt.text, fontSize = 14.sp,
+SHARED:mesh/grouptrack/GtMapLaunch.kt:404:            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
 SHARED:mesh/grouptrack/GtRecFlow.kt:1:package com.geeksville.mesh.grouptrack
 SHARED:mesh/grouptrack/GtRecFlow.kt:3:import androidx.compose.foundation.clickable
 SHARED:mesh/grouptrack/GtRecFlow.kt:4:import androidx.compose.foundation.layout.Arrangement
@@ -65154,33 +65311,36 @@ SHARED:mesh/grouptrack/GtDrPack.kt:265:/** DRZIP-2026-12-04: the GTDR restore ch
 SHARED:mesh/grouptrack/GtDrPack.kt:267:fun GtDrRestoreScreen(onDone: () -> Unit) {
 SHARED:mesh/grouptrack/GtDrPack.kt:268:    val o = GtDrPack.opened.value
 SHARED:mesh/grouptrack/GtDrPack.kt:269:    val n = GtDrPack.arrivals.value
-SHARED:mesh/grouptrack/GtDrPack.kt:271:    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.geeksville.mesh.convoy.GtImportLane.restore.value = "" } }
-SHARED:mesh/grouptrack/GtDrPack.kt:274:        if (GtDrPack.opened.value == null && com.geeksville.mesh.convoy.GtImportLane.tryStart("unpacking " + GtDrPack.arrivedName)) {
-SHARED:mesh/grouptrack/GtDrPack.kt:275:            try { GtDrPack.opened.value = withContext(GtMapHost.io()) { GtDrPack.unpack() } }
-SHARED:mesh/grouptrack/GtDrPack.kt:276:            finally { com.geeksville.mesh.convoy.GtImportLane.end() }
-SHARED:mesh/grouptrack/GtDrPack.kt:279:    androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
-SHARED:mesh/grouptrack/GtDrPack.kt:280:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-SHARED:mesh/grouptrack/GtDrPack.kt:281:        GtScreenFrame("Restore " + (o?.title?.ifEmpty { null } ?: "disaster recovery"), "map.backup", onDone) {
-SHARED:mesh/grouptrack/GtDrPack.kt:282:            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-SHARED:mesh/grouptrack/GtDrPack.kt:283:                if (o == null) Text("Unpacking…", color = Gt.accent, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtDrPack.kt:285:                    if (o.place.isNotEmpty()) {
-SHARED:mesh/grouptrack/GtDrPack.kt:286:                        Text("Unpacked into:", color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtDrPack.kt:287:                        Text(o.place, color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-SHARED:mesh/grouptrack/GtDrPack.kt:289:                    if (o.note.isNotEmpty()) Text(o.note, color = Gt.bad, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtDrPack.kt:290:                    if (com.geeksville.mesh.convoy.GtImportLane.busy) Text(com.geeksville.mesh.convoy.GtImportLane.busyMessage()   // IMPORTLANE-2026-12-23
-SHARED:mesh/grouptrack/GtDrPack.kt:291:                        .replace("Open this file again when it finishes.", "RESTORE is available when it finishes."), color = Gt.bad, fontSize = 13.sp)
-SHARED:mesh/grouptrack/GtDrPack.kt:292:                    if (o.items.isNotEmpty()) Text("Restore one at a time, top to bottom — maps last. Each file is also in that folder, " +
-SHARED:mesh/grouptrack/GtDrPack.kt:293:                        "so it opens from your tablet's Files app too.", color = Gt.text, fontSize = 13.sp)
-SHARED:mesh/grouptrack/GtDrPack.kt:294:                    o.items.forEachIndexed { i, it ->
-SHARED:mesh/grouptrack/GtDrPack.kt:295:                        val said = GtDrPack.results[it.name]
-SHARED:mesh/grouptrack/GtDrPack.kt:296:                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-SHARED:mesh/grouptrack/GtDrPack.kt:297:                            Text((if (said != null) "☑ " else "☐ ") + (i + 1) + ". " + it.label, color = Gt.text, fontSize = 15.sp,
-SHARED:mesh/grouptrack/GtDrPack.kt:298:                                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-SHARED:mesh/grouptrack/GtDrPack.kt:299:                            GtButton(if (said != null) "AGAIN" else "RESTORE", { GtDrPack.results[it.name] = GtDrPack.restore(it) },
-SHARED:mesh/grouptrack/GtDrPack.kt:300:                                enabled = !com.geeksville.mesh.convoy.GtImportLane.busy)   // IMPORTLANE-2026-12-23
-SHARED:mesh/grouptrack/GtDrPack.kt:302:                        Text(it.name, color = Gt.dim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-SHARED:mesh/grouptrack/GtDrPack.kt:303:                        if (said != null) Text(said, color = Gt.accent, fontSize = 13.sp)
-SHARED:mesh/grouptrack/GtDrPack.kt:305:                    GtButton("DONE", onDone)
+SHARED:mesh/grouptrack/GtDrPack.kt:270:    val mode = androidx.compose.runtime.remember(n) { mutableStateOf("") }   // DRAUTO-2026-12-24: "" = ask, "assisted", "auto"
+SHARED:mesh/grouptrack/GtDrPack.kt:272:    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.geeksville.mesh.convoy.GtImportLane.restore.value = "" } }
+SHARED:mesh/grouptrack/GtDrPack.kt:275:        if (GtDrPack.opened.value == null && com.geeksville.mesh.convoy.GtImportLane.tryStart("unpacking " + GtDrPack.arrivedName)) {
+SHARED:mesh/grouptrack/GtDrPack.kt:276:            try { GtDrPack.opened.value = withContext(GtMapHost.io()) { GtDrPack.unpack() } }
+SHARED:mesh/grouptrack/GtDrPack.kt:277:            finally { com.geeksville.mesh.convoy.GtImportLane.end() }
+SHARED:mesh/grouptrack/GtDrPack.kt:281:    androidx.compose.ui.window.Dialog(onDismissRequest = { gtLogger("DrPack").w { "DRNOW-2026-12-24: restore window dismissed by the window (back)" }; onDone() },
+SHARED:mesh/grouptrack/GtDrPack.kt:282:        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+SHARED:mesh/grouptrack/GtDrPack.kt:283:        GtScreenFrame("Restore " + (o?.title?.ifEmpty { null } ?: "disaster recovery"), "map.backup", onDone) {
+SHARED:mesh/grouptrack/GtDrPack.kt:284:            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+SHARED:mesh/grouptrack/GtDrPack.kt:285:                if (o == null) Text("Unpacking…", color = Gt.accent, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtDrPack.kt:286:                else if (o.items.isNotEmpty() && mode.value == "") GtDrModeChoice(o) { mode.value = it }   // DRAUTO-2026-12-24
+SHARED:mesh/grouptrack/GtDrPack.kt:287:                else if (mode.value == "auto") GtDrAutoOpened(o, onDone)   // DRAUTO-2026-12-24
+SHARED:mesh/grouptrack/GtDrPack.kt:289:                    if (o.place.isNotEmpty()) {
+SHARED:mesh/grouptrack/GtDrPack.kt:290:                        Text("Unpacked into:", color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtDrPack.kt:291:                        Text(o.place, color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+SHARED:mesh/grouptrack/GtDrPack.kt:293:                    if (o.note.isNotEmpty()) Text(o.note, color = Gt.bad, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtDrPack.kt:294:                    if (com.geeksville.mesh.convoy.GtImportLane.busy) Text(com.geeksville.mesh.convoy.GtImportLane.busyMessage()   // IMPORTLANE-2026-12-23
+SHARED:mesh/grouptrack/GtDrPack.kt:295:                        .replace("Open this file again when it finishes.", "RESTORE is available when it finishes."), color = Gt.bad, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtDrPack.kt:296:                    if (o.items.isNotEmpty()) Text("Restore one at a time, top to bottom — maps last. Each file is also in that folder, " +
+SHARED:mesh/grouptrack/GtDrPack.kt:297:                        "so it opens from your tablet's Files app too.", color = Gt.text, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtDrPack.kt:298:                    o.items.forEachIndexed { i, it ->
+SHARED:mesh/grouptrack/GtDrPack.kt:299:                        val said = GtDrPack.results[it.name]
+SHARED:mesh/grouptrack/GtDrPack.kt:300:                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+SHARED:mesh/grouptrack/GtDrPack.kt:301:                            Text((if (said != null) "☑ " else "☐ ") + (i + 1) + ". " + it.label, color = Gt.text, fontSize = 15.sp,
+SHARED:mesh/grouptrack/GtDrPack.kt:302:                                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+SHARED:mesh/grouptrack/GtDrPack.kt:303:                            GtButton(if (said != null) "AGAIN" else "RESTORE", { GtDrPack.results[it.name] = GtDrPack.restore(it) },
+SHARED:mesh/grouptrack/GtDrPack.kt:304:                                enabled = !com.geeksville.mesh.convoy.GtImportLane.busy)   // IMPORTLANE-2026-12-23
+SHARED:mesh/grouptrack/GtDrPack.kt:306:                        Text(it.name, color = Gt.dim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+SHARED:mesh/grouptrack/GtDrPack.kt:307:                        if (said != null) Text(said, color = Gt.accent, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtDrPack.kt:309:                    GtButton("DONE", onDone)
 SHARED:mesh/grouptrack/GtBackup.kt:1:package com.geeksville.mesh.grouptrack
 SHARED:mesh/grouptrack/GtBackup.kt:3:import androidx.compose.foundation.clickable   // DRCYCLE-2026-12-23
 SHARED:mesh/grouptrack/GtBackup.kt:4:import androidx.compose.foundation.layout.Arrangement
@@ -67549,7 +67709,7 @@ SHARED:mesh/grouptrack/GtStartup.kt:115:    /** True where the app may close its
 SHARED:mesh/grouptrack/GtStartup.kt:116:    val canExit: Boolean
 SHARED:mesh/grouptrack/GtStartup.kt:120:    private val log = gtLogger("Startup")
 SHARED:mesh/grouptrack/GtStartup.kt:121:    private const val MARK = "STARTJOBS-2026-12-23"
-SHARED:mesh/grouptrack/GtStartup.kt:123:    enum class Step { CHECKING, UNSUPPORTED, READY, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
+SHARED:mesh/grouptrack/GtStartup.kt:123:    enum class Step { CHECKING, UNSUPPORTED, READY, RESTORE, RIDE_ZONES, BACKGROUND, RADIO, HOME_STATE, PROFILE, BACKUP_INTERVAL, BACKUP_DUE, DONE }   // T5CONVERT-2026-12-18: + RIDE_ZONES; DRCYCLE-2026-12-23: + BACKUP_INTERVAL, BACKUP_DUE
 SHARED:mesh/grouptrack/GtStartup.kt:126:    /** One version-specific check. [test] true = the condition is present and [action] is needed. */
 SHARED:mesh/grouptrack/GtStartup.kt:127:    class Check(val id: String, val release: String, val beforeDb: Boolean, val test: (GtStartupPrims) -> Boolean, val action: Action)
 SHARED:mesh/grouptrack/GtStartup.kt:129:    /** THE REGISTER -- every version-specific startup check, in order. Add new ones at the end. */
@@ -67561,200 +67721,211 @@ SHARED:mesh/grouptrack/GtStartup.kt:138:    private var needsReload = false
 SHARED:mesh/grouptrack/GtStartup.kt:139:    private var backgroundSkipped = false
 SHARED:mesh/grouptrack/GtStartup.kt:140:    private var radioAnswered = false
 SHARED:mesh/grouptrack/GtStartup.kt:141:    private var homeStateDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:142:    private var backupAsked = false   // DRCYCLE-2026-12-23: the backup panel was answered this run (EMAIL NOW or SKIP)
-SHARED:mesh/grouptrack/GtStartup.kt:144:    private var rideZonesDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:145:    val rideZoneCount = mutableStateOf(0)
-SHARED:mesh/grouptrack/GtStartup.kt:146:    private fun rideZonesPending(): Int = try {
-SHARED:mesh/grouptrack/GtStartup.kt:147:        HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.pending(it) } ?: 0
-SHARED:mesh/grouptrack/GtStartup.kt:148:    } catch (e: Exception) { log.w { "T5CONVERT: count failed: " + e.message }; 0 }
-SHARED:mesh/grouptrack/GtStartup.kt:149:    /** The chosen zone goes on every ride without one; then the start-up goes on (never asked again this run). */
-SHARED:mesh/grouptrack/GtStartup.kt:150:    fun rideZonesApply(zoneId: String) {
-SHARED:mesh/grouptrack/GtStartup.kt:151:        try { HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.apply(it, zoneId) } }
-SHARED:mesh/grouptrack/GtStartup.kt:152:        catch (e: Exception) { log.e { "T5CONVERT: apply failed: " + e.message } }
-SHARED:mesh/grouptrack/GtStartup.kt:153:        rideZonesDone = true
-SHARED:mesh/grouptrack/GtStartup.kt:155:    private var started = false
-SHARED:mesh/grouptrack/GtStartup.kt:158:    private const val LEDGER = "install_ledger.txt"
-SHARED:mesh/grouptrack/GtStartup.kt:159:    private fun ledgerPath() = HomeStateImportController.env().paths.groupTrackRoot() / LEDGER
-SHARED:mesh/grouptrack/GtStartup.kt:160:    private fun ledgerLines(): List<String> = try {
-SHARED:mesh/grouptrack/GtStartup.kt:161:        val fs = HomeStateImportController.env().files.fs
-SHARED:mesh/grouptrack/GtStartup.kt:162:        val p = ledgerPath()
-SHARED:mesh/grouptrack/GtStartup.kt:163:        if (fs.exists(p)) fs.read(p) { readUtf8() }.lines().filter { it.isNotBlank() } else emptyList()
-SHARED:mesh/grouptrack/GtStartup.kt:164:    } catch (e: Exception) { log.w { "ledger read: ${e.message}" }; emptyList() }
-SHARED:mesh/grouptrack/GtStartup.kt:165:    private fun resolvedIds(): Set<String> =
-SHARED:mesh/grouptrack/GtStartup.kt:166:        ledgerLines().filter { it.startsWith("resolved|") }.map { it.split("|").getOrElse(1) { "" } }.toSet()
-SHARED:mesh/grouptrack/GtStartup.kt:167:    private fun ledgerAppend(text: String) {
-SHARED:mesh/grouptrack/GtStartup.kt:169:            val fs = HomeStateImportController.env().files.fs
-SHARED:mesh/grouptrack/GtStartup.kt:170:            val p = ledgerPath()
-SHARED:mesh/grouptrack/GtStartup.kt:171:            p.parent?.let { fs.createDirectories(it) }
-SHARED:mesh/grouptrack/GtStartup.kt:172:            val old = if (fs.exists(p)) fs.read(p) { readUtf8() } else ""
-SHARED:mesh/grouptrack/GtStartup.kt:173:            fs.write(p) { writeUtf8(old + text + "\n") }
-SHARED:mesh/grouptrack/GtStartup.kt:174:        } catch (e: Exception) { log.e { "ledger write FAILED: ${e.message}" } }
-SHARED:mesh/grouptrack/GtStartup.kt:176:    private fun now(): String = HomeStateImportController.env().clock.nowInstant()
-SHARED:mesh/grouptrack/GtStartup.kt:177:    /** The last version that completed startup ("" = a new install). */
-SHARED:mesh/grouptrack/GtStartup.kt:178:    fun lastVersion(): String =
-SHARED:mesh/grouptrack/GtStartup.kt:179:        ledgerLines().lastOrNull { it.startsWith("last|") }?.split("|")?.getOrElse(1) { "" } ?: ""
-SHARED:mesh/grouptrack/GtStartup.kt:181:    /** Runs the checks for one side of initDb. Returns false when the app must stop. */
-SHARED:mesh/grouptrack/GtStartup.kt:182:    private fun runChecks(p: GtStartupPrims, beforeDb: Boolean): Boolean {
-SHARED:mesh/grouptrack/GtStartup.kt:183:        val done = resolvedIds()
-SHARED:mesh/grouptrack/GtStartup.kt:184:        for (c in REGISTER.filter { it.beforeDb == beforeDb }) {
-SHARED:mesh/grouptrack/GtStartup.kt:185:            if (c.id in done) continue
-SHARED:mesh/grouptrack/GtStartup.kt:186:            val present = try { c.test(p) } catch (e: Exception) {
-SHARED:mesh/grouptrack/GtStartup.kt:187:                log.e { "check ${c.id} failed: ${e.message} -- not recorded, retried next launch" }; continue
-SHARED:mesh/grouptrack/GtStartup.kt:189:            if (!present) {
-SHARED:mesh/grouptrack/GtStartup.kt:190:                ledgerAppend("resolved|${c.id}|${p.build().appVersion()}|${now()}|not-present")
-SHARED:mesh/grouptrack/GtStartup.kt:191:                log.i { "check ${c.id}: not present -- resolved" }
-SHARED:mesh/grouptrack/GtStartup.kt:196:                    log.w { "check ${c.id}: present -- this install is too old to update; stopping" }
-SHARED:mesh/grouptrack/GtStartup.kt:197:                    step.value = Step.UNSUPPORTED
-SHARED:mesh/grouptrack/GtStartup.kt:205:    /** Called once per process by GtStartupScreen. */
-SHARED:mesh/grouptrack/GtStartup.kt:206:    suspend fun begin(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:207:        if (started) { next(p); return }
-SHARED:mesh/grouptrack/GtStartup.kt:208:        started = true
-SHARED:mesh/grouptrack/GtStartup.kt:212:            com.grouptrack.shared.mapstate.GtMapState(env.files, env.paths).deleteMap("convoy")
-SHARED:mesh/grouptrack/GtStartup.kt:213:        } catch (e: Exception) { log.w { "convoy frame reset: ${e.message}" } }
-SHARED:mesh/grouptrack/GtStartup.kt:214:        step.value = Step.CHECKING
-SHARED:mesh/grouptrack/GtStartup.kt:215:        val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
-SHARED:mesh/grouptrack/GtStartup.kt:217:        step.value = Step.READY
-SHARED:mesh/grouptrack/GtStartup.kt:218:        line.value = "Checking your data before the map opens."
-SHARED:mesh/grouptrack/GtStartup.kt:219:        val hk = withContext(Dispatchers.Default) { p.housekeeping() }
-SHARED:mesh/grouptrack/GtStartup.kt:220:        needsReload = hk.needsReload
-SHARED:mesh/grouptrack/GtStartup.kt:221:        if (hk.error != null) log.w { "housekeeping: ${hk.error}" }
-SHARED:mesh/grouptrack/GtStartup.kt:222:        val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
-SHARED:mesh/grouptrack/GtStartup.kt:226:        line.value = "Checking your tracks and trails."
-SHARED:mesh/grouptrack/GtStartup.kt:227:        withContext(Dispatchers.Default) { try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } } }
-SHARED:mesh/grouptrack/GtStartup.kt:228:        line.value = "Checking your GroupTrack folders."
-SHARED:mesh/grouptrack/GtStartup.kt:229:        withContext(Dispatchers.Default) { try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } } }
-SHARED:mesh/grouptrack/GtStartup.kt:230:        log.i { "$MARK: database repair and folders finished before the map" }
-SHARED:mesh/grouptrack/GtStartup.kt:231:        next(p)
-SHARED:mesh/grouptrack/GtStartup.kt:234:    private fun radioNeedsAsking(p: GtStartupPrims): Boolean {
-SHARED:mesh/grouptrack/GtStartup.kt:235:        if (radioAnswered) return false
-SHARED:mesh/grouptrack/GtStartup.kt:236:        val a = p.settings().store(RADIO_STORE).getString(RADIO_KEY, "") ?: ""
-SHARED:mesh/grouptrack/GtStartup.kt:237:        if (a.isNotEmpty()) return false
-SHARED:mesh/grouptrack/GtStartup.kt:238:        if (p.radioSetupSaved()) return false
-SHARED:mesh/grouptrack/GtStartup.kt:242:    /** Decides the next screen. Order = the 2.7f gate's order. */
-SHARED:mesh/grouptrack/GtStartup.kt:243:    suspend fun next(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:247:                !rideZonesDone && rideZonesPending().also { rideZoneCount.value = it } > 0 -> Step.RIDE_ZONES
-SHARED:mesh/grouptrack/GtStartup.kt:248:                !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
-SHARED:mesh/grouptrack/GtStartup.kt:249:                p.profileLoad() == null -> Step.PROFILE   // PROFILEFIRST-2026-12-03 (Fred 08:57): profile, then radio, then state
-SHARED:mesh/grouptrack/GtStartup.kt:251:                GtBackup.intervalDays() == 0 -> Step.BACKUP_INTERVAL
-SHARED:mesh/grouptrack/GtStartup.kt:252:                radioNeedsAsking(p) -> Step.RADIO
-SHARED:mesh/grouptrack/GtStartup.kt:253:                !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
-SHARED:mesh/grouptrack/GtStartup.kt:255:                !backupAsked && GtBackup.due() && (try { GtBackup.fingerprint().isNotEmpty() } catch (e: Exception) { false }) -> Step.BACKUP_DUE
-SHARED:mesh/grouptrack/GtStartup.kt:258:                    val v = p.releaseVersion()
-SHARED:mesh/grouptrack/GtStartup.kt:259:                    val prev = lastVersion().ifEmpty { p.legacyLastShownVersion() }
-SHARED:mesh/grouptrack/GtStartup.kt:260:                    pendingDoc = when { prev.isEmpty() -> DOC_QUICKSTART; prev != v -> DOC_NOTES; else -> "" }
-SHARED:mesh/grouptrack/GtStartup.kt:261:                    if (lastVersion() != v) ledgerAppend("last|$v|${now()}")
-SHARED:mesh/grouptrack/GtStartup.kt:262:                    Step.DONE
-SHARED:mesh/grouptrack/GtStartup.kt:266:        log.i { "next -> $s" }
-SHARED:mesh/grouptrack/GtStartup.kt:267:        step.value = s
-SHARED:mesh/grouptrack/GtStartup.kt:270:    const val DOC_QUICKSTART = "quickstart"
-SHARED:mesh/grouptrack/GtStartup.kt:271:    const val DOC_NOTES = "notes"
-SHARED:mesh/grouptrack/GtStartup.kt:272:    private var pendingDoc = ""
-SHARED:mesh/grouptrack/GtStartup.kt:273:    private var afterMapDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:274:    /** The host's map screen asks once: which document to open first ("", DOC_QUICKSTART or DOC_NOTES). */
-SHARED:mesh/grouptrack/GtStartup.kt:275:    fun takeFirstDocument(): String { val d = pendingDoc; pendingDoc = ""; return d }
-SHARED:mesh/grouptrack/GtStartup.kt:276:    /** Every-launch jobs that need the map host (GtMapHost), once per process. Was GroupTrackScreen's C28-26333 block. */
-SHARED:mesh/grouptrack/GtStartup.kt:277:    fun afterMapOpened(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:278:        if (afterMapDone) return
-SHARED:mesh/grouptrack/GtStartup.kt:279:        afterMapDone = true
-SHARED:mesh/grouptrack/GtStartup.kt:285:    fun skipBackground() { backgroundSkipped = true }
-SHARED:mesh/grouptrack/GtStartup.kt:286:    fun radioYes(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:287:        GtGroupMode.set(p.settings(), true)   // GRPMODE-2026-10-13: YES = group awareness on (before GRP Awareness opens)
-SHARED:mesh/grouptrack/GtStartup.kt:288:        radioAnswered = true                  // YES is not stored: asked again next launch until a setup is saved (2.7f)
-SHARED:mesh/grouptrack/GtStartup.kt:289:        p.openRadioConnect()
-SHARED:mesh/grouptrack/GtStartup.kt:291:    fun radioNo(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:292:        GtGroupMode.set(p.settings(), false)  // GRPMODE-2026-10-13: NO = this tablet only
-SHARED:mesh/grouptrack/GtStartup.kt:293:        radioAnswered = true
-SHARED:mesh/grouptrack/GtStartup.kt:294:        p.settings().store(RADIO_STORE).edit { putString(RADIO_KEY, "no") }
-SHARED:mesh/grouptrack/GtStartup.kt:296:    fun homeStateClosed() { homeStateDone = true }
-SHARED:mesh/grouptrack/GtStartup.kt:299:    /** Android's RadioSetupState store and key, so answers given in 2.7f carry over. */
-SHARED:mesh/grouptrack/GtStartup.kt:300:    const val RADIO_STORE = "grouptrack_radio_setup"
-SHARED:mesh/grouptrack/GtStartup.kt:301:    const val RADIO_KEY = "answer"
-SHARED:mesh/grouptrack/GtStartup.kt:304:/** The one startup screen. [onProceed] opens the app; [onExit] closes it (Android only). */
-SHARED:mesh/grouptrack/GtStartup.kt:306:fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit) {
-SHARED:mesh/grouptrack/GtStartup.kt:307:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtStartup.kt:308:    LaunchedEffect(Unit) { GtStartup.begin(p) }
-SHARED:mesh/grouptrack/GtStartup.kt:309:    val advance: () -> Unit = { scope.launch { GtStartup.next(p) } }
-SHARED:mesh/grouptrack/GtStartup.kt:310:    val exit: () -> Unit = { if (p.canExit) onExit() }
-SHARED:mesh/grouptrack/GtStartup.kt:311:    when (GtStartup.step.value) {
-SHARED:mesh/grouptrack/GtStartup.kt:313:            StartupPanel("GroupTrack OG — getting ready", "install.ready", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:314:                Text(GtStartup.line.value.ifEmpty { "Checking this install." }, color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:315:                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Gt.text)
-SHARED:mesh/grouptrack/GtStartup.kt:316:                Text("Please wait — do not interrupt.", color = Gt.text, fontSize = 13.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:319:            StartupPanel("GroupTrack OG has detected an older unsupported version", "install.tooold", exit, false) {
-SHARED:mesh/grouptrack/GtStartup.kt:320:                Text("Update process can no longer continue.", color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtStartup.kt:321:                Text("Press TERMINATE UPDATE to cancel this update.", color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:322:                Text("Then uninstall GroupTrack OG from your device. Once the uninstall has completed, install GroupTrack OG " +
-SHARED:mesh/grouptrack/GtStartup.kt:323:                    "again from Google Play to get the current version.", color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:324:                if (p.canExit) GtButton("TERMINATE UPDATE", onExit)
-SHARED:mesh/grouptrack/GtStartup.kt:328:            val zone = androidx.compose.runtime.remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
-SHARED:mesh/grouptrack/GtStartup.kt:329:            val pick = androidx.compose.runtime.remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtStartup.kt:330:            val n = GtStartup.rideZoneCount.value
-SHARED:mesh/grouptrack/GtStartup.kt:331:            StartupPanel("Your rides need a time zone", "install.ridezones", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:332:                Text((if (n == 1) "1 ride on this tablet was" else "$n rides on this tablet were") +
-SHARED:mesh/grouptrack/GtStartup.kt:333:                    " saved before rides had a time zone. Choose the time zone " +
-SHARED:mesh/grouptrack/GtStartup.kt:334:                    (if (n == 1) "its start time is in \u2014 it is applied to that ride." else "their start times are in \u2014 it is applied to all of them."),
-SHARED:mesh/grouptrack/GtStartup.kt:335:                    color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:336:                Text("Time zone", color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtStartup.kt:337:                Text(com.grouptrack.shared.ride.GtRideTime.label(zone.value) +
-SHARED:mesh/grouptrack/GtStartup.kt:338:                    (if (zone.value == com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) " \u2014 your time zone" else "") + "  \u25BE",
-SHARED:mesh/grouptrack/GtStartup.kt:339:                    color = Gt.text, fontSize = 15.sp,
-SHARED:mesh/grouptrack/GtStartup.kt:340:                    modifier = Modifier.fillMaxWidth().clickable { pick.value = true }.padding(vertical = 10.dp))
-SHARED:mesh/grouptrack/GtStartup.kt:341:                GtButton(if (n == 1) "APPLY TO THE RIDE" else "APPLY TO ALL $n RIDES", {
-SHARED:mesh/grouptrack/GtStartup.kt:342:                    scope.launch { withContext(Dispatchers.Default) { GtStartup.rideZonesApply(zone.value) }; GtStartup.next(p) } })
-SHARED:mesh/grouptrack/GtStartup.kt:344:            if (pick.value) com.geeksville.mesh.convoy.RideZonePickerDialog(zone.value,
-SHARED:mesh/grouptrack/GtStartup.kt:345:                onPick = { zone.value = it; pick.value = false }, onDismiss = { pick.value = false })
-SHARED:mesh/grouptrack/GtStartup.kt:348:            val ask = p.rememberBackgroundLocationRequest { advance() }
-SHARED:mesh/grouptrack/GtStartup.kt:349:            StartupPanel("Location all the time", "install.permissions", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:350:                Text("GroupTrack OG reports your position to your convoy while riding, even when the screen is off. " +
-SHARED:mesh/grouptrack/GtStartup.kt:351:                    "Without \"all the time\" location, track recording stops when the screen sleeps.", color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:352:                Text("You can continue without it and grant it later.", color = Gt.text, fontSize = 15.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:353:                GtButton("ALLOW ALL THE TIME", ask)
-SHARED:mesh/grouptrack/GtStartup.kt:354:                GtButton("SKIP FOR NOW", { GtStartup.skipBackground(); advance() })
-SHARED:mesh/grouptrack/GtStartup.kt:358:            StartupPanel("Will you use a Meshtastic radio to see your group on the map?", "install.radio", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:359:                Text("GroupTrack OG uses TAK messaging. Any radio used with GroupTrack OG must be set up with the new " +
-SHARED:mesh/grouptrack/GtStartup.kt:360:                    "GroupTrack configuration.", color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:361:                Text("YES", color = Gt.text, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtStartup.kt:362:                Text("Confirm you have the radio and it is now powered on. Then connect, select the GroupTrack default, and apply.",
-SHARED:mesh/grouptrack/GtStartup.kt:363:                    color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:364:                Text("If your tablet asks for a pairing code: 123456 is the default. If your radio has a screen and shows a " +
-SHARED:mesh/grouptrack/GtStartup.kt:365:                    "different code, use that one.", color = Gt.text, fontSize = 12.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:366:                Text("Your user-profile callsign becomes the radio's name.", color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:367:                Text("More than one radio? Repeat this for each one: connect it in GRP Awareness and apply the GroupTrack " +
-SHARED:mesh/grouptrack/GtStartup.kt:368:                    "default to it. Change the callsign for each additional radio so it does not inherit yours.",
-SHARED:mesh/grouptrack/GtStartup.kt:369:                    color = Gt.text, fontSize = 12.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:370:                Text("NO", color = Gt.text, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtStartup.kt:371:                Text("You can change this later in Settings (Group awareness).", color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-SHARED:mesh/grouptrack/GtStartup.kt:372:                Text("You will set up your radio later. Before your first ride, use GRP Awareness to connect, select a ride, " +
-SHARED:mesh/grouptrack/GtStartup.kt:373:                    "and apply the new configuration.", color = Gt.text, fontSize = 14.sp)
-SHARED:mesh/grouptrack/GtStartup.kt:374:                GtButton("YES, I HAVE A RADIO", { GtStartup.radioYes(p); advance() })
-SHARED:mesh/grouptrack/GtStartup.kt:375:                GtButton("NO, THIS TABLET ONLY", { scope.launch { withContext(Dispatchers.Default) { GtStartup.radioNo(p) }; GtStartup.next(p) } })
-SHARED:mesh/grouptrack/GtStartup.kt:378:            GtImportFrame(onClose = { GtStartup.homeStateClosed(); advance() }) {
-SHARED:mesh/grouptrack/GtStartup.kt:379:                HomeStatePickerScreen(onNavigateBack = { GtStartup.homeStateClosed(); advance() })
-SHARED:mesh/grouptrack/GtStartup.kt:382:            Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg), contentAlignment = Alignment.Center) {
-SHARED:mesh/grouptrack/GtStartup.kt:383:                GtRiderProfilePanel(
-SHARED:mesh/grouptrack/GtStartup.kt:384:                    onSaved = advance,
-SHARED:mesh/grouptrack/GtStartup.kt:385:                    onCancel = null,   // first start: no Cancel (PROFILE-2026-09-22)
-SHARED:mesh/grouptrack/GtStartup.kt:386:                    load = { p.profileLoad() },
-SHARED:mesh/grouptrack/GtStartup.kt:387:                    save = { g -> p.profileSave(g) },
-SHARED:mesh/grouptrack/GtStartup.kt:388:                    help = {
-SHARED:mesh/grouptrack/GtStartup.kt:389:                        val chrome = LocalGtPanelChrome.current
-SHARED:mesh/grouptrack/GtStartup.kt:390:                        androidx.compose.material3.TextButton(onClick = { chrome.openHelp("install.profile") }) {
-SHARED:mesh/grouptrack/GtStartup.kt:391:                            Text("HELP", color = Gt.text)
-SHARED:mesh/grouptrack/GtStartup.kt:393:                        chrome.IssueButton("install.profile", Gt.text)
-SHARED:mesh/grouptrack/GtStartup.kt:399:            StartupPanel("How often should GroupTrack OG remind you to back up?", "install.backup", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:400:                GtBackupIntervalBody("SAVE", advance)
-SHARED:mesh/grouptrack/GtStartup.kt:403:            StartupPanel("Time to email a backup of your GroupTrack OG data", "install.backupdue", exit, p.canExit) {
-SHARED:mesh/grouptrack/GtStartup.kt:404:                GtBackupDueBody("SKIP") { GtStartup.backupAnswered(); advance() }
-SHARED:mesh/grouptrack/GtStartup.kt:406:        GtStartup.Step.DONE -> LaunchedEffect(Unit) { onProceed() }
-SHARED:mesh/grouptrack/GtStartup.kt:410:/** The startup panel: the common header on the standard panel, text only on the panel (no blue-on-blue). */
-SHARED:mesh/grouptrack/GtStartup.kt:412:private fun StartupPanel(title: String, helpId: String, onClose: () -> Unit, closeEnabled: Boolean,
-SHARED:mesh/grouptrack/GtStartup.kt:413:                         content: @Composable () -> Unit) {
-SHARED:mesh/grouptrack/GtStartup.kt:414:    Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg).padding(24.dp), contentAlignment = Alignment.Center) {
-SHARED:mesh/grouptrack/GtStartup.kt:416:            Modifier.widthIn(max = 560.dp)
-SHARED:mesh/grouptrack/GtStartup.kt:417:                .background(Gt.panel, RoundedCornerShape(14.dp))
-SHARED:mesh/grouptrack/GtStartup.kt:418:                .border(1.dp, Gt.line, RoundedCornerShape(14.dp))
-SHARED:mesh/grouptrack/GtStartup.kt:423:            GtDialogHead(title, helpId, onClose, closeEnabled = closeEnabled)
-SHARED:mesh/grouptrack/GtStartup.kt:424:            content()
+SHARED:mesh/grouptrack/GtStartup.kt:143:    private var restoreDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:144:    val restoreOpened = mutableStateOf<GtDrPack.Opened?>(null)
+SHARED:mesh/grouptrack/GtStartup.kt:145:    fun restoreFinished() { restoreDone = true; restoreOpened.value = null; com.geeksville.mesh.convoy.GtImportLane.restore.value = "" }
+SHARED:mesh/grouptrack/GtStartup.kt:146:    private var backupAsked = false   // DRCYCLE-2026-12-23: the backup panel was answered this run (EMAIL NOW or SKIP)
+SHARED:mesh/grouptrack/GtStartup.kt:148:    private var rideZonesDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:149:    val rideZoneCount = mutableStateOf(0)
+SHARED:mesh/grouptrack/GtStartup.kt:150:    private fun rideZonesPending(): Int = try {
+SHARED:mesh/grouptrack/GtStartup.kt:151:        HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.pending(it) } ?: 0
+SHARED:mesh/grouptrack/GtStartup.kt:152:    } catch (e: Exception) { log.w { "T5CONVERT: count failed: " + e.message }; 0 }
+SHARED:mesh/grouptrack/GtStartup.kt:153:    /** The chosen zone goes on every ride without one; then the start-up goes on (never asked again this run). */
+SHARED:mesh/grouptrack/GtStartup.kt:154:    fun rideZonesApply(zoneId: String) {
+SHARED:mesh/grouptrack/GtStartup.kt:155:        try { HomeStateImportController.extConn()?.let { com.grouptrack.shared.ride.GtRideZoneConversion.apply(it, zoneId) } }
+SHARED:mesh/grouptrack/GtStartup.kt:156:        catch (e: Exception) { log.e { "T5CONVERT: apply failed: " + e.message } }
+SHARED:mesh/grouptrack/GtStartup.kt:157:        rideZonesDone = true
+SHARED:mesh/grouptrack/GtStartup.kt:159:    private var started = false
+SHARED:mesh/grouptrack/GtStartup.kt:162:    private const val LEDGER = "install_ledger.txt"
+SHARED:mesh/grouptrack/GtStartup.kt:163:    private fun ledgerPath() = HomeStateImportController.env().paths.groupTrackRoot() / LEDGER
+SHARED:mesh/grouptrack/GtStartup.kt:164:    private fun ledgerLines(): List<String> = try {
+SHARED:mesh/grouptrack/GtStartup.kt:165:        val fs = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtStartup.kt:166:        val p = ledgerPath()
+SHARED:mesh/grouptrack/GtStartup.kt:167:        if (fs.exists(p)) fs.read(p) { readUtf8() }.lines().filter { it.isNotBlank() } else emptyList()
+SHARED:mesh/grouptrack/GtStartup.kt:168:    } catch (e: Exception) { log.w { "ledger read: ${e.message}" }; emptyList() }
+SHARED:mesh/grouptrack/GtStartup.kt:169:    private fun resolvedIds(): Set<String> =
+SHARED:mesh/grouptrack/GtStartup.kt:170:        ledgerLines().filter { it.startsWith("resolved|") }.map { it.split("|").getOrElse(1) { "" } }.toSet()
+SHARED:mesh/grouptrack/GtStartup.kt:171:    private fun ledgerAppend(text: String) {
+SHARED:mesh/grouptrack/GtStartup.kt:173:            val fs = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtStartup.kt:174:            val p = ledgerPath()
+SHARED:mesh/grouptrack/GtStartup.kt:175:            p.parent?.let { fs.createDirectories(it) }
+SHARED:mesh/grouptrack/GtStartup.kt:176:            val old = if (fs.exists(p)) fs.read(p) { readUtf8() } else ""
+SHARED:mesh/grouptrack/GtStartup.kt:177:            fs.write(p) { writeUtf8(old + text + "\n") }
+SHARED:mesh/grouptrack/GtStartup.kt:178:        } catch (e: Exception) { log.e { "ledger write FAILED: ${e.message}" } }
+SHARED:mesh/grouptrack/GtStartup.kt:180:    private fun now(): String = HomeStateImportController.env().clock.nowInstant()
+SHARED:mesh/grouptrack/GtStartup.kt:181:    /** The last version that completed startup ("" = a new install). */
+SHARED:mesh/grouptrack/GtStartup.kt:182:    fun lastVersion(): String =
+SHARED:mesh/grouptrack/GtStartup.kt:183:        ledgerLines().lastOrNull { it.startsWith("last|") }?.split("|")?.getOrElse(1) { "" } ?: ""
+SHARED:mesh/grouptrack/GtStartup.kt:185:    /** Runs the checks for one side of initDb. Returns false when the app must stop. */
+SHARED:mesh/grouptrack/GtStartup.kt:186:    private fun runChecks(p: GtStartupPrims, beforeDb: Boolean): Boolean {
+SHARED:mesh/grouptrack/GtStartup.kt:187:        val done = resolvedIds()
+SHARED:mesh/grouptrack/GtStartup.kt:188:        for (c in REGISTER.filter { it.beforeDb == beforeDb }) {
+SHARED:mesh/grouptrack/GtStartup.kt:189:            if (c.id in done) continue
+SHARED:mesh/grouptrack/GtStartup.kt:190:            val present = try { c.test(p) } catch (e: Exception) {
+SHARED:mesh/grouptrack/GtStartup.kt:191:                log.e { "check ${c.id} failed: ${e.message} -- not recorded, retried next launch" }; continue
+SHARED:mesh/grouptrack/GtStartup.kt:193:            if (!present) {
+SHARED:mesh/grouptrack/GtStartup.kt:194:                ledgerAppend("resolved|${c.id}|${p.build().appVersion()}|${now()}|not-present")
+SHARED:mesh/grouptrack/GtStartup.kt:195:                log.i { "check ${c.id}: not present -- resolved" }
+SHARED:mesh/grouptrack/GtStartup.kt:200:                    log.w { "check ${c.id}: present -- this install is too old to update; stopping" }
+SHARED:mesh/grouptrack/GtStartup.kt:201:                    step.value = Step.UNSUPPORTED
+SHARED:mesh/grouptrack/GtStartup.kt:209:    /** Called once per process by GtStartupScreen. */
+SHARED:mesh/grouptrack/GtStartup.kt:210:    suspend fun begin(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:211:        if (started) { next(p); return }
+SHARED:mesh/grouptrack/GtStartup.kt:212:        started = true
+SHARED:mesh/grouptrack/GtStartup.kt:216:            com.grouptrack.shared.mapstate.GtMapState(env.files, env.paths).deleteMap("convoy")
+SHARED:mesh/grouptrack/GtStartup.kt:217:        } catch (e: Exception) { log.w { "convoy frame reset: ${e.message}" } }
+SHARED:mesh/grouptrack/GtStartup.kt:218:        step.value = Step.CHECKING
+SHARED:mesh/grouptrack/GtStartup.kt:219:        val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
+SHARED:mesh/grouptrack/GtStartup.kt:221:        step.value = Step.READY
+SHARED:mesh/grouptrack/GtStartup.kt:222:        line.value = "Checking your data before the map opens."
+SHARED:mesh/grouptrack/GtStartup.kt:223:        val hk = withContext(Dispatchers.Default) { p.housekeeping() }
+SHARED:mesh/grouptrack/GtStartup.kt:224:        needsReload = hk.needsReload
+SHARED:mesh/grouptrack/GtStartup.kt:225:        if (hk.error != null) log.w { "housekeeping: ${hk.error}" }
+SHARED:mesh/grouptrack/GtStartup.kt:226:        val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
+SHARED:mesh/grouptrack/GtStartup.kt:230:        line.value = "Checking your tracks and trails."
+SHARED:mesh/grouptrack/GtStartup.kt:231:        withContext(Dispatchers.Default) { try { p.dbAudit() } catch (e: Exception) { log.e { "dbAudit: ${e.message}" } } }
+SHARED:mesh/grouptrack/GtStartup.kt:232:        line.value = "Checking your GroupTrack folders."
+SHARED:mesh/grouptrack/GtStartup.kt:233:        withContext(Dispatchers.Default) { try { p.fileHome() } catch (e: Exception) { log.e { "fileHome: ${e.message}" } } }
+SHARED:mesh/grouptrack/GtStartup.kt:234:        log.i { "$MARK: database repair and folders finished before the map" }
+SHARED:mesh/grouptrack/GtStartup.kt:235:        next(p)
+SHARED:mesh/grouptrack/GtStartup.kt:238:    private fun radioNeedsAsking(p: GtStartupPrims): Boolean {
+SHARED:mesh/grouptrack/GtStartup.kt:239:        if (radioAnswered) return false
+SHARED:mesh/grouptrack/GtStartup.kt:240:        val a = p.settings().store(RADIO_STORE).getString(RADIO_KEY, "") ?: ""
+SHARED:mesh/grouptrack/GtStartup.kt:241:        if (a.isNotEmpty()) return false
+SHARED:mesh/grouptrack/GtStartup.kt:242:        if (p.radioSetupSaved()) return false
+SHARED:mesh/grouptrack/GtStartup.kt:246:    /** Decides the next screen. Order = the 2.7f gate's order. */
+SHARED:mesh/grouptrack/GtStartup.kt:247:    suspend fun next(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:252:                !restoreDone && GtDrAuto.pending()?.also { restoreOpened.value = it } != null -> Step.RESTORE
+SHARED:mesh/grouptrack/GtStartup.kt:254:                !rideZonesDone && rideZonesPending().also { rideZoneCount.value = it } > 0 -> Step.RIDE_ZONES
+SHARED:mesh/grouptrack/GtStartup.kt:255:                !backgroundSkipped && !p.backgroundLocationGranted() -> Step.BACKGROUND
+SHARED:mesh/grouptrack/GtStartup.kt:256:                p.profileLoad() == null -> Step.PROFILE   // PROFILEFIRST-2026-12-03 (Fred 08:57): profile, then radio, then state
+SHARED:mesh/grouptrack/GtStartup.kt:258:                GtBackup.intervalDays() == 0 -> Step.BACKUP_INTERVAL
+SHARED:mesh/grouptrack/GtStartup.kt:259:                radioNeedsAsking(p) -> Step.RADIO
+SHARED:mesh/grouptrack/GtStartup.kt:260:                !homeStateDone && (needsReload || HomeStateImportController.needsTrailData(Unit)) -> Step.HOME_STATE
+SHARED:mesh/grouptrack/GtStartup.kt:262:                !backupAsked && GtBackup.due() && (try { GtBackup.fingerprint().isNotEmpty() } catch (e: Exception) { false }) -> Step.BACKUP_DUE
+SHARED:mesh/grouptrack/GtStartup.kt:265:                    val v = p.releaseVersion()
+SHARED:mesh/grouptrack/GtStartup.kt:266:                    val prev = lastVersion().ifEmpty { p.legacyLastShownVersion() }
+SHARED:mesh/grouptrack/GtStartup.kt:267:                    pendingDoc = when { prev.isEmpty() -> DOC_QUICKSTART; prev != v -> DOC_NOTES; else -> "" }
+SHARED:mesh/grouptrack/GtStartup.kt:268:                    if (lastVersion() != v) ledgerAppend("last|$v|${now()}")
+SHARED:mesh/grouptrack/GtStartup.kt:269:                    Step.DONE
+SHARED:mesh/grouptrack/GtStartup.kt:273:        log.i { "next -> $s" }
+SHARED:mesh/grouptrack/GtStartup.kt:274:        step.value = s
+SHARED:mesh/grouptrack/GtStartup.kt:277:    const val DOC_QUICKSTART = "quickstart"
+SHARED:mesh/grouptrack/GtStartup.kt:278:    const val DOC_NOTES = "notes"
+SHARED:mesh/grouptrack/GtStartup.kt:279:    private var pendingDoc = ""
+SHARED:mesh/grouptrack/GtStartup.kt:280:    private var afterMapDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:281:    /** The host's map screen asks once: which document to open first ("", DOC_QUICKSTART or DOC_NOTES). */
+SHARED:mesh/grouptrack/GtStartup.kt:282:    fun takeFirstDocument(): String { val d = pendingDoc; pendingDoc = ""; return d }
+SHARED:mesh/grouptrack/GtStartup.kt:283:    /** Every-launch jobs that need the map host (GtMapHost), once per process. Was GroupTrackScreen's C28-26333 block. */
+SHARED:mesh/grouptrack/GtStartup.kt:284:    fun afterMapOpened(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:285:        if (afterMapDone) return
+SHARED:mesh/grouptrack/GtStartup.kt:286:        afterMapDone = true
+SHARED:mesh/grouptrack/GtStartup.kt:292:    fun skipBackground() { backgroundSkipped = true }
+SHARED:mesh/grouptrack/GtStartup.kt:293:    fun radioYes(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:294:        GtGroupMode.set(p.settings(), true)   // GRPMODE-2026-10-13: YES = group awareness on (before GRP Awareness opens)
+SHARED:mesh/grouptrack/GtStartup.kt:295:        radioAnswered = true                  // YES is not stored: asked again next launch until a setup is saved (2.7f)
+SHARED:mesh/grouptrack/GtStartup.kt:296:        p.openRadioConnect()
+SHARED:mesh/grouptrack/GtStartup.kt:298:    fun radioNo(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:299:        GtGroupMode.set(p.settings(), false)  // GRPMODE-2026-10-13: NO = this tablet only
+SHARED:mesh/grouptrack/GtStartup.kt:300:        radioAnswered = true
+SHARED:mesh/grouptrack/GtStartup.kt:301:        p.settings().store(RADIO_STORE).edit { putString(RADIO_KEY, "no") }
+SHARED:mesh/grouptrack/GtStartup.kt:303:    fun homeStateClosed() { homeStateDone = true }
+SHARED:mesh/grouptrack/GtStartup.kt:306:    /** Android's RadioSetupState store and key, so answers given in 2.7f carry over. */
+SHARED:mesh/grouptrack/GtStartup.kt:307:    const val RADIO_STORE = "grouptrack_radio_setup"
+SHARED:mesh/grouptrack/GtStartup.kt:308:    const val RADIO_KEY = "answer"
+SHARED:mesh/grouptrack/GtStartup.kt:311:/** The one startup screen. [onProceed] opens the app; [onExit] closes it (Android only). */
+SHARED:mesh/grouptrack/GtStartup.kt:313:fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit) {
+SHARED:mesh/grouptrack/GtStartup.kt:314:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtStartup.kt:315:    LaunchedEffect(Unit) { GtStartup.begin(p) }
+SHARED:mesh/grouptrack/GtStartup.kt:316:    val advance: () -> Unit = { scope.launch { GtStartup.next(p) } }
+SHARED:mesh/grouptrack/GtStartup.kt:317:    val exit: () -> Unit = { if (p.canExit) onExit() }
+SHARED:mesh/grouptrack/GtStartup.kt:318:    when (GtStartup.step.value) {
+SHARED:mesh/grouptrack/GtStartup.kt:320:            StartupPanel("GroupTrack OG — getting ready", "install.ready", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:321:                Text(GtStartup.line.value.ifEmpty { "Checking this install." }, color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:322:                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Gt.text)
+SHARED:mesh/grouptrack/GtStartup.kt:323:                Text("Please wait — do not interrupt.", color = Gt.text, fontSize = 13.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:326:            StartupPanel("GroupTrack OG has detected an older unsupported version", "install.tooold", exit, false) {
+SHARED:mesh/grouptrack/GtStartup.kt:327:                Text("Update process can no longer continue.", color = Gt.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtStartup.kt:328:                Text("Press TERMINATE UPDATE to cancel this update.", color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:329:                Text("Then uninstall GroupTrack OG from your device. Once the uninstall has completed, install GroupTrack OG " +
+SHARED:mesh/grouptrack/GtStartup.kt:330:                    "again from Google Play to get the current version.", color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:331:                if (p.canExit) GtButton("TERMINATE UPDATE", onExit)
+SHARED:mesh/grouptrack/GtStartup.kt:335:            val zone = androidx.compose.runtime.remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
+SHARED:mesh/grouptrack/GtStartup.kt:336:            val pick = androidx.compose.runtime.remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtStartup.kt:337:            val n = GtStartup.rideZoneCount.value
+SHARED:mesh/grouptrack/GtStartup.kt:338:            StartupPanel("Your rides need a time zone", "install.ridezones", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:339:                Text((if (n == 1) "1 ride on this tablet was" else "$n rides on this tablet were") +
+SHARED:mesh/grouptrack/GtStartup.kt:340:                    " saved before rides had a time zone. Choose the time zone " +
+SHARED:mesh/grouptrack/GtStartup.kt:341:                    (if (n == 1) "its start time is in \u2014 it is applied to that ride." else "their start times are in \u2014 it is applied to all of them."),
+SHARED:mesh/grouptrack/GtStartup.kt:342:                    color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:343:                Text("Time zone", color = Gt.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtStartup.kt:344:                Text(com.grouptrack.shared.ride.GtRideTime.label(zone.value) +
+SHARED:mesh/grouptrack/GtStartup.kt:345:                    (if (zone.value == com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) " \u2014 your time zone" else "") + "  \u25BE",
+SHARED:mesh/grouptrack/GtStartup.kt:346:                    color = Gt.text, fontSize = 15.sp,
+SHARED:mesh/grouptrack/GtStartup.kt:347:                    modifier = Modifier.fillMaxWidth().clickable { pick.value = true }.padding(vertical = 10.dp))
+SHARED:mesh/grouptrack/GtStartup.kt:348:                GtButton(if (n == 1) "APPLY TO THE RIDE" else "APPLY TO ALL $n RIDES", {
+SHARED:mesh/grouptrack/GtStartup.kt:349:                    scope.launch { withContext(Dispatchers.Default) { GtStartup.rideZonesApply(zone.value) }; GtStartup.next(p) } })
+SHARED:mesh/grouptrack/GtStartup.kt:351:            if (pick.value) com.geeksville.mesh.convoy.RideZonePickerDialog(zone.value,
+SHARED:mesh/grouptrack/GtStartup.kt:352:                onPick = { zone.value = it; pick.value = false }, onDismiss = { pick.value = false })
+SHARED:mesh/grouptrack/GtStartup.kt:354:        GtStartup.Step.RESTORE -> {   // DRAUTO-2026-12-24: the unassisted restore, no questions; CONTINUE goes on with startup
+SHARED:mesh/grouptrack/GtStartup.kt:355:            val o = GtStartup.restoreOpened.value
+SHARED:mesh/grouptrack/GtStartup.kt:356:            LaunchedEffect(o) { if (o != null) com.geeksville.mesh.convoy.GtImportLane.restore.value = o.title }
+SHARED:mesh/grouptrack/GtStartup.kt:357:            val finish: () -> Unit = { scope.launch { withContext(Dispatchers.Default) { GtDrAuto.clearPending() }; GtStartup.restoreFinished(); GtStartup.next(p) } }
+SHARED:mesh/grouptrack/GtStartup.kt:358:            StartupPanel("Restoring " + (o?.title ?: "your recovery data"), "map.backup", exit, false) {
+SHARED:mesh/grouptrack/GtStartup.kt:359:                if (o == null || o.items.isEmpty()) { Text("Nothing was left to restore.", color = Gt.text, fontSize = 15.sp); GtButton("CONTINUE", finish) }
+SHARED:mesh/grouptrack/GtStartup.kt:360:                else GtDrAutoRun(o, "CONTINUE", finish)
+SHARED:mesh/grouptrack/GtStartup.kt:364:            val ask = p.rememberBackgroundLocationRequest { advance() }
+SHARED:mesh/grouptrack/GtStartup.kt:365:            StartupPanel("Location all the time", "install.permissions", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:366:                Text("GroupTrack OG reports your position to your convoy while riding, even when the screen is off. " +
+SHARED:mesh/grouptrack/GtStartup.kt:367:                    "Without \"all the time\" location, track recording stops when the screen sleeps.", color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:368:                Text("You can continue without it and grant it later.", color = Gt.text, fontSize = 15.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:369:                GtButton("ALLOW ALL THE TIME", ask)
+SHARED:mesh/grouptrack/GtStartup.kt:370:                GtButton("SKIP FOR NOW", { GtStartup.skipBackground(); advance() })
+SHARED:mesh/grouptrack/GtStartup.kt:374:            StartupPanel("Will you use a Meshtastic radio to see your group on the map?", "install.radio", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:375:                Text("GroupTrack OG uses TAK messaging. Any radio used with GroupTrack OG must be set up with the new " +
+SHARED:mesh/grouptrack/GtStartup.kt:376:                    "GroupTrack configuration.", color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:377:                Text("YES", color = Gt.text, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtStartup.kt:378:                Text("Confirm you have the radio and it is now powered on. Then connect, select the GroupTrack default, and apply.",
+SHARED:mesh/grouptrack/GtStartup.kt:379:                    color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:380:                Text("If your tablet asks for a pairing code: 123456 is the default. If your radio has a screen and shows a " +
+SHARED:mesh/grouptrack/GtStartup.kt:381:                    "different code, use that one.", color = Gt.text, fontSize = 12.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:382:                Text("Your user-profile callsign becomes the radio's name.", color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:383:                Text("More than one radio? Repeat this for each one: connect it in GRP Awareness and apply the GroupTrack " +
+SHARED:mesh/grouptrack/GtStartup.kt:384:                    "default to it. Change the callsign for each additional radio so it does not inherit yours.",
+SHARED:mesh/grouptrack/GtStartup.kt:385:                    color = Gt.text, fontSize = 12.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:386:                Text("NO", color = Gt.text, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtStartup.kt:387:                Text("You can change this later in Settings (Group awareness).", color = Gt.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+SHARED:mesh/grouptrack/GtStartup.kt:388:                Text("You will set up your radio later. Before your first ride, use GRP Awareness to connect, select a ride, " +
+SHARED:mesh/grouptrack/GtStartup.kt:389:                    "and apply the new configuration.", color = Gt.text, fontSize = 14.sp)
+SHARED:mesh/grouptrack/GtStartup.kt:390:                GtButton("YES, I HAVE A RADIO", { GtStartup.radioYes(p); advance() })
+SHARED:mesh/grouptrack/GtStartup.kt:391:                GtButton("NO, THIS TABLET ONLY", { scope.launch { withContext(Dispatchers.Default) { GtStartup.radioNo(p) }; GtStartup.next(p) } })
+SHARED:mesh/grouptrack/GtStartup.kt:394:            GtImportFrame(onClose = { GtStartup.homeStateClosed(); advance() }) {
+SHARED:mesh/grouptrack/GtStartup.kt:395:                HomeStatePickerScreen(onNavigateBack = { GtStartup.homeStateClosed(); advance() })
+SHARED:mesh/grouptrack/GtStartup.kt:398:            Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg), contentAlignment = Alignment.Center) {
+SHARED:mesh/grouptrack/GtStartup.kt:399:                GtRiderProfilePanel(
+SHARED:mesh/grouptrack/GtStartup.kt:400:                    onSaved = advance,
+SHARED:mesh/grouptrack/GtStartup.kt:401:                    onCancel = null,   // first start: no Cancel (PROFILE-2026-09-22)
+SHARED:mesh/grouptrack/GtStartup.kt:402:                    load = { p.profileLoad() },
+SHARED:mesh/grouptrack/GtStartup.kt:403:                    save = { g -> p.profileSave(g) },
+SHARED:mesh/grouptrack/GtStartup.kt:404:                    help = {
+SHARED:mesh/grouptrack/GtStartup.kt:405:                        val chrome = LocalGtPanelChrome.current
+SHARED:mesh/grouptrack/GtStartup.kt:406:                        androidx.compose.material3.TextButton(onClick = { chrome.openHelp("install.profile") }) {
+SHARED:mesh/grouptrack/GtStartup.kt:407:                            Text("HELP", color = Gt.text)
+SHARED:mesh/grouptrack/GtStartup.kt:409:                        chrome.IssueButton("install.profile", Gt.text)
+SHARED:mesh/grouptrack/GtStartup.kt:415:            StartupPanel("How often should GroupTrack OG remind you to back up?", "install.backup", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:416:                GtBackupIntervalBody("SAVE", advance)
+SHARED:mesh/grouptrack/GtStartup.kt:419:            StartupPanel("Time to email a backup of your GroupTrack OG data", "install.backupdue", exit, p.canExit) {
+SHARED:mesh/grouptrack/GtStartup.kt:420:                GtBackupDueBody("SKIP") { GtStartup.backupAnswered(); advance() }
+SHARED:mesh/grouptrack/GtStartup.kt:422:        GtStartup.Step.DONE -> LaunchedEffect(Unit) { onProceed() }
+SHARED:mesh/grouptrack/GtStartup.kt:426:/** The startup panel: the common header on the standard panel, text only on the panel (no blue-on-blue). */
+SHARED:mesh/grouptrack/GtStartup.kt:428:private fun StartupPanel(title: String, helpId: String, onClose: () -> Unit, closeEnabled: Boolean,
+SHARED:mesh/grouptrack/GtStartup.kt:429:                         content: @Composable () -> Unit) {
+SHARED:mesh/grouptrack/GtStartup.kt:430:    Box(Modifier.fillMaxSize().background(GtScheme.current.value.bg).padding(24.dp), contentAlignment = Alignment.Center) {
+SHARED:mesh/grouptrack/GtStartup.kt:432:            Modifier.widthIn(max = 560.dp)
+SHARED:mesh/grouptrack/GtStartup.kt:433:                .background(Gt.panel, RoundedCornerShape(14.dp))
+SHARED:mesh/grouptrack/GtStartup.kt:434:                .border(1.dp, Gt.line, RoundedCornerShape(14.dp))
+SHARED:mesh/grouptrack/GtStartup.kt:439:            GtDialogHead(title, helpId, onClose, closeEnabled = closeEnabled)
+SHARED:mesh/grouptrack/GtStartup.kt:440:            content()
 SHARED:mesh/convoy/GtCorridorPicker.kt:1:package com.geeksville.mesh.convoy
 SHARED:mesh/convoy/GtCorridorPicker.kt:3:import androidx.compose.foundation.clickable
 SHARED:mesh/convoy/GtCorridorPicker.kt:4:import androidx.compose.foundation.layout.Arrangement
@@ -79992,36 +80163,39 @@ SHARED-ios:ui/GtIosPanels.kt:2708:            okio.FileSystem.SYSTEM.write(p) { 
 SHARED-ios:ui/GtIosPanels.kt:2709:            p.toString()
 SHARED-ios:ui/GtIosPanels.kt:2710:        } catch (e: Throwable) { gtLogger("Backup").e { "DRZIP-2026-12-04: " + name + " FAILED: " + e.message }; null }
 SHARED-ios:ui/GtIosPanels.kt:2712:    h.fileOpenHost = { IosFileOpenHost }   // DRZIP-2026-12-04
-SHARED-ios:ui/GtIosPanels.kt:2713:    h.online = { com.grouptrack.shared.platform.IosReachability.online() }
-SHARED-ios:ui/GtIosPanels.kt:2714:    h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
-SHARED-ios:ui/GtIosPanels.kt:2715:    h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
-SHARED-ios:ui/GtIosPanels.kt:2716:    h.exportTo = { type, out, progress -> IosWriteDb.artifacts?.combinedGpxTo(type, out, progress) ?: 0 }   // STREAMPACK-2026-12-23 (wiring only; the iPad phase certifies it)
-SHARED-ios:ui/GtIosPanels.kt:2720: * MAPLAUNCH-2026-12-01: the iPad's values for the shared map launcher -- each is the call the iPad's own block made before
-SHARED-ios:ui/GtIosPanels.kt:2721: * (AREADL / DLTRACKS / AREARM / MAPRECIPESHARE-2026-11-25), on the screen's running queue and tile store.
-SHARED-ios:ui/GtIosPanels.kt:2723:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
-SHARED-ios:ui/GtIosPanels.kt:2724:                               trailsChanged: () -> Unit) {   // TRAILCLEAN2-2026-12-01: the screen's map reload (js(viewportJs))
-SHARED-ios:ui/GtIosPanels.kt:2725:    val h = com.geeksville.mesh.grouptrack.GtMapHost
-SHARED-ios:ui/GtIosPanels.kt:2726:    installIosStartupHost()   // IOSSTARTHOST-2026-12-23: settings, io and the backup values -- set first at startup
-SHARED-ios:ui/GtIosPanels.kt:2727:    h.queueArea = { b, rep -> vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "") }
-SHARED-ios:ui/GtIosPanels.kt:2728:    h.removeArea = { b ->
-SHARED-ios:ui/GtIosPanels.kt:2729:        for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
-SHARED-ios:ui/GtIosPanels.kt:2730:            vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
-SHARED-ios:ui/GtIosPanels.kt:2731:                { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
-SHARED-ios:ui/GtIosPanels.kt:2733:    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList()) }
-SHARED-ios:ui/GtIosPanels.kt:2734:    h.queueCorridors = { hashes, rep ->
-SHARED-ios:ui/GtIosPanels.kt:2735:        val rd = IosWriteDb.reader()
-SHARED-ios:ui/GtIosPanels.kt:2736:        vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
-SHARED-ios:ui/GtIosPanels.kt:2738:    h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
-SHARED-ios:ui/GtIosPanels.kt:2739:    h.recipeTakePick = { val p = IosFileOpenHost.pick; IosFileOpenHost.pick = ""; p }   // FILEOPEN-2026-12-03: a recipe opened from outside
-SHARED-ios:ui/GtIosPanels.kt:2740:    h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
-SHARED-ios:ui/GtIosPanels.kt:2741:    h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
-SHARED-ios:ui/GtIosPanels.kt:2742:    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
-SHARED-ios:ui/GtIosPanels.kt:2743:    h.recipeSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) }
-SHARED-ios:ui/GtIosPanels.kt:2744:    h.openQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() }
-SHARED-ios:ui/GtIosPanels.kt:2745:    h.cleanupDb = {   // TRAILCLEAN2-2026-12-01
-SHARED-ios:ui/GtIosPanels.kt:2746:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
-SHARED-ios:ui/GtIosPanels.kt:2747:        if (c == null || w == null || t == null) null else com.geeksville.mesh.grouptrack.GtCleanupDb(c.first, c.second, w, t, trailsChanged)
-SHARED-ios:ui/GtIosPanels.kt:2749:    h.stateTotals = { IosWriteDb.reader()?.stateTotals() ?: listOf(-1, -1, -1, -1) }   // STATECOUNTS-2026-12-01
+SHARED-ios:ui/GtIosPanels.kt:2715:    h.canRestart = { false }
+SHARED-ios:ui/GtIosPanels.kt:2716:    h.restart = { }
+SHARED-ios:ui/GtIosPanels.kt:2717:    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(recipes, p, label) }
+SHARED-ios:ui/GtIosPanels.kt:2718:    h.online = { com.grouptrack.shared.platform.IosReachability.online() }
+SHARED-ios:ui/GtIosPanels.kt:2719:    h.dbAudit = { com.grouptrack.shared.startup.GtDbAuditPort.run(com.grouptrack.shared.platform.IosHkEnv(tag = "DbAudit")) }
+SHARED-ios:ui/GtIosPanels.kt:2720:    h.exportCombined = { type -> IosWriteDb.artifacts?.combinedGpx(type) }   // EXPORTSHARE-2026-12-01
+SHARED-ios:ui/GtIosPanels.kt:2721:    h.exportTo = { type, out, progress -> IosWriteDb.artifacts?.combinedGpxTo(type, out, progress) ?: 0 }   // STREAMPACK-2026-12-23 (wiring only; the iPad phase certifies it)
+SHARED-ios:ui/GtIosPanels.kt:2725: * MAPLAUNCH-2026-12-01: the iPad's values for the shared map launcher -- each is the call the iPad's own block made before
+SHARED-ios:ui/GtIosPanels.kt:2726: * (AREADL / DLTRACKS / AREARM / MAPRECIPESHARE-2026-11-25), on the screen's running queue and tile store.
+SHARED-ios:ui/GtIosPanels.kt:2728:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
+SHARED-ios:ui/GtIosPanels.kt:2729:                               trailsChanged: () -> Unit) {   // TRAILCLEAN2-2026-12-01: the screen's map reload (js(viewportJs))
+SHARED-ios:ui/GtIosPanels.kt:2730:    val h = com.geeksville.mesh.grouptrack.GtMapHost
+SHARED-ios:ui/GtIosPanels.kt:2731:    installIosStartupHost()   // IOSSTARTHOST-2026-12-23: settings, io and the backup values -- set first at startup
+SHARED-ios:ui/GtIosPanels.kt:2732:    h.queueArea = { b, rep -> vecQueue.enqueueWithElevation(b.north, b.south, b.east, b.west, rep, "") }
+SHARED-ios:ui/GtIosPanels.kt:2733:    h.removeArea = { b ->
+SHARED-ios:ui/GtIosPanels.kt:2734:        for (slot in listOf(com.grouptrack.shared.queue.GtVectorQueue.SLOT, com.grouptrack.shared.queue.GtVectorQueue.DEM_SLOT))
+SHARED-ios:ui/GtIosPanels.kt:2735:            vecQueue.enqueueDelete(slot, b.north, b.south, b.east, b.west,
+SHARED-ios:ui/GtIosPanels.kt:2736:                { t -> tileStore.storeExists(t) }, { t, z, x0, x1, y0, y1 -> tileStore.countTileRange(t, z, x0, x1, y0, y1) })
+SHARED-ios:ui/GtIosPanels.kt:2738:    h.trackRows = { com.geeksville.mesh.convoy.trackPickRowsFrom(IosWriteDb.reader()?.queryAllTracksForCorridor() ?: emptyList()) }
+SHARED-ios:ui/GtIosPanels.kt:2739:    h.queueCorridors = { hashes, rep ->
+SHARED-ios:ui/GtIosPanels.kt:2740:        val rd = IosWriteDb.reader()
+SHARED-ios:ui/GtIosPanels.kt:2741:        vecQueue.queueCorridors(hashes, { x -> rd?.corridorGeometry(x) }, { x -> rd?.nameForGeomHash(x) }, rep, "corridors x" + hashes.size)
+SHARED-ios:ui/GtIosPanels.kt:2743:    h.recipeRows = { com.grouptrack.shared.platform.IosRecipes.rows(vecQueue) }
+SHARED-ios:ui/GtIosPanels.kt:2744:    h.recipeTakePick = { val p = IosFileOpenHost.pick; IosFileOpenHost.pick = ""; p }   // FILEOPEN-2026-12-03: a recipe opened from outside
+SHARED-ios:ui/GtIosPanels.kt:2745:    h.recipeEstimate = { p -> com.grouptrack.shared.platform.IosRecipes.estimateText(vecQueue, p) }
+SHARED-ios:ui/GtIosPanels.kt:2746:    h.recipeReplaceLine = { com.grouptrack.shared.platform.IosRecipes.replaceLine() }
+SHARED-ios:ui/GtIosPanels.kt:2747:    h.recipeRestore = { p, label -> com.grouptrack.shared.platform.IosRecipes.restore(vecQueue, p, label) }
+SHARED-ios:ui/GtIosPanels.kt:2748:    h.recipeSend = { p, label -> com.grouptrack.shared.platform.IosRecipes.send(p, label) }
+SHARED-ios:ui/GtIosPanels.kt:2749:    h.openQueue = { com.geeksville.mesh.convoy.QueuesLauncher.open() }
+SHARED-ios:ui/GtIosPanels.kt:2750:    h.cleanupDb = {   // TRAILCLEAN2-2026-12-01
+SHARED-ios:ui/GtIosPanels.kt:2751:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
+SHARED-ios:ui/GtIosPanels.kt:2752:        if (c == null || w == null || t == null) null else com.geeksville.mesh.grouptrack.GtCleanupDb(c.first, c.second, w, t, trailsChanged)
+SHARED-ios:ui/GtIosPanels.kt:2754:    h.stateTotals = { IosWriteDb.reader()?.stateTotals() ?: listOf(-1, -1, -1, -1) }   // STATECOUNTS-2026-12-01
 SHARED-ios:ui/GtIosToast.kt:1:package com.grouptrack.shared.ui
 SHARED-ios:ui/GtIosToast.kt:3:import androidx.compose.foundation.background
 SHARED-ios:ui/GtIosToast.kt:4:import androidx.compose.foundation.layout.padding

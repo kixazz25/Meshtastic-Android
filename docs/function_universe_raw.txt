@@ -9453,9 +9453,9 @@ grouptrack/GtImportAndroid.kt:345:    val h = GtMapHost
 grouptrack/GtImportAndroid.kt:346:    val q = com.geeksville.mesh.convoy.DownloadQueueManager
 grouptrack/GtImportAndroid.kt:356:        val r = q.enqueueCorridorBatch(app, hashes, com.geeksville.mesh.convoy.MapSourceManager.getSlotSources().map { it.first }, rep)
 grouptrack/GtImportAndroid.kt:361:    h.recipeTakePick = { val p = GtRecipes.pick.value; GtRecipes.pick.value = ""; p }
-grouptrack/GtImportAndroid.kt:376:            val f = java.io.File(java.io.File(app.cacheDir, "gtdr_out").also { it.mkdirs() }, name)
-grouptrack/GtImportAndroid.kt:378:            val saved = com.geeksville.mesh.convoy.GtFileHome.save(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f)
-grouptrack/GtImportAndroid.kt:386:    h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+grouptrack/GtImportAndroid.kt:383:            val f = java.io.File(java.io.File(app.cacheDir, "gtdr_out").also { it.mkdirs() }, name)
+grouptrack/GtImportAndroid.kt:385:            val saved = com.geeksville.mesh.convoy.GtFileHome.save(app, com.geeksville.mesh.convoy.GtFileFamily.ROOT, f)
+grouptrack/GtImportAndroid.kt:393:    h.online = { try { val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
 grouptrack/GtCert17a.kt:14:object GtCert17a {
 grouptrack/GtCert17a.kt:15:    private const val TAG = "CertRun"
 grouptrack/GtCert17a.kt:17:    private val NAMES = listOf("rides", "recipes", "cert15c_input", "config", "state", "osm", "imports", "cert15d_input", "cert15b",
@@ -16209,22 +16209,22 @@ SHARED:queue/GtTileCalc.kt:166:    fun buildTileUrl(tile: GtTileKey, sourceUrl: 
 SHARED:db/GtSchema.kt:19:object GtSchema {
 SHARED:db/GtSchema.kt:21:    private val log = gtLogger("Schema")
 SHARED:db/GtSchema.kt:24:    val UPGRADES: List<Pair<Int, (SQLiteConnection, SQLiteConnection) -> Unit>> = listOf(
-SHARED:db/GtSchema.kt:34:    fun ensure(spatial: SQLiteConnection, data: SQLiteConnection, readSchemaFile: (String) -> String): Int {
-SHARED:db/GtSchema.kt:35:        val before = minOf(version(spatial), version(data))
-SHARED:db/GtSchema.kt:50:    private fun versionOne(s: SQLiteConnection, d: SQLiteConnection, read: (String) -> String) {
-SHARED:db/GtSchema.kt:63:            "name TEXT NOT NULL, fclass TEXT, population INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, geom_hash TEXT NOT NULL, ingested_at TEXT)")
-SHARED:db/GtSchema.kt:65:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_fclass ON reference_points(fclass)")
-SHARED:db/GtSchema.kt:87:    fun version(c: SQLiteConnection): Int { val st = c.prepare("PRAGMA user_version"); try { return if (st.step()) st.getLong(0).toInt() else 0 } finally { st.close() } }
-SHARED:db/GtSchema.kt:88:    private fun setVersion(c: SQLiteConnection, v: Int) = exec(c, "PRAGMA user_version = $v")
-SHARED:db/GtSchema.kt:89:    private fun exec(c: SQLiteConnection, sql: String) { val st = c.prepare(sql); try { st.step() } finally { st.close() } }
-SHARED:db/GtSchema.kt:90:    fun hasTable(c: SQLiteConnection, name: String): Boolean {
-SHARED:db/GtSchema.kt:91:        val st = c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
-SHARED:db/GtSchema.kt:94:    private fun hasColumn(c: SQLiteConnection, table: String, col: String): Boolean {
-SHARED:db/GtSchema.kt:95:        val st = c.prepare("PRAGMA table_info($table)")
-SHARED:db/GtSchema.kt:98:    private fun addColumn(c: SQLiteConnection, table: String, col: String, type: String) {
-SHARED:db/GtSchema.kt:103:    private fun runFile(c: SQLiteConnection, text: String) {
-SHARED:db/GtSchema.kt:104:        val sql = text.lines().filter { !it.trim().startsWith("--") }.joinToString("\n")
-SHARED:db/GtSchema.kt:108:                val st = raw.trim(); if (st.isEmpty()) continue
+SHARED:db/GtSchema.kt:37:    fun ensure(spatial: SQLiteConnection, data: SQLiteConnection, readSchemaFile: (String) -> String): Int {
+SHARED:db/GtSchema.kt:38:        val before = minOf(version(spatial), version(data))
+SHARED:db/GtSchema.kt:53:    private fun versionOne(s: SQLiteConnection, d: SQLiteConnection, read: (String) -> String) {
+SHARED:db/GtSchema.kt:66:            "name TEXT NOT NULL, fclass TEXT, population INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, geom_hash TEXT NOT NULL, ingested_at TEXT)")
+SHARED:db/GtSchema.kt:68:        exec(s, "CREATE INDEX IF NOT EXISTS ix_refpt_fclass ON reference_points(fclass)")
+SHARED:db/GtSchema.kt:90:    fun version(c: SQLiteConnection): Int { val st = c.prepare("PRAGMA user_version"); try { return if (st.step()) st.getLong(0).toInt() else 0 } finally { st.close() } }
+SHARED:db/GtSchema.kt:91:    private fun setVersion(c: SQLiteConnection, v: Int) = exec(c, "PRAGMA user_version = $v")
+SHARED:db/GtSchema.kt:92:    private fun exec(c: SQLiteConnection, sql: String) { val st = c.prepare(sql); try { st.step() } finally { st.close() } }
+SHARED:db/GtSchema.kt:93:    fun hasTable(c: SQLiteConnection, name: String): Boolean {
+SHARED:db/GtSchema.kt:94:        val st = c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+SHARED:db/GtSchema.kt:97:    private fun hasColumn(c: SQLiteConnection, table: String, col: String): Boolean {
+SHARED:db/GtSchema.kt:98:        val st = c.prepare("PRAGMA table_info($table)")
+SHARED:db/GtSchema.kt:101:    private fun addColumn(c: SQLiteConnection, table: String, col: String, type: String) {
+SHARED:db/GtSchema.kt:106:    private fun runFile(c: SQLiteConnection, text: String) {
+SHARED:db/GtSchema.kt:107:        val sql = text.lines().filter { !it.trim().startsWith("--") }.joinToString("\n")
+SHARED:db/GtSchema.kt:111:                val st = raw.trim(); if (st.isEmpty()) continue
 SHARED:db/GtDb.kt:12:expect fun gtOpenDatabase(path: String, readOnly: Boolean): SQLiteConnection
 SHARED:db/GtDb.kt:17:const val GT_DB_BUSY_WAIT_MS = 5000
 SHARED:db/GtDb.kt:21:internal fun gtWaitWhenBusy(c: SQLiteConnection): SQLiteConnection {
@@ -17873,6 +17873,45 @@ SHARED:mesh/grouptrack/GtAreaDraw.kt:104:    var changeOpen by remember { mutabl
 SHARED:mesh/grouptrack/GtAreaDraw.kt:105:    val mono = FontFamily.Monospace
 SHARED:mesh/grouptrack/GtAreaDraw.kt:149:fun GtRemoveAreaConfirm(box: GtAreaBox, tilesPerLayer: Int, onRemove: () -> Unit, onCancel: () -> Unit) {
 SHARED:mesh/grouptrack/GtAreaDraw.kt:150:    val chrome = LocalGtPanelChrome.current
+SHARED:mesh/grouptrack/GtDrAuto.kt:34:object GtDrAuto {
+SHARED:mesh/grouptrack/GtDrAuto.kt:35:    private val log = gtLogger("DrAuto")
+SHARED:mesh/grouptrack/GtDrAuto.kt:36:    const val MARK = "DRAUTO-2026-12-24"
+SHARED:mesh/grouptrack/GtDrAuto.kt:37:    private const val DIR = ".restore_pending"
+SHARED:mesh/grouptrack/GtDrAuto.kt:38:    private const val RECORD = "restore_pending.txt"
+SHARED:mesh/grouptrack/GtDrAuto.kt:39:    private fun fs() = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtDrAuto.kt:40:    private fun dir() = HomeStateImportController.env().paths.groupTrackRoot() / DIR
+SHARED:mesh/grouptrack/GtDrAuto.kt:43:    fun writePending(o: GtDrPack.Opened): Boolean = try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:44:        val f = fs(); val d = dir()
+SHARED:mesh/grouptrack/GtDrAuto.kt:54:    fun pending(): GtDrPack.Opened? = try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:55:        val f = fs(); val r = dir() / RECORD
+SHARED:mesh/grouptrack/GtDrAuto.kt:57:            val lines = f.read(r) { readUtf8() }.lines().filter { it.isNotBlank() }
+SHARED:mesh/grouptrack/GtDrAuto.kt:58:            val items = lines.drop(1).map { n -> GtDrPack.Item(n, GtDrPack.label(n), dir() / n) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:64:    fun clearPending() {
+SHARED:mesh/grouptrack/GtDrAuto.kt:70:    fun runRow(item: GtDrPack.Item, title: String, onLine: (String) -> Unit): String {
+SHARED:mesh/grouptrack/GtDrAuto.kt:71:        val rank = GtDrPack.rank(item.name)
+SHARED:mesh/grouptrack/GtDrAuto.kt:76:        val imp = com.geeksville.mesh.convoy.GtTrackImportHost.gpxImport() ?: return "Not restored \u2014 no database is open."
+SHARED:mesh/grouptrack/GtDrAuto.kt:77:        val f = fs()
+SHARED:mesh/grouptrack/GtDrAuto.kt:79:        val work = HomeStateImportController.env().paths.cacheDir() / "dr_auto"
+SHARED:mesh/grouptrack/GtDrAuto.kt:81:        val w = work / item.name
+SHARED:mesh/grouptrack/GtDrAuto.kt:85:        val table = when (rank) { 2 -> "waypoints"; 3 -> "routes"; else -> "" }
+SHARED:mesh/grouptrack/GtDrAuto.kt:86:        fun count(): Int = if (table.isEmpty()) -1 else try { GtMapHost.backupRows(table).size } catch (e: Exception) { -1 }
+SHARED:mesh/grouptrack/GtDrAuto.kt:87:        val before = count()
+SHARED:mesh/grouptrack/GtDrAuto.kt:88:        val t = try {
+SHARED:mesh/grouptrack/GtDrAuto.kt:92:        val after = count()
+SHARED:mesh/grouptrack/GtDrAuto.kt:109:fun GtDrModeChoice(o: GtDrPack.Opened, onPick: (String) -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:110:    val gx = o.title.startsWith("GTGX ")
+SHARED:mesh/grouptrack/GtDrAuto.kt:111:    val hasMaps = o.items.any { GtDrPack.rank(it.name) == 4 }
+SHARED:mesh/grouptrack/GtDrAuto.kt:118:    val rules = mutableListOf(
+SHARED:mesh/grouptrack/GtDrAuto.kt:131:fun GtDrAutoOpened(o: GtDrPack.Opened, onDone: () -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:133:    val saved = remember(o) { mutableStateOf<Boolean?>(null) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:146:            val go = remember(o) { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:158:fun GtDrAutoRun(o: GtDrPack.Opened, finishLabel: String, onFinished: () -> Unit) {
+SHARED:mesh/grouptrack/GtDrAuto.kt:159:    val said = remember(o) { mutableStateListOf<String>().apply { repeat(o.items.size) { add("") } } }
+SHARED:mesh/grouptrack/GtDrAuto.kt:160:    val current = remember(o) { mutableStateOf(-1) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:161:    val line = remember(o) { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtDrAuto.kt:162:    val finished = remember(o) { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtDrAuto.kt:177:            val done = said[i].isNotEmpty()
+SHARED:mesh/grouptrack/GtDrAuto.kt:178:            val running = current.value == i
 SHARED:mesh/grouptrack/GroupTrack.kt:65:val GT_RETIRED: Map<String, String> = mapOf(
 SHARED:mesh/grouptrack/GroupTrack.kt:78:    val s = GtScheme.current.value
 SHARED:mesh/grouptrack/GroupTrack.kt:81:    val chrome = LocalGtPanelChrome.current
@@ -18181,56 +18220,58 @@ SHARED:mesh/grouptrack/GtMapLaunch.kt:72:    var fileOpenHost: () -> com.geeksvi
 SHARED:mesh/grouptrack/GtMapLaunch.kt:73:    var online: () -> Boolean = { unset("online") }
 SHARED:mesh/grouptrack/GtMapLaunch.kt:75:    var dbAudit: () -> Unit = { unset("dbAudit") }
 SHARED:mesh/grouptrack/GtMapLaunch.kt:77:    var openQueue: () -> Unit = { unset("openQueue") }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:86:fun GtMapLaunch() {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:87:    val done = { GtArea.ready.value = "" }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:88:    val h = GtMapHost
-SHARED:mesh/grouptrack/GtMapLaunch.kt:89:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:92:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:93:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:107:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:108:            val hash = GtArea.corridorHash.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:109:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:115:                        val r = withContext(h.io()) { h.queueCorridors(listOf(hash), rep) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:124:            val b = GtArea.box.value
-SHARED:mesh/grouptrack/GtMapLaunch.kt:125:            val n = remember(b) { GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:139:            var rows by remember { mutableStateOf<List<TrackPickInfo>?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:147:                        val r = withContext(h.io()) { h.queueCorridors(hashes, rep) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:156:            var rows by remember { mutableStateOf<Pair<List<GtRecipeRow>, List<GtRecipeRow>>?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:157:            val sentToMe = remember { h.recipeTakePick() }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:186:            var status by remember { mutableStateOf("") }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:187:            var running by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:188:            var result by remember { mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:205:            var lines by remember { mutableStateOf(listOf<String>()) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:206:            var running by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:207:            var result by remember { mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:228:private val EXPORT_TYPES = listOf("routes" to "routes", "tracks" to "tracks", "waypoints" to "waypoints", "trails" to "rider trails")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:231:private fun exportFileName(n: String): String {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:232:    val c = n.trim().map { ch -> if (ch.isLetterOrDigit() || ch == ' ' || ch == '-' || ch == '_' || ch == '.') ch else '_' }.joinToString("")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:233:    val b = c.ifBlank { "GroupTrack_export" }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:238:private fun keepBothName(name: String, taken: Set<String>): String {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:239:    val base = name.removeSuffix(".gpx"); var i = 2
-SHARED:mesh/grouptrack/GtMapLaunch.kt:250:private fun GtExportFeaturesPanel(onDone: () -> Unit) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:251:    val h = GtMapHost
-SHARED:mesh/grouptrack/GtMapLaunch.kt:252:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:253:    val stamp = remember {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:256:    var picked by remember { mutableStateOf(setOf<String>()) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:257:    var names by remember { mutableStateOf(EXPORT_TYPES.associate { (k, _) -> k to "GroupTrack_" + k.uppercase() + "_" + stamp }) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:259:    var busy by remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:266:    fun doExport(replace: Boolean) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:269:            val written: List<Pair<String, String>> = withContext(h.io()) {
-SHARED:mesh/grouptrack/GtMapLaunch.kt:272:                    val tmp = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:273:                    val gx = if (forGt) GtDrFormat.Writer(okio.FileSystem.SYSTEM, tmp, GtDrFormat.SIGNATURE_GX, "GTGX " + stamp) else null
-SHARED:mesh/grouptrack/GtMapLaunch.kt:274:                    val zw = if (forGt) null else GtZipWriter(okio.FileSystem.SYSTEM, tmp, stamp)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:275:                    fun addMember(name: String, produce: (okio.BufferedSink) -> Int): Int = gx?.member(name, produce) ?: zw?.member(name, produce) ?: 0
-SHARED:mesh/grouptrack/GtMapLaunch.kt:276:                    val lines = ArrayList<String>()
-SHARED:mesh/grouptrack/GtMapLaunch.kt:280:                        val member = if (type == "trails" && forGt) com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
-SHARED:mesh/grouptrack/GtMapLaunch.kt:282:                        val n = addMember(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
-SHARED:mesh/grouptrack/GtMapLaunch.kt:288:                        val fileName = "GroupTrack_features_" + stamp + (if (forGt) ".gtgx" else ".zip")
-SHARED:mesh/grouptrack/GtMapLaunch.kt:289:                        val bytes = gx?.finish() ?: zw?.finish() ?: ByteArray(0)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:290:                        val handle = h.saveGtdr(fileName, bytes)
-SHARED:mesh/grouptrack/GtMapLaunch.kt:313:                val done = saved
-SHARED:mesh/grouptrack/GtMapLaunch.kt:355:                        val on = key in picked
-SHARED:mesh/grouptrack/GtMapLaunch.kt:394:private fun ExportTickRow(label: String, on: Boolean, enabled: Boolean, set: (Boolean) -> Unit) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:79:    var canRestart: () -> Boolean = { unset("canRestart") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:81:    var restart: () -> Unit = { unset("restart") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:90:fun GtMapLaunch() {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:91:    val done = { GtArea.ready.value = "" }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:92:    val h = GtMapHost
+SHARED:mesh/grouptrack/GtMapLaunch.kt:93:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:96:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:97:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:111:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:112:            val hash = GtArea.corridorHash.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:113:            val est = remember(b) { GtTileMath.quickEstimate(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18).tileCount }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:119:                        val r = withContext(h.io()) { h.queueCorridors(listOf(hash), rep) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:128:            val b = GtArea.box.value
+SHARED:mesh/grouptrack/GtMapLaunch.kt:129:            val n = remember(b) { GtTileCalc.calculateTiles(b.north, b.south, b.east, b.west, GtConfig.DOWNLOAD_ZOOM_MIN, 18, "", downloadZoom = 18).size }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:143:            var rows by remember { mutableStateOf<List<TrackPickInfo>?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:151:                        val r = withContext(h.io()) { h.queueCorridors(hashes, rep) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:160:            var rows by remember { mutableStateOf<Pair<List<GtRecipeRow>, List<GtRecipeRow>>?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:161:            val sentToMe = remember { h.recipeTakePick() }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:190:            var status by remember { mutableStateOf("") }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:191:            var running by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:192:            var result by remember { mutableStateOf<com.grouptrack.shared.rider.GtRiderTrails.Result?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:209:            var lines by remember { mutableStateOf(listOf<String>()) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:210:            var running by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:211:            var result by remember { mutableStateOf<com.grouptrack.shared.track.GtTracks.TrackSyncResult?>(null) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:232:private val EXPORT_TYPES = listOf("routes" to "routes", "tracks" to "tracks", "waypoints" to "waypoints", "trails" to "rider trails")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:235:private fun exportFileName(n: String): String {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:236:    val c = n.trim().map { ch -> if (ch.isLetterOrDigit() || ch == ' ' || ch == '-' || ch == '_' || ch == '.') ch else '_' }.joinToString("")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:237:    val b = c.ifBlank { "GroupTrack_export" }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:242:private fun keepBothName(name: String, taken: Set<String>): String {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:243:    val base = name.removeSuffix(".gpx"); var i = 2
+SHARED:mesh/grouptrack/GtMapLaunch.kt:254:private fun GtExportFeaturesPanel(onDone: () -> Unit) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:255:    val h = GtMapHost
+SHARED:mesh/grouptrack/GtMapLaunch.kt:256:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:257:    val stamp = remember {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:260:    var picked by remember { mutableStateOf(setOf<String>()) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:261:    var names by remember { mutableStateOf(EXPORT_TYPES.associate { (k, _) -> k to "GroupTrack_" + k.uppercase() + "_" + stamp }) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:263:    var busy by remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:270:    fun doExport(replace: Boolean) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:273:            val written: List<Pair<String, String>> = withContext(h.io()) {
+SHARED:mesh/grouptrack/GtMapLaunch.kt:276:                    val tmp = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "gt_pack_tmp"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:277:                    val gx = if (forGt) GtDrFormat.Writer(okio.FileSystem.SYSTEM, tmp, GtDrFormat.SIGNATURE_GX, "GTGX " + stamp) else null
+SHARED:mesh/grouptrack/GtMapLaunch.kt:278:                    val zw = if (forGt) null else GtZipWriter(okio.FileSystem.SYSTEM, tmp, stamp)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:279:                    fun addMember(name: String, produce: (okio.BufferedSink) -> Int): Int = gx?.member(name, produce) ?: zw?.member(name, produce) ?: 0
+SHARED:mesh/grouptrack/GtMapLaunch.kt:280:                    val lines = ArrayList<String>()
+SHARED:mesh/grouptrack/GtMapLaunch.kt:284:                        val member = if (type == "trails" && forGt) com.grouptrack.shared.rider.GtRiderTrails.DR_FILE_PREFIX + stamp + ".gpx"
+SHARED:mesh/grouptrack/GtMapLaunch.kt:286:                        val n = addMember(member) { out -> h.exportTo(type, out) { i, t -> packing = "Packing $label \u2014 $i of $t" } }
+SHARED:mesh/grouptrack/GtMapLaunch.kt:292:                        val fileName = "GroupTrack_features_" + stamp + (if (forGt) ".gtgx" else ".zip")
+SHARED:mesh/grouptrack/GtMapLaunch.kt:293:                        val bytes = gx?.finish() ?: zw?.finish() ?: ByteArray(0)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:294:                        val handle = h.saveGtdr(fileName, bytes)
+SHARED:mesh/grouptrack/GtMapLaunch.kt:317:                val done = saved
+SHARED:mesh/grouptrack/GtMapLaunch.kt:359:                        val on = key in picked
+SHARED:mesh/grouptrack/GtMapLaunch.kt:398:private fun ExportTickRow(label: String, on: Boolean, enabled: Boolean, set: (Boolean) -> Unit) {
 SHARED:mesh/grouptrack/GtRecFlow.kt:46:    var recordingState: RecordingState
 SHARED:mesh/grouptrack/GtRecFlow.kt:47:    var showRecMenu: Boolean
 SHARED:mesh/grouptrack/GtRecFlow.kt:48:    fun radioConnected(): Boolean
@@ -18555,7 +18596,7 @@ SHARED:mesh/grouptrack/GtDrPack.kt:257:    fun restore(item: Item): String = try
 SHARED:mesh/grouptrack/GtDrPack.kt:267:fun GtDrRestoreScreen(onDone: () -> Unit) {
 SHARED:mesh/grouptrack/GtDrPack.kt:268:    val o = GtDrPack.opened.value
 SHARED:mesh/grouptrack/GtDrPack.kt:269:    val n = GtDrPack.arrivals.value
-SHARED:mesh/grouptrack/GtDrPack.kt:295:                        val said = GtDrPack.results[it.name]
+SHARED:mesh/grouptrack/GtDrPack.kt:299:                        val said = GtDrPack.results[it.name]
 SHARED:mesh/grouptrack/GtBackup.kt:48:    val TYPES = listOf("routes" to "routes", "tracks" to "tracks", "waypoints" to "waypoints", "trails" to "rider trails")
 SHARED:mesh/grouptrack/GtBackup.kt:51:    class Saved(val place: String, val files: List<String>, val failed: Int, val handle: String)
 SHARED:mesh/grouptrack/GtBackup.kt:54:    private fun clock() = HomeStateImportController.env().clock
@@ -19168,58 +19209,63 @@ SHARED:mesh/grouptrack/GtStartup.kt:138:    private var needsReload = false
 SHARED:mesh/grouptrack/GtStartup.kt:139:    private var backgroundSkipped = false
 SHARED:mesh/grouptrack/GtStartup.kt:140:    private var radioAnswered = false
 SHARED:mesh/grouptrack/GtStartup.kt:141:    private var homeStateDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:144:    private var rideZonesDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:145:    val rideZoneCount = mutableStateOf(0)
-SHARED:mesh/grouptrack/GtStartup.kt:146:    private fun rideZonesPending(): Int = try {
-SHARED:mesh/grouptrack/GtStartup.kt:150:    fun rideZonesApply(zoneId: String) {
-SHARED:mesh/grouptrack/GtStartup.kt:155:    private var started = false
-SHARED:mesh/grouptrack/GtStartup.kt:158:    private const val LEDGER = "install_ledger.txt"
-SHARED:mesh/grouptrack/GtStartup.kt:159:    private fun ledgerPath() = HomeStateImportController.env().paths.groupTrackRoot() / LEDGER
-SHARED:mesh/grouptrack/GtStartup.kt:160:    private fun ledgerLines(): List<String> = try {
-SHARED:mesh/grouptrack/GtStartup.kt:161:        val fs = HomeStateImportController.env().files.fs
-SHARED:mesh/grouptrack/GtStartup.kt:162:        val p = ledgerPath()
-SHARED:mesh/grouptrack/GtStartup.kt:165:    private fun resolvedIds(): Set<String> =
-SHARED:mesh/grouptrack/GtStartup.kt:167:    private fun ledgerAppend(text: String) {
-SHARED:mesh/grouptrack/GtStartup.kt:169:            val fs = HomeStateImportController.env().files.fs
-SHARED:mesh/grouptrack/GtStartup.kt:170:            val p = ledgerPath()
-SHARED:mesh/grouptrack/GtStartup.kt:172:            val old = if (fs.exists(p)) fs.read(p) { readUtf8() } else ""
-SHARED:mesh/grouptrack/GtStartup.kt:176:    private fun now(): String = HomeStateImportController.env().clock.nowInstant()
-SHARED:mesh/grouptrack/GtStartup.kt:178:    fun lastVersion(): String =
-SHARED:mesh/grouptrack/GtStartup.kt:182:    private fun runChecks(p: GtStartupPrims, beforeDb: Boolean): Boolean {
-SHARED:mesh/grouptrack/GtStartup.kt:183:        val done = resolvedIds()
-SHARED:mesh/grouptrack/GtStartup.kt:206:    suspend fun begin(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:211:            val env = HomeStateImportController.env()
-SHARED:mesh/grouptrack/GtStartup.kt:215:        val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
-SHARED:mesh/grouptrack/GtStartup.kt:219:        val hk = withContext(Dispatchers.Default) { p.housekeeping() }
-SHARED:mesh/grouptrack/GtStartup.kt:222:        val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
-SHARED:mesh/grouptrack/GtStartup.kt:234:    private fun radioNeedsAsking(p: GtStartupPrims): Boolean {
-SHARED:mesh/grouptrack/GtStartup.kt:236:        val a = p.settings().store(RADIO_STORE).getString(RADIO_KEY, "") ?: ""
-SHARED:mesh/grouptrack/GtStartup.kt:243:    suspend fun next(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:244:        val s = withContext(Dispatchers.Default) {
-SHARED:mesh/grouptrack/GtStartup.kt:258:                    val v = p.releaseVersion()
-SHARED:mesh/grouptrack/GtStartup.kt:259:                    val prev = lastVersion().ifEmpty { p.legacyLastShownVersion() }
-SHARED:mesh/grouptrack/GtStartup.kt:270:    const val DOC_QUICKSTART = "quickstart"
-SHARED:mesh/grouptrack/GtStartup.kt:271:    const val DOC_NOTES = "notes"
-SHARED:mesh/grouptrack/GtStartup.kt:272:    private var pendingDoc = ""
-SHARED:mesh/grouptrack/GtStartup.kt:273:    private var afterMapDone = false
-SHARED:mesh/grouptrack/GtStartup.kt:275:    fun takeFirstDocument(): String { val d = pendingDoc; pendingDoc = ""; return d }
-SHARED:mesh/grouptrack/GtStartup.kt:277:    fun afterMapOpened(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:285:    fun skipBackground() { backgroundSkipped = true }
-SHARED:mesh/grouptrack/GtStartup.kt:286:    fun radioYes(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:291:    fun radioNo(p: GtStartupPrims) {
-SHARED:mesh/grouptrack/GtStartup.kt:296:    fun homeStateClosed() { homeStateDone = true }
-SHARED:mesh/grouptrack/GtStartup.kt:300:    const val RADIO_STORE = "grouptrack_radio_setup"
-SHARED:mesh/grouptrack/GtStartup.kt:301:    const val RADIO_KEY = "answer"
-SHARED:mesh/grouptrack/GtStartup.kt:306:fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit) {
-SHARED:mesh/grouptrack/GtStartup.kt:307:    val scope = rememberCoroutineScope()
-SHARED:mesh/grouptrack/GtStartup.kt:309:    val advance: () -> Unit = { scope.launch { GtStartup.next(p) } }
-SHARED:mesh/grouptrack/GtStartup.kt:310:    val exit: () -> Unit = { if (p.canExit) onExit() }
-SHARED:mesh/grouptrack/GtStartup.kt:328:            val zone = androidx.compose.runtime.remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
-SHARED:mesh/grouptrack/GtStartup.kt:329:            val pick = androidx.compose.runtime.remember { mutableStateOf(false) }
-SHARED:mesh/grouptrack/GtStartup.kt:330:            val n = GtStartup.rideZoneCount.value
-SHARED:mesh/grouptrack/GtStartup.kt:348:            val ask = p.rememberBackgroundLocationRequest { advance() }
-SHARED:mesh/grouptrack/GtStartup.kt:389:                        val chrome = LocalGtPanelChrome.current
-SHARED:mesh/grouptrack/GtStartup.kt:412:private fun StartupPanel(title: String, helpId: String, onClose: () -> Unit, closeEnabled: Boolean,
+SHARED:mesh/grouptrack/GtStartup.kt:143:    private var restoreDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:144:    val restoreOpened = mutableStateOf<GtDrPack.Opened?>(null)
+SHARED:mesh/grouptrack/GtStartup.kt:145:    fun restoreFinished() { restoreDone = true; restoreOpened.value = null; com.geeksville.mesh.convoy.GtImportLane.restore.value = "" }
+SHARED:mesh/grouptrack/GtStartup.kt:148:    private var rideZonesDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:149:    val rideZoneCount = mutableStateOf(0)
+SHARED:mesh/grouptrack/GtStartup.kt:150:    private fun rideZonesPending(): Int = try {
+SHARED:mesh/grouptrack/GtStartup.kt:154:    fun rideZonesApply(zoneId: String) {
+SHARED:mesh/grouptrack/GtStartup.kt:159:    private var started = false
+SHARED:mesh/grouptrack/GtStartup.kt:162:    private const val LEDGER = "install_ledger.txt"
+SHARED:mesh/grouptrack/GtStartup.kt:163:    private fun ledgerPath() = HomeStateImportController.env().paths.groupTrackRoot() / LEDGER
+SHARED:mesh/grouptrack/GtStartup.kt:164:    private fun ledgerLines(): List<String> = try {
+SHARED:mesh/grouptrack/GtStartup.kt:165:        val fs = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtStartup.kt:166:        val p = ledgerPath()
+SHARED:mesh/grouptrack/GtStartup.kt:169:    private fun resolvedIds(): Set<String> =
+SHARED:mesh/grouptrack/GtStartup.kt:171:    private fun ledgerAppend(text: String) {
+SHARED:mesh/grouptrack/GtStartup.kt:173:            val fs = HomeStateImportController.env().files.fs
+SHARED:mesh/grouptrack/GtStartup.kt:174:            val p = ledgerPath()
+SHARED:mesh/grouptrack/GtStartup.kt:176:            val old = if (fs.exists(p)) fs.read(p) { readUtf8() } else ""
+SHARED:mesh/grouptrack/GtStartup.kt:180:    private fun now(): String = HomeStateImportController.env().clock.nowInstant()
+SHARED:mesh/grouptrack/GtStartup.kt:182:    fun lastVersion(): String =
+SHARED:mesh/grouptrack/GtStartup.kt:186:    private fun runChecks(p: GtStartupPrims, beforeDb: Boolean): Boolean {
+SHARED:mesh/grouptrack/GtStartup.kt:187:        val done = resolvedIds()
+SHARED:mesh/grouptrack/GtStartup.kt:210:    suspend fun begin(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:215:            val env = HomeStateImportController.env()
+SHARED:mesh/grouptrack/GtStartup.kt:219:        val go = withContext(Dispatchers.Default) { runChecks(p, beforeDb = true) }
+SHARED:mesh/grouptrack/GtStartup.kt:223:        val hk = withContext(Dispatchers.Default) { p.housekeeping() }
+SHARED:mesh/grouptrack/GtStartup.kt:226:        val go2 = withContext(Dispatchers.Default) { runChecks(p, beforeDb = false) }
+SHARED:mesh/grouptrack/GtStartup.kt:238:    private fun radioNeedsAsking(p: GtStartupPrims): Boolean {
+SHARED:mesh/grouptrack/GtStartup.kt:240:        val a = p.settings().store(RADIO_STORE).getString(RADIO_KEY, "") ?: ""
+SHARED:mesh/grouptrack/GtStartup.kt:247:    suspend fun next(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:248:        val s = withContext(Dispatchers.Default) {
+SHARED:mesh/grouptrack/GtStartup.kt:265:                    val v = p.releaseVersion()
+SHARED:mesh/grouptrack/GtStartup.kt:266:                    val prev = lastVersion().ifEmpty { p.legacyLastShownVersion() }
+SHARED:mesh/grouptrack/GtStartup.kt:277:    const val DOC_QUICKSTART = "quickstart"
+SHARED:mesh/grouptrack/GtStartup.kt:278:    const val DOC_NOTES = "notes"
+SHARED:mesh/grouptrack/GtStartup.kt:279:    private var pendingDoc = ""
+SHARED:mesh/grouptrack/GtStartup.kt:280:    private var afterMapDone = false
+SHARED:mesh/grouptrack/GtStartup.kt:282:    fun takeFirstDocument(): String { val d = pendingDoc; pendingDoc = ""; return d }
+SHARED:mesh/grouptrack/GtStartup.kt:284:    fun afterMapOpened(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:292:    fun skipBackground() { backgroundSkipped = true }
+SHARED:mesh/grouptrack/GtStartup.kt:293:    fun radioYes(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:298:    fun radioNo(p: GtStartupPrims) {
+SHARED:mesh/grouptrack/GtStartup.kt:303:    fun homeStateClosed() { homeStateDone = true }
+SHARED:mesh/grouptrack/GtStartup.kt:307:    const val RADIO_STORE = "grouptrack_radio_setup"
+SHARED:mesh/grouptrack/GtStartup.kt:308:    const val RADIO_KEY = "answer"
+SHARED:mesh/grouptrack/GtStartup.kt:313:fun GtStartupScreen(p: GtStartupPrims, onProceed: () -> Unit, onExit: () -> Unit) {
+SHARED:mesh/grouptrack/GtStartup.kt:314:    val scope = rememberCoroutineScope()
+SHARED:mesh/grouptrack/GtStartup.kt:316:    val advance: () -> Unit = { scope.launch { GtStartup.next(p) } }
+SHARED:mesh/grouptrack/GtStartup.kt:317:    val exit: () -> Unit = { if (p.canExit) onExit() }
+SHARED:mesh/grouptrack/GtStartup.kt:335:            val zone = androidx.compose.runtime.remember { mutableStateOf(com.grouptrack.shared.ride.GtRideTime.deviceZoneId()) }
+SHARED:mesh/grouptrack/GtStartup.kt:336:            val pick = androidx.compose.runtime.remember { mutableStateOf(false) }
+SHARED:mesh/grouptrack/GtStartup.kt:337:            val n = GtStartup.rideZoneCount.value
+SHARED:mesh/grouptrack/GtStartup.kt:355:            val o = GtStartup.restoreOpened.value
+SHARED:mesh/grouptrack/GtStartup.kt:357:            val finish: () -> Unit = { scope.launch { withContext(Dispatchers.Default) { GtDrAuto.clearPending() }; GtStartup.restoreFinished(); GtStartup.next(p) } }
+SHARED:mesh/grouptrack/GtStartup.kt:364:            val ask = p.rememberBackgroundLocationRequest { advance() }
+SHARED:mesh/grouptrack/GtStartup.kt:405:                        val chrome = LocalGtPanelChrome.current
+SHARED:mesh/grouptrack/GtStartup.kt:428:private fun StartupPanel(title: String, helpId: String, onClose: () -> Unit, closeEnabled: Boolean,
 SHARED:mesh/convoy/GtCorridorPicker.kt:50:private val mono = FontFamily.Monospace
 SHARED:mesh/convoy/GtCorridorPicker.kt:52:data class TrackPickInfo(
 SHARED:mesh/convoy/GtCorridorPicker.kt:53:    val id: String,
@@ -22372,10 +22418,10 @@ SHARED-ios:ui/GtIosPanels.kt:2685:    val recipes = com.grouptrack.shared.queue.
 SHARED-ios:ui/GtIosPanels.kt:2690:            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
 SHARED-ios:ui/GtIosPanels.kt:2698:            val d = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + day).toPath() }
 SHARED-ios:ui/GtIosPanels.kt:2707:            val p = with(okio.Path.Companion) { (iosStorage().root().toString() + "/" + name).toPath() }
-SHARED-ios:ui/GtIosPanels.kt:2723:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
-SHARED-ios:ui/GtIosPanels.kt:2725:    val h = com.geeksville.mesh.grouptrack.GtMapHost
-SHARED-ios:ui/GtIosPanels.kt:2735:        val rd = IosWriteDb.reader()
-SHARED-ios:ui/GtIosPanels.kt:2746:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
+SHARED-ios:ui/GtIosPanels.kt:2728:internal fun installIosMapHost(vecQueue: com.grouptrack.shared.queue.GtVectorQueue, tileStore: com.grouptrack.shared.mbtiles.GtMBTiles,
+SHARED-ios:ui/GtIosPanels.kt:2730:    val h = com.geeksville.mesh.grouptrack.GtMapHost
+SHARED-ios:ui/GtIosPanels.kt:2740:        val rd = IosWriteDb.reader()
+SHARED-ios:ui/GtIosPanels.kt:2751:        val c = IosWriteDb.conns(); val w = IosWriteDb.writer(); val t = IosWriteDb.tracks()
 SHARED-ios:ui/GtIosToast.kt:30:object GtIosToast {
 SHARED-ios:ui/GtIosToast.kt:31:    val text = mutableStateOf<String?>(null)
 SHARED-ios:ui/GtIosToast.kt:32:    val serial = mutableIntStateOf(0)
